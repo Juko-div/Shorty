@@ -1,0 +1,22 @@
+# Dossiers de travail vidéo
+input/
+output/
+temp/
+scratch/
+.gemini/
+
+# Shorty Lab / Expérimentations
+experiments/inputs/*
+!experiments/inputs/.gitkeep
+experiments/previews/*
+!experiments/previews/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+
+# Modèles IA téléchargés
+src/models/

@@ -1,0 +1,26 @@
+{
+  "id": "reach_core",
+  "name": "Reach Clipping - CORE Boys at Shibuya Crossing",
+  "sponsor": "CORE",
+  "min_duration": 15.0,
+  "max_duration": 180.0,
+  "default_mode": "smart",
+  "square_bg": "black",
+  "duo_mode": "speaker",
+  "sub_template": "gadzhi_yellow",
+  "no_title": false,
+  "guest_name": null,
+  "title_duration": null,
+  "bleep": false,
+  "mentions": ["@thecoreboys"],
+  "hashtags": ["#coreboys", "#fortnite"],
+  "caption_lines": [
+    "Core Boys taking over Shibuya Crossing",
+    "Core Boys live in Shibuya for the big Fortnite announcement",
+    "The Core Boys in Tokyo reacting to Fortnite",
+    "Core Boys shut down Shibuya Crossing",
+    "Core Boys stream moment in Tokyo"
+  ],
+  "initial_prompt": "Shibuya, Shibuya Crossing, Tokyo, Japan, CORE Boys, Lacy, Stable Ronaldo, Jason, Fortnite, Peely, Icon Skin, Speed, Jujutsu Kaisen, 100,000 dollars, 500 dollars",
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{mentions} {hashtags}"
+}

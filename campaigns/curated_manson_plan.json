@@ -1,0 +1,58 @@
+[
+  {
+    "index": 1,
+    "slug": "manson_new_01_medical_teams_paradox",
+    "start": 82.00,
+    "end": 124.05,
+    "hook_title": "THE SECRET OF HIGH PERFORMING TEAMS",
+    "caption_hook": "The best teams don't make fewer mistakes. They do the exact opposite."
+  },
+  {
+    "index": 2,
+    "slug": "manson_new_02_tim_ferriss_heuristic",
+    "start": 497.45,
+    "end": 531.55,
+    "hook_title": "HOW TIM FERRISS MAKES DECISIONS",
+    "caption_hook": "Stop asking what will succeed. Ask which failure produces the most information."
+  },
+  {
+    "index": 3,
+    "slug": "manson_new_03_infinite_ways_to_fail",
+    "start": 758.80,
+    "end": 782.35,
+    "hook_title": "THE BRUTAL TRUTH ABOUT BUSINESS",
+    "caption_hook": "There are infinite ways to fail in business, but only a handful of ways to succeed."
+  },
+  {
+    "index": 4,
+    "slug": "manson_new_04_the_spreadsheet_cure",
+    "start": 1222.50,
+    "end": 1259.25,
+    "hook_title": "HOW TO STOP OVERTHINKING FAILURE",
+    "caption_hook": "Whenever a failure feels catastrophic, open a spreadsheet. You'll realize you're just being dramatic."
+  },
+  {
+    "index": 5,
+    "slug": "manson_new_05_the_reversal_test",
+    "start": 1754.90,
+    "end": 1795.50,
+    "hook_title": "DO YOU ACTUALLY WANT SUCCESS",
+    "caption_hook": "Imagine achieving your biggest goal right now. Would you actually still want it?"
+  },
+  {
+    "index": 6,
+    "slug": "manson_new_06_desert_island_test",
+    "start": 1907.80,
+    "end": 1931.20,
+    "hook_title": "THE DESERT ISLAND TEST",
+    "caption_hook": "If nobody on earth could ever see you succeed, would you still do it?"
+  },
+  {
+    "index": 7,
+    "slug": "manson_new_07_elon_musk_spacex_paradox",
+    "start": 1971.90,
+    "end": 2007.60,
+    "hook_title": "THE 10 PERCENT CHANCE RULE",
+    "caption_hook": "Elon Musk started SpaceX with a 10% chance of success. His reason why changes everything."
+  }
+]

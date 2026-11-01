@@ -1,0 +1,198 @@
+"""
+Module de détection automatique des sous-titres incrustés par vision par ordinateur (Shorty Vision).
+Analyse les flux vidéo à la recherche de texte hardcodé (contour contrasté, alignement horizontal,
+zone inférieure ou médiane) afin de désactiver automatiquement l'incrustation de sous-titres (--no-subs)
+et éviter toute superposition disgracieuse sur les vidéos déjà éditées ou les clippers.
+"""
+
+import os
+from pathlib import Path
+from typing import Dict, Any, Union, Optional
+import cv2
+import numpy as np
+
+def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = False) -> int:
+    """
+    Analyse une seule image pour détecter des caractères de sous-titres typiques
+    (texte clair blanc/jaune avec bordure sombre contrastée).
+    Retourne le nombre de caractères validés alignés sur une ligne horizontale.
+    """
+    if frame is None or frame.size == 0:
+        return 0
+
+    h, w = frame.shape[:2]
+    scale = h / 1080.0
+
+    # Zone d'analyse (Region of Interest) selon le format :
+    # - Format vertical (9:16) : sous-titres de clippers généralement entre 54% et 82%
+    # - Format horizontal (16:9) : sous-titres classiques centrés en bas entre 74% et 92%
+    if is_vertical or (h > w):
+        y0, y1 = int(h * 0.54), int(h * 0.82)
+        x0, x1 = int(w * 0.10), int(w * 0.90)
+    else:
+        y0, y1 = int(h * 0.74), int(h * 0.92)
+        x0, x1 = int(w * 0.20), int(w * 0.80)
+
+    roi = frame[y0:y1, x0:x1]
+    if roi.size == 0:
+        return 0
+
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+
+    # 1. Masque des pixels très clairs (blanc éclatant ou jaune sous-titre saturé)
+    white_mask = (gray >= 218).astype(np.uint8) * 255
+    yellow_mask = cv2.inRange(hsv, np.array([18, 90, 180]), np.array([32, 255, 255]))
+    bright_mask = cv2.bitwise_or(white_mask, yellow_mask)
+
+    # 2. Extraction des composantes connexes
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(bright_mask, connectivity=8)
+    if num_labels <= 1:
+        return 0
+
+    # Bornes géométriques d'un caractère de sous-titre adaptées à la résolution
+    min_h = int(14 * scale)
+    max_h = int(85 * scale)
+    min_w = int(6 * scale)
+    max_w = int(110 * scale)
+
+    confirmed_chars = []
+    roi_center_x = (x1 - x0) / 2.0
+
+    for i in range(1, num_labels):
+        x, y, bw, bh, area = stats[i]
+        if not (min_h <= bh <= max_h and min_w <= bw <= max_w):
+            continue
+
+        fill = area / max(1, bw * bh)
+        if not (0.22 <= fill <= 0.82):
+            continue
+
+        # Centrage horizontal individuel : les lettres de sous-titre sont dans les 75% centraux
+        char_center = x + bw / 2.0
+        if abs(char_center - roi_center_x) > (roi_center_x * 0.75):
+            continue
+
+        # 3. Vérification de la bordure sombre contrastée (drop-shadow / stroke noir)
+        pad = max(2, int(3 * scale))
+        bx0, by0 = max(0, x - pad), max(0, y - pad)
+        bx1, by1 = min(roi.shape[1], x + bw + pad), min(roi.shape[0], y + bh + pad)
+
+        comp_crop = (labels[by0:by1, bx0:bx1] == i).astype(np.uint8)
+        gray_crop = gray[by0:by1, bx0:bx1]
+
+        dilated = cv2.dilate(comp_crop, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
+        border = cv2.subtract(dilated, comp_crop)
+
+        if np.count_nonzero(border) > 0:
+            border_vals = gray_crop[border == 1]
+            dark_ratio = np.mean(border_vals < 80)
+            contrast = np.mean(gray_crop[comp_crop == 1]) - np.mean(border_vals)
+
+            if dark_ratio >= 0.40 and contrast >= 80:
+                confirmed_chars.append((x, y, bw, bh))
+
+    if len(confirmed_chars) < 2:
+        return 0
+
+    # 4. Vérifier l'alignement sur une même ligne horizontale
+    lines_count = 0
+    for i in range(len(confirmed_chars)):
+        for j in range(i + 1, len(confirmed_chars)):
+            c1, c2 = confirmed_chars[i], confirmed_chars[j]
+            y_diff = abs(c1[1] - c2[1])
+            x_dist = abs(c1[0] - c2[0])
+            if y_diff <= (14 * scale) and x_dist <= (220 * scale):
+                lines_count += 1
+
+    return len(confirmed_chars) if lines_count >= 1 else 0
+
+def detect_burned_in_subtitles(
+    video_path: Union[str, Path],
+    num_samples: int = 12,
+    threshold_ratio: float = 0.20
+) -> Dict[str, Any]:
+    """
+    Analyse un échantillon d'images réparties dans la vidéo pour détecter
+    automatiquement la présence de sous-titres incrustés.
+
+    Retourne un dictionnaire avec :
+      - 'has_subtitles': True si la proportion de frames avec texte dépasse threshold_ratio
+      - 'positive_ratio': Ratio des frames positives
+      - 'positive_frames': Nombre de frames positives détectées
+      - 'total_sampled': Nombre de frames analysées
+      - 'is_vertical': True si vidéo 9:16
+      - 'confidence': Indice de confiance normalisé [0.0 - 1.0]
+    """
+    v_path = Path(video_path)
+    if not v_path.exists():
+        return {
+            "has_subtitles": False,
+            "positive_ratio": 0.0,
+            "positive_frames": 0,
+            "total_sampled": 0,
+            "is_vertical": False,
+            "confidence": 0.0,
+            "error": f"Fichier introuvable : {v_path}"
+        }
+
+    cap = cv2.VideoCapture(str(v_path.resolve()))
+    if not cap.isOpened():
+        return {
+            "has_subtitles": False,
+            "positive_ratio": 0.0,
+            "positive_frames": 0,
+            "total_sampled": 0,
+            "is_vertical": False,
+            "confidence": 0.0,
+            "error": "Impossible d'ouvrir le fichier vidéo avec OpenCV"
+        }
+
+    try:
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        is_vertical = h > w
+
+        if total_frames <= 0:
+            return {
+                "has_subtitles": False,
+                "positive_ratio": 0.0,
+                "positive_frames": 0,
+                "total_sampled": 0,
+                "is_vertical": is_vertical,
+                "confidence": 0.0
+            }
+
+        # Échantillonnage de 12% à 88% pour éviter les intros/outros noires
+        sample_indices = [int(total_frames * p) for p in np.linspace(0.12, 0.88, num_samples)]
+        positive_frames = 0
+        total_chars_found = 0
+
+        for idx in sample_indices:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ret, frame = cap.read()
+            if not ret or frame is None:
+                continue
+
+            chars = count_subtitle_characters_in_frame(frame, is_vertical=is_vertical)
+            if chars >= 2:
+                positive_frames += 1
+                total_chars_found += chars
+
+        actual_sampled = len(sample_indices)
+        ratio = positive_frames / max(1, actual_sampled)
+        has_subtitles = ratio >= threshold_ratio
+        confidence = min(1.0, round(ratio / max(threshold_ratio, 0.01), 2)) if has_subtitles else 0.0
+
+        return {
+            "has_subtitles": has_subtitles,
+            "positive_ratio": round(ratio, 3),
+            "positive_frames": positive_frames,
+            "total_sampled": actual_sampled,
+            "total_chars_found": total_chars_found,
+            "is_vertical": is_vertical,
+            "confidence": confidence
+        }
+    finally:
+        cap.release()

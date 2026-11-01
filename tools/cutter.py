@@ -1,0 +1,324 @@
+"""
+Moteur d'assemblage et de découpage vidéo pour Shorty AI.
+Coordonne le recadrage adaptatif, les titres d'accroche, les sous-titres ASS
+et l'encodage matériel haute performance (Intel QuickSync, NVENC ou CPU).
+"""
+
+import os
+import sys
+from pathlib import Path
+from typing import Optional, List
+
+from tools.ffmpeg import run_ffmpeg, get_video_metadata, get_optimal_encoder
+from tools.reframer import get_smart_reframing_filter
+from tools.title import create_title_overlay
+from tools.subtitles import generate_subtitles_ass
+from tools.boundary import load_all_words, snap_short_boundaries
+from tools.bleeper import (
+    find_profanities_in_words,
+    build_bleep_intervals,
+    build_audio_bleep_filter,
+    resolve_bleep_sound
+)
+from tools.money_sfx import (
+    find_money_occurrences,
+    build_money_sfx_filter
+)
+from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT, SUBTITLE_TEMPLATES
+
+def cut_and_reframe(
+    video_path: str | Path,
+    start_time: float,
+    end_time: float,
+    mode: str = "smart",
+    is_podcast: bool = False,
+    hook_title: Optional[str] = None,
+    transcript_path: Optional[str | Path] = None,
+    output_path: Optional[str | Path] = None,
+    sub_template: str = "karaoke",
+    encoder: str = "auto",
+    snap_boundaries: bool = True,
+    keep_intermediates: bool = False,
+    enable_subtitles: bool = True,
+    enable_title: bool = True,
+    duo_mode: str = "speaker",
+    watermark_path: Optional[str | Path] = None,
+    watermark_config: Optional[dict] = None,
+    title_duration: Optional[float] = None,
+    guest_name: Optional[str] = None,
+    title_keywords: Optional[List[str] | str] = None,
+    bleep: bool = False,
+    bleep_sound: str = "duck",
+    money_sfx: bool = False,
+    exposure: Optional[float] = None,
+    sharpen: bool | float = False,
+    video_filter: Optional[str] = None,
+    square_bg: str = "blur"
+) -> str:
+    """
+    Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
+    Garantit zéro mot coupé, cadrage intelligent des intervenants et encodage matériel.
+    """
+    v_path = Path(video_path)
+    if not v_path.exists():
+        # Tentative dans le dossier input/
+        candidate = Path("input") / video_path
+        if candidate.exists():
+            v_path = candidate
+        else:
+            raise FileNotFoundError(f"Vidéo introuvable : {video_path}")
+
+    # Résolution et assainissement du nom de base
+    stem = v_path.stem
+    clean_base = "".join(c for c in stem if c.isalnum()).lower() or "clip"
+
+    # Calibration acoustique des bornes (début et fin parfaits)
+    if snap_boundaries and transcript_path and os.path.exists(str(transcript_path)):
+        all_words = load_all_words(transcript_path)
+        if all_words:
+            start_time, end_time = snap_short_boundaries(all_words, start_time, end_time)
+
+    duration = max(0.5, end_time - start_time)
+
+    # Détermination du fichier de sortie
+    if output_path is None:
+        sub_dir = DEFAULT_OUTPUT_DIR / clean_base
+        sub_dir.mkdir(parents=True, exist_ok=True)
+        final_output = sub_dir / f"{clean_base}_{int(start_time)}_{int(end_time)}.mp4"
+    else:
+        final_output = Path(output_path)
+        final_output.parent.mkdir(parents=True, exist_ok=True)
+
+    print(f"\n[Shorty Cutter] ✂️  Clip : {start_time:.2f}s -> {end_time:.2f}s (Durée: {duration:.2f}s)")
+    print(f"[Shorty Cutter] 📐 Mode : {mode.upper()} | Titre : {hook_title or '(Aucun)'}")
+
+    # Métadonnées vidéo source
+    meta = get_video_metadata(v_path)
+    width = meta["width"]
+    height = meta["height"]
+
+    # 1. Base : Filtre de recadrage visuel
+    base_filter, strategy = get_smart_reframing_filter(
+        video_path=v_path,
+        start_time=start_time,
+        end_time=end_time,
+        width=width,
+        height=height,
+        mode=mode,
+        is_podcast=is_podcast,
+        duo_mode=duo_mode,
+        square_bg=square_bg
+    )
+    print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
+
+    # Réinitialisation stricte des timestamps (PTS) pour synchronisation parfaite vidéo / sous-titres / audio
+    # Indispensable sur les formats MPEG-TS / streams où FFmpeg conserve le décalage de demuxing (>1.5s)
+    filter_chain = f"[0:v]setpts=PTS-STARTPTS[v_pts];" + base_filter.replace("[0:v]", "[v_pts]").replace("[v]", "[base]")
+    last_stream = "[base]"
+    ffmpeg_inputs = ["-i", str(v_path.resolve())]
+
+    # 1b. Étalonnage & Filtres Vidéo (Exposition, Netteté, Filtres personnalisés)
+    video_filters = []
+    if exposure is not None and exposure != 0.0:
+        video_filters.append(f"exposure={exposure:.2f}")
+    if sharpen:
+        amount = 0.8 if isinstance(sharpen, bool) else float(sharpen)
+        video_filters.append(f"unsharp=5:5:{amount:.2f}:5:5:0.0")
+    if video_filter and str(video_filter).strip():
+        video_filters.append(str(video_filter).strip())
+
+    if video_filters:
+        combined_vf = ",".join(video_filters)
+        filter_chain += f";{last_stream}{combined_vf}[graded]"
+        last_stream = "[graded]"
+        print(f"[Shorty Cutter] 🎨 Étalonnage vidéo actif : {combined_vf}")
+
+    # 2. Titre d'accroche (Hook Headline Overlay)
+    overlay_png_path = None
+    input_index = 1
+
+    is_square = mode.lower() in ["square", "1:1", "square_blur", "square_black", "square_blackbars"]
+    canvas_w = 1080
+    canvas_h = 1080 if is_square else CANVAS_HEIGHT
+
+    # En mode plein écran (full), un titre flottant Advercase permanent ou temporaire est incrusté en haut.
+    # En mode Tri-Zone (smart), Card / Rounded ou Square 1:1, le titre est permanent par défaut.
+    if mode.lower() in ["tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars", "card", "rounded", "rounded_corners"]:
+        title_duration = None  # Permanent tout au long de la vidéo
+
+    if enable_title and hook_title and hook_title.strip():
+        slug = final_output.stem
+        overlay_png_path = DEFAULT_TEMP_DIR / f"title_{slug}.png"
+        create_title_overlay(
+            title_text=hook_title,
+            output_png=overlay_png_path,
+            layout_mode=mode,
+            canvas_w=canvas_w,
+            canvas_h=canvas_h,
+            guest_text=guest_name,
+            keywords=title_keywords,
+            with_box=False if is_square else None
+        )
+        ffmpeg_inputs.extend(["-loop", "1", "-i", str(overlay_png_path.resolve())])
+        if title_duration and title_duration > 0:
+            filter_chain += f";{last_stream}[{input_index}:v]overlay=0:0:enable='between(t,0,{title_duration:.2f})':shortest=1[with_title]"
+        else:
+            filter_chain += f";{last_stream}[{input_index}:v]overlay=0:0:shortest=1[with_title]"
+        last_stream = "[with_title]"
+        input_index += 1
+
+    # 2b. Watermark / Logo de marque (Sponsor, Whop, LADbible, etc.)
+    if watermark_path and os.path.exists(str(watermark_path)):
+        wm_path = Path(watermark_path).resolve()
+        ffmpeg_inputs.extend(["-loop", "1", "-i", str(wm_path)])
+        
+        wm_cfg = watermark_config or {}
+        scale_w = wm_cfg.get("scale_width", 200)
+        pos = wm_cfg.get("position", "bottom_left")
+        margin_x = wm_cfg.get("margin_x", 40)
+        margin_y = wm_cfg.get("margin_y", 260)
+        
+        if pos == "bottom_left":
+            ov_pos = f"{margin_x}:H-h-{margin_y}"
+        elif pos == "bottom_right":
+            ov_pos = f"W-w-{margin_x}:H-h-{margin_y}"
+        elif pos == "top_left":
+            ov_pos = f"{margin_x}:{margin_y}"
+        elif pos == "top_right":
+            ov_pos = f"W-w-{margin_x}:{margin_y}"
+        else:
+            ov_pos = f"{margin_x}:H-h-{margin_y}"
+
+        filter_chain += f";[{input_index}:v]scale={scale_w}:-1[wm];{last_stream}[wm]overlay={ov_pos}:shortest=1[with_wm]"
+        last_stream = "[with_wm]"
+        input_index += 1
+
+    # 3. Sous-titres dynamiques (ASS)
+    ass_path = None
+    if enable_subtitles and sub_template != "none" and transcript_path and os.path.exists(str(transcript_path)):
+        import uuid
+        slug = final_output.stem
+        ass_path = DEFAULT_TEMP_DIR / f"sub_{slug}_{uuid.uuid4().hex[:6]}.ass"
+        generate_subtitles_ass(
+            transcript_path=transcript_path,
+            clip_start=start_time,
+            clip_end=end_time,
+            output_ass_path=ass_path,
+            template=sub_template,
+            layout_mode=mode,
+            mask_profanity=bleep
+        )
+        ass_escaped = str(ass_path.resolve()).replace("\\", "/").replace(":", "\\:")
+        user_fonts = os.path.expanduser('~/AppData/Local/Microsoft/Windows/Fonts').replace('\\', '/')
+        assets_fonts = str(Path("assets/fonts").resolve()).replace('\\', '/')
+        font_dir = assets_fonts if os.path.exists(assets_fonts) else user_fonts
+        fonts_arg = f":fontsdir='{font_dir.replace(':', chr(92) + ':')}'" if os.path.exists(font_dir) else ""
+
+        cfg_template = SUBTITLE_TEMPLATES.get(sub_template, {})
+        is_diff_mode = sub_template.startswith("difference") or cfg_template.get("style_mode") == "difference"
+
+        if is_diff_mode:
+            clip_dur = max(0.5, end_time - start_time)
+            filter_chain += (
+                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={clip_dur:.2f},ass='{ass_escaped}'{fonts_arg},format=gbrp[subs];"
+                f"{last_stream}format=gbrp[vid];"
+                f"[vid][subs]blend=all_mode=difference,format=yuv420p[v]"
+            )
+        else:
+            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg}[v]"
+    else:
+        filter_chain += f";{last_stream}null[v]"
+
+    # 3b. Normalisation stricte des timestamps audio (zéro décalage avec la vidéo)
+    filter_chain += ";[0:a]asetpts=PTS-STARTPTS[a_clean]"
+    audio_map = "[a_clean]"
+    last_audio_stream = "[a_clean]"
+    if bleep and transcript_path and os.path.exists(str(transcript_path)):
+        all_words = load_all_words(transcript_path)
+        t_lang = None
+        try:
+            import json
+            with open(transcript_path, "r", encoding="utf-8") as f:
+                t_lang = json.load(f).get("language")
+        except Exception:
+            pass
+        profanities = find_profanities_in_words(all_words, clip_start=start_time, clip_end=end_time, lang=t_lang)
+        if profanities:
+            bleep_intervals = build_bleep_intervals(profanities, clip_duration=duration)
+            bleep_res = build_audio_bleep_filter(bleep_intervals, clip_duration=duration, sound_type=bleep_sound, input_stream=last_audio_stream)
+            if bleep_res:
+                audio_chain, audio_label = bleep_res
+                filter_chain += f";{audio_chain}"
+                audio_map = audio_label
+                last_audio_stream = audio_label
+                masked_summary = ", ".join(p["masked_word"] for p in profanities)
+                sound_info = resolve_bleep_sound(bleep_sound)
+                sfx_desc = f"{sound_info['name']} {sound_info['emoji']}"
+                print(f"[Shorty Cutter] 🔇 Bleeping actif : {len(bleep_intervals)} {sfx_desc} inséré(s) sur {len(profanities)} juron(s) ({masked_summary}).")
+        else:
+            print("[Shorty Cutter] 🔇 Bleeping actif : Aucun juron détecté dans cet extrait.")
+
+    # 3c. Accentuation sonore des montants d'argent (Cha-Ching ! 🎰💰)
+    if money_sfx and transcript_path and os.path.exists(str(transcript_path)):
+        all_words = load_all_words(transcript_path)
+        money_matches = find_money_occurrences(all_words, clip_start=start_time, clip_end=end_time)
+        if money_matches:
+            money_res = build_money_sfx_filter(money_matches, clip_duration=duration, input_stream=last_audio_stream)
+            if money_res:
+                m_chain, m_label = money_res
+                filter_chain += f";{m_chain}"
+                audio_map = m_label
+                last_audio_stream = m_label
+                m_summary = ", ".join(m["clean"] for m in money_matches)
+                print(f"[Shorty Cutter] 🎰 Sound Design Argent : {len(money_matches)} Cha-Ching 💰 inséré(s) sur les montants ({m_summary}).")
+        else:
+            print("[Shorty Cutter] 🎰 Sound Design Argent : Aucun montant détecté dans cet extrait.")
+
+    # 4. Détection de l'encodeur optimal
+    encoder_name, encoder_flags = get_optimal_encoder(encoder)
+    print(f"[Shorty Cutter] ⚡ Encodeur sélectionné : {encoder_name}")
+
+    def _build_ffmpeg_cmd(enc_name: str, enc_flags: list) -> list:
+        cmd = [
+            "-y",
+            "-ss", str(start_time),
+            "-to", str(end_time)
+        ]
+        cmd.extend(ffmpeg_inputs)
+        cmd.extend([
+            "-filter_complex", filter_chain,
+            "-map", "[v]",
+            "-map", audio_map,
+            "-c:v", enc_name
+        ])
+        cmd.extend(enc_flags)
+        cmd.extend([
+            "-c:a", "aac",
+            "-b:a", "192k",
+            "-movflags", "+faststart",
+            "-shortest",
+            str(final_output.resolve())
+        ])
+        return cmd
+
+    try:
+        args = _build_ffmpeg_cmd(encoder_name, encoder_flags)
+        try:
+            run_ffmpeg(args)
+        except RuntimeError as e:
+            if encoder_name != "libx264":
+                print(f"[Shorty Cutter] ⚠️ Conflit matériel '{encoder_name}'. Bascule automatique de secours sur 'libx264' (CPU)...")
+                fallback_args = _build_ffmpeg_cmd("libx264", ["-preset", "veryfast", "-crf", "20"])
+                run_ffmpeg(fallback_args)
+            else:
+                raise
+    finally:
+        # Nettoyage automatique des intermédiaires par défaut
+        if not keep_intermediates:
+            if overlay_png_path and overlay_png_path.exists():
+                overlay_png_path.unlink(missing_ok=True)
+            if ass_path and ass_path.exists():
+                ass_path.unlink(missing_ok=True)
+
+    print(f"[Shorty Cutter] ✅ Short généré avec succès : {final_output}")
+    return str(final_output.resolve())

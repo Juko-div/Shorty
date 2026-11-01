@@ -1,0 +1,124 @@
+{
+  "id": "ladbible_snack_wars",
+  "name": "LADbible x John Cena & Jessica Biel Snack Wars",
+  "sponsor": "LADbible",
+  "min_duration": 15.0,
+  "max_duration": 180.0,
+  "default_mode": "full",
+  "duo_mode": "split",
+  "sub_template": "gadzhi_yellow",
+  "no_title": false,
+  "guest_name": "JOHN CENA & JESSICA BIEL",
+  "title_duration": 3.0,
+  "bleep": true,
+  "bleep_sound": "duck",
+  "watermark": {
+    "file": "assets/campaigns/ladbible_snack_wars/watermark_ladbible.png",
+    "position": "bottom_left",
+    "scale_width": 200,
+    "margin_x": 40,
+    "margin_y": 260
+  },
+  "mentions": ["@ladbible"],
+  "hashtags": ["#SnackWars", "#JohnCena", "#JessicaBiel"],
+  "caption_lines": [
+    "Full episode on LADbible's YouTube",
+    "Watch the full episode on LADbible's YouTube",
+    "The whole showdown is on LADbible's YouTube",
+    "Catch the rest on LADbible's YouTube",
+    "Full ep is up on LADbible's YouTube"
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{mentions} {hashtags}",
+  "curated_moments": [
+    {
+      "time_str": "3:02",
+      "start": 182.0,
+      "hook_title": "SHE WAS NOT READY FOR SALTY LIQUORICE",
+      "caption_hook": "Jessica Biel vs salty liquorice. Liquorice won."
+    },
+    {
+      "time_str": "3:19",
+      "start": 199.0,
+      "hook_title": "SHE BEGGED HIM NOT TO EAT IT",
+      "caption_hook": "She begged John Cena not to eat it"
+    },
+    {
+      "time_str": "3:38",
+      "start": 218.0,
+      "hook_title": "THE SALTY LIQUORICE VERDICT",
+      "caption_hook": "John Cena's honest review of salty liquorice"
+    },
+    {
+      "time_str": "0:37",
+      "start": 37.0,
+      "hook_title": "SHE DOESN'T KNOW HIS THEME SONG",
+      "caption_hook": "Jessica Biel vs John Cena's theme song"
+    },
+    {
+      "time_str": "1:59",
+      "start": 119.0,
+      "hook_title": "IS THAT A SEAL OR A WALRUS?",
+      "caption_hook": "Is that a seal or a walrus?"
+    },
+    {
+      "time_str": "1:05",
+      "start": 65.0,
+      "hook_title": "OWL. DARTH VADER. TURKEY.",
+      "caption_hook": "Owl, Darth Vader, turkey. Guess the sound."
+    },
+    {
+      "time_str": "1:32",
+      "start": 92.0,
+      "hook_title": "HIS SNORING IMPRESSION",
+      "caption_hook": "John Cena's snoring impression. His poor wife."
+    },
+    {
+      "time_str": "4:27",
+      "start": 267.0,
+      "hook_title": "JOHN CENA HAD A STRATEGY",
+      "caption_hook": "John Cena had a cup flip strategy"
+    },
+    {
+      "time_str": "5:56",
+      "start": 356.0,
+      "hook_title": "YOU TALKING TO ME?",
+      "caption_hook": "You talking to me? Snack Wars edition"
+    },
+    {
+      "time_str": "6:15",
+      "start": 375.0,
+      "hook_title": "THEY'VE NEVER SEEN MEAN GIRLS",
+      "caption_hook": "One of them has never seen Mean Girls"
+    },
+    {
+      "time_str": "6:32",
+      "start": 392.0,
+      "hook_title": "FREEDOM! WHAT MOVIE IS THAT?",
+      "caption_hook": "Blanking on Braveheart mid quote"
+    },
+    {
+      "time_str": "7:07",
+      "start": 427.0,
+      "hook_title": "YOU GUYS TOTALLY RIGGED THIS",
+      "caption_hook": "Was the movie quiz rigged?"
+    },
+    {
+      "time_str": "7:38",
+      "start": 458.0,
+      "hook_title": "THE LUNCH TRADE",
+      "caption_hook": "The pickle vs Percy Pig lunch trade"
+    },
+    {
+      "time_str": "8:51",
+      "start": 531.0,
+      "hook_title": "THIS GAME IS HARDER THAN IT LOOKS",
+      "caption_hook": "Hoops on a chopstick is pure chaos"
+    },
+    {
+      "time_str": "10:13",
+      "start": 613.0,
+      "hook_title": "JOHN CENA CROWNS THE CHAMPION",
+      "caption_hook": "John Cena crowns the Snack Wars champion"
+    }
+  ]
+}

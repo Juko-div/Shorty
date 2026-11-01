@@ -1,0 +1,32 @@
+{
+  "id": "skullpanda_doja_cat",
+  "name": "POP MART x SKULLPANDA x Doja Cat Birthday Celebration",
+  "sponsor": "POP MART",
+  "min_duration": 10.0,
+  "max_duration": 180.0,
+  "default_mode": "smart",
+  "sub_template": "difference_inter",
+  "no_title": false,
+  "guest_name": "DOJA CAT & SKULLPANDA",
+  "title_duration": 3.0,
+  "watermark": null,
+  "mentions": ["@popmart_us"],
+  "hashtags": ["#skullpanda", "#popmart", "#dojacat"],
+  "rules": {
+    "keyword_in_caption": "SKULLPANDA",
+    "caption_location": "caption_only_no_comments",
+    "pre_approval_required": true,
+    "no_recycled_content": true
+  },
+  "caption_lines": [
+    "Happy birthday Doja! Look what showed up to the party: exclusive SKULLPANDA figures!",
+    "Doja Cat celebrating her birthday with artist XiongMiao's iconic SKULLPANDA collection.",
+    "Celebrating the 8th anniversary of SKULLPANDA at Doja Cat's birthday party!",
+    "Doja Cat surprised her guests with rare SKULLPANDA dolls from the My Little Pony and My Melody series.",
+    "Best birthday party favors ever: Doja gifted everyone the new SKULLPANDA Off Mode series!",
+    "Look who showed up to celebrate: Doja Cat and her favorite SKULLPANDA series by XiongMiao.",
+    "Doja Cat's birthday bash was completely taken over by SKULLPANDA magic!"
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{mentions} {hashtags}",
+  "curated_moments": []
+}

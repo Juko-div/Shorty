@@ -1,0 +1,130 @@
+{
+  "id": "solved_mark_manson",
+  "name": "CLIPFARM - Solved with Mark Manson",
+  "sponsor": "Solved with Mark Manson / solvedpodcast.com",
+  "source_url": "https://www.youtube.com/show/VLPLkkA1LPpvlkjbuctKTaViIeIiZljzbqxW?sbp=KgtPRUtMdFA0ZmoxSUAB",
+  "style_reference": "https://instagram.com/solvedpodcast",
+  "website": "https://solvedpodcast.com",
+  "cpm": 1.25,
+  "max_per_clip": 300.0,
+  "min_payout": 3.0,
+  "min_duration": 20.0,
+  "max_duration": 60.0,
+  "default_mode": "full",
+  "duo_mode": "speaker",
+  "sub_template": "gadzhi_white",
+  "no_title": false,
+  "title_duration": 5.0,
+  "guest_name": null,
+  "bleep": true,
+  "watermark": null,
+  "mentions": [
+    "@solvedpodcast",
+    "@markmanson",
+    "@iammarkmanson",
+    "@solvedclips"
+  ],
+  "mentions_platforms": {
+    "instagram": [
+      "@solvedpodcast",
+      "@markmanson"
+    ],
+    "youtube": [
+      "@solvedclips",
+      "@iammarkmanson"
+    ]
+  },
+  "hashtags": [
+    "#solvedpodcast",
+    "#markmanson",
+    "#selfimprovement",
+    "#mindset",
+    "#psychology",
+    "#relationshipadvice",
+    "#lifeadvice",
+    "#podcast",
+    "#shorts",
+    "#reels"
+  ],
+  "caption_lines": [
+    "Full episode streaming now on the Solved Podcast with Mark Manson",
+    "Watch the full conversation on the official Solved Podcast YouTube channel",
+    "Listen to the full episode on Solved with Mark Manson",
+    "Stream the entire episode on Solved Podcast (solvedpodcast.com)",
+    "Find the full episode and blunt answers on Solved with Mark Manson",
+    "Catch the full episode on the official Solved channel"
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\nInstagram: @solvedpodcast @markmanson\nYouTube: @solvedclips @iammarkmanson\n\n{hashtags}",
+  "curated_moments": [
+    {
+      "time_str": "1:22",
+      "start": 82.00,
+      "end": 124.05,
+      "hook_title": "THE SECRET OF HIGH PERFORMING TEAMS",
+      "caption_hook": "The best teams don't make fewer mistakes. They do the exact opposite."
+    },
+    {
+      "time_str": "8:17",
+      "start": 497.45,
+      "end": 531.55,
+      "hook_title": "HOW TIM FERRISS MAKES DECISIONS",
+      "caption_hook": "Stop asking what will succeed. Ask which failure produces the most information."
+    },
+    {
+      "time_str": "12:38",
+      "start": 758.80,
+      "end": 782.35,
+      "hook_title": "THE BRUTAL TRUTH ABOUT BUSINESS",
+      "caption_hook": "There are infinite ways to fail in business, but only a handful of ways to succeed."
+    },
+    {
+      "time_str": "20:22",
+      "start": 1222.50,
+      "end": 1259.25,
+      "hook_title": "HOW TO STOP OVERTHINKING FAILURE",
+      "caption_hook": "Whenever a failure feels catastrophic, open a spreadsheet. You'll realize you're just being dramatic."
+    },
+    {
+      "time_str": "29:14",
+      "start": 1754.90,
+      "end": 1795.50,
+      "hook_title": "DO YOU ACTUALLY WANT SUCCESS",
+      "caption_hook": "Imagine achieving your biggest goal right now. Would you actually still want it?"
+    },
+    {
+      "time_str": "31:47",
+      "start": 1907.80,
+      "end": 1931.20,
+      "hook_title": "THE DESERT ISLAND TEST",
+      "caption_hook": "If nobody on earth could ever see you succeed, would you still do it?"
+    },
+    {
+      "time_str": "32:51",
+      "start": 1971.90,
+      "end": 2007.60,
+      "hook_title": "THE 10 PERCENT CHANCE RULE",
+      "caption_hook": "Elon Musk started SpaceX with a 10% chance of success. His reason why changes everything."
+    }
+  ],
+  "rules": {
+    "platforms": [
+      "YouTube Shorts",
+      "Instagram Reels"
+    ],
+    "cpm": "$1.25 / 1K",
+    "max_per_clip": "$300",
+    "min_payout": "$3.00",
+    "min_duration": 20.0,
+    "max_duration": 60.0,
+    "audience_requirement": "40%+ views from US, UK, Canada, Australia",
+    "must_show_face_first_5s": true,
+    "subtitles_required": "Sous-titres Iman Gadzhi blanc pur avec ombre portée douce",
+    "watermark": "none",
+    "keep_post_days": 30,
+    "min_engagement": "0.20%",
+    "likes_visible": true,
+    "no_ad_reads": true,
+    "no_clickbait": true,
+    "source_restriction": "ONLY episodes from official Solved podcast playlist (40+ episodes)"
+  }
+}
