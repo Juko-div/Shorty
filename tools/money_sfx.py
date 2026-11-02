@@ -15,7 +15,7 @@ DEFAULT_CHA_CHING_PATH = Path(__file__).resolve().parent.parent / "assets" / "au
 # Mots-clés et devises financières
 CURRENCY_WORDS = {
     "dollar", "dollars", "buck", "bucks", "cent", "cents",
-    "euro", "euros", "pound", "pounds", "k", "grand", "m",
+    "euro", "euros", "pound", "pounds", "yen", "yens", "k", "grand", "m",
     "million", "millions", "billion", "billions", "milliard", "milliards",
     "balles", "thous", "thousand", "thousands", "mille"
 }
@@ -26,9 +26,11 @@ MONEY_REGEX = re.compile(
     (?:
         [\$€£¥]\s*\d+(?:[.,]\d+)*(?:\s*(?:k|grand|m|million|millions|billion|billions|milliard|milliards))?
         |
-        \b\d+(?:[.,]\d+)*\s*(?:[\$€£¥]|dollars?|bucks?|cents?|euros?|pounds?|k|grand|m|millions?|billions?|milliards?|balles)\b
+        \b\d+(?:[.,]\d+)*\s*(?:[\$€£¥]|dollars?|bucks?|cents?|euros?|pounds?|yens?|k|grand|m|millions?|billions?|milliards?|balles)\b
         |
-        \b(?:hundred|thousand|million|billion|cent|mille|milliard)\s+(?:dollars?|bucks?|euros?|pounds?)\b
+        \b(?:hundred|thousand|million|billion|cent|mille|milliard)\s+(?:dollars?|bucks?|euros?|pounds?|yen|yens?)\b
+        |
+        \b(?:hundred\s+thousand|a\s+hundred\s+thousand)\s+(?:dollars?|bucks?|euros?|pounds?|yen|yens?)\b
     )
     """
 )
@@ -46,6 +48,9 @@ def find_money_occurrences(
     """
     found: List[Dict[str, Any]] = []
     end_bound = clip_end if clip_end is not None else float("inf")
+
+    # Regex pour les mots de début de triplets parlés (ex: hundred thousand yen, ten thousand dollars)
+    SPOKEN_NUMBER_STARTS = {"hundred", "thousand", "million", "billion", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twenty", "thirty", "fifty", "a"}
 
     # 1. Analyse par mot individuel (ex: "$100,000", "50k", "10M", "100€")
     for i, w in enumerate(words):
@@ -105,6 +110,24 @@ def find_money_occurrences(
                     "rel_start": round(rel_time, 3),
                     "type": "number_currency_pair"
                 })
+                continue
+
+            # Triplet parlé (ex: "hundred" + "thousand" + "yen" / "dollars")
+            if clean.lower() in SPOKEN_NUMBER_STARTS and i + 2 < len(words):
+                w_third = words[i + 2]
+                raw_third = w_third.get("word", "").strip()
+                clean_third = raw_third.strip(".,!?:;\"'()[]{}-—…«»~_`^/#").lower()
+                triplet_text = f"{clean.lower()} {clean_next} {clean_third}"
+                if MONEY_REGEX.search(triplet_text):
+                    rel_time = max(0.0, w_start - clip_start)
+                    found.append({
+                        "word": f"{raw} {raw_next} {raw_third}",
+                        "clean": triplet_text,
+                        "start": round(w_start, 3),
+                        "rel_start": round(rel_time, 3),
+                        "type": "spoken_money_triplet"
+                    })
+                    continue
 
     # Dédoublonnage des occurrences très proches (< 1.2s d'intervalle)
     # pour éviter qu'un même montant déclenche 2 sons coup sur coup
