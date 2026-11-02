@@ -1,0 +1,57 @@
+{
+  "id": "let_him_mansplain_noah_sofio",
+  "name": "Let Him Mansplain x Noah Sofio",
+  "sponsor": "Let Him Mansplain Show (Host: Lily Kate)",
+  "source_url": "https://www.youtube.com/@lethimmansplain",
+  "cpm": 1.25,
+  "max_per_clip": 300.0,
+  "min_payout": 1.5,
+  "min_duration": 15.0,
+  "max_duration": 60.0,
+  "default_mode": "full",
+  "duo_mode": "split",
+  "sub_template": "gadzhi_yellow",
+  "no_title": false,
+  "guest_name": "NOAH SOFIO & LILY KATE",
+  "title_duration": 0,
+  "bleep": true,
+  "exposure": -0.5,
+  "sharpen": true,
+  "watermark": null,
+  "mentions": ["@lethimmansplain"],
+  "mentions_platforms": {
+    "youtube": ["@lethimmansplain"],
+    "instagram": ["@lethimmansplain"],
+    "tiktok": ["@lethimmansplain"]
+  },
+  "hashtags": [
+    "#lethimmansplain",
+    "#podcast",
+    "#dating",
+    "#relationships",
+    "#marriage",
+    "#faith",
+    "#christianity",
+    "#hottakes",
+    "#debate"
+  ],
+  "caption_lines": [
+    "Full episode on @lethimmansplain\nHe had an answer for EVERYTHING 💀",
+    "Unpopular opinion incoming @lethimmansplain\nAgree or disagree? 👇",
+    "Truth bomb dropped on @lethimmansplain\nDid not see this coming 😳",
+    "Full conversation out now on @lethimmansplain\nWhat are your thoughts on this? 👇",
+    "Huge debate on @lethimmansplain\nIs this a red flag or green flag? 🤔"
+  ],
+  "caption_format": "{random_caption_line}\n\n{hook_line}\n\n{hashtags}",
+  "rules": {
+    "platforms": ["TikTok", "Instagram Reels", "YouTube Shorts"],
+    "min_duration": 15.0,
+    "audience_requirement": "40%+ USA",
+    "watermark": "none",
+    "keep_post_days": 30,
+    "first_line_mention_mandatory": true,
+    "target_mentions": ["@lethimmansplain"],
+    "no_ad_style": true,
+    "preferred_styles": ["humorous", "big reaction", "truth bomb", "super cut", "two or more guests"]
+  }
+}
