@@ -1,6 +1,7 @@
 {
   "id": "ladbible_snack_wars",
   "name": "LADbible x John Cena & Jessica Biel Snack Wars",
+  "genre": "entertainment",
   "sponsor": "LADbible",
   "min_duration": 15.0,
   "max_duration": 180.0,

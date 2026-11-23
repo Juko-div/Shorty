@@ -1,0 +1,111 @@
+{
+  "version": "1.1.0",
+  "name": "Shorty AI - Charte Typographique Kinetic (Style Luke Belmar / Empilement Cumulatif)",
+  "style_name": "kinetic",
+  "style_aliases": [
+    "kinetic",
+    "kinetic_stack",
+    "belmar_stack"
+  ],
+  "format_name": "crop_card_1to1",
+  "format_aliases": [
+    "crop_card_1to1",
+    "card_1to1",
+    "card",
+    "rounded",
+    "rounded_card_1to1"
+  ],
+  "description": "Style avancé de captioning par empilement cumulatif multi-lignes (2 à 4 lignes) alternant avec des pulsations rythmiques d'une ligne, combinant uniquement SF Pro Display Bold blanc et Yellowtail Script calligraphique en rouge (#F20C1A) ou orange (#F57E12) nets sans brillance (zéro glow, zéro italique).",
+  "canvas_and_bounds": {
+    "full_canvas": {
+      "width": 1080,
+      "height": 1920
+    },
+    "crop_card_1to1": {
+      "card_x": 40,
+      "card_y": 460,
+      "card_w": 1000,
+      "card_h": 1000,
+      "corner_radius": 56,
+      "inner_safe_w": 900,
+      "vertical_anchor_y": 1085,
+      "rule": "Ancrage vertical dans le tiers inférieur de la carte 1:1 (y_center ≈ 1085px sur 1920px, sous le menton de l'orateur). Aucun texte dans les bandes noires (y < 460 ou y > 1460)."
+    }
+  },
+  "palette": {
+    "pure_white": {
+      "hex": "#FFFFFF",
+      "rgba": [255, 255, 255, 255],
+      "shadow": {
+        "enabled": true,
+        "blur_radius": 5,
+        "alpha": 0.72,
+        "offset": [0, 3]
+      },
+      "glow": {
+        "enabled": false
+      }
+    },
+    "neon_red": {
+      "hex": "#F20C1A",
+      "rgba": [242, 12, 26, 255],
+      "shadow": {
+        "enabled": false
+      },
+      "glow": {
+        "enabled": false,
+        "note": "STRICTEMENT AUCUNE BRILLANCE (zéro glow)"
+      }
+    },
+    "warm_orange": {
+      "hex": "#F57E12",
+      "rgba": [245, 126, 18, 255],
+      "shadow": {
+        "enabled": false
+      },
+      "glow": {
+        "enabled": false,
+        "note": "STRICTEMENT AUCUNE BRILLANCE (zéro glow)"
+      }
+    }
+  },
+  "typography": {
+    "sans_bold": {
+      "font_path": "assets/fonts/SF-Pro-Display-Bold.otf",
+      "fallback_path": "assets/fonts/Helvetica-Bold.ttf",
+      "font_name": "SF Pro Display Bold",
+      "size": 82,
+      "size_small": 62,
+      "size_large": 90,
+      "tracking_em": -0.05,
+      "case": "natural"
+    },
+    "yellowtail": {
+      "font_path": "assets/fonts/Yellowtail-Regular.ttf",
+      "fallback_path": "assets/fonts/dubellay.ttf",
+      "font_name": "Yellowtail Regular",
+      "size": 114,
+      "size_connector": 88,
+      "size_climax": 126,
+      "size_hero": 170,
+      "tracking_em": 0.0,
+      "case": "natural"
+    }
+  },
+  "layout_and_animation": {
+    "sans_to_sans_gap_px": 2,
+    "script_tuck_gap_px": -14,
+    "inline_space_em": 0.25,
+    "entry_fade_seconds": 0.15,
+    "entry_start_alpha": 85,
+    "entry_rise_px": 6,
+    "exit_fade_seconds": 0.12,
+    "principles": [
+      "UNIQUEMENT 2 POLICES : SF Pro Display Bold (sans_bold, jamais d'italique) + Yellowtail Regular (script calligraphique).",
+      "AUCUNE BRILLANCE (ZÉRO GLOW) : Les couleurs rouge (#F20C1A) et orange (#F57E12) sont rendues de manière nette et franche, sans aucun halo lumineux ni flou coloré.",
+      "EMPILEMENT CUMULATIF MULTI-LIGNES (2 à 4 lignes) : Chaque mot/ligne apparaît à son timestamp exact et reste affiché jusqu'à la fin de la scène.",
+      "STABILITÉ GÉOMÉTRIQUE PRÉ-CALCULÉE : La position finale (X, Y) de chaque ligne et de chaque mot sur une même ligne est pré-calculée sur le bloc complet.",
+      "LIGNES HYBRIDES MULTI-POLICES : Une même ligne horizontale peut combiner SF Pro Bold blanc et Yellowtail Script rouge/orange (ex: 'you Think') alignés sur la même ligne de base typographique."
+    ]
+  }
+}

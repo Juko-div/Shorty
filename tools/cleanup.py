@@ -60,7 +60,10 @@ def cleanup_temp_files(
         "preview_*.mp4",
         "preview_*.png",
         "preview_*.jpg",
-        "temp_*.mp4"
+        "temp_*.mp4",
+        "base_*.mp4",
+        "rounded_mask_*.png",
+        "*.part.mp4",
     ]
 
     for pattern in INTERMEDIATE_PATTERNS:
@@ -98,7 +101,7 @@ def cleanup_temp_files(
 
     return count, total_mb
 
-def check_and_clean_on_video_switch(new_video_stem: str) -> None:
+def check_and_clean_on_video_switch(new_video_stem: str, verbose: bool = True) -> None:
     """
     Vérifie si la vidéo demandée diffère de la précédente.
     Si oui, déclenche un nettoyage automatique des résidus de la précédente.
@@ -107,13 +110,14 @@ def check_and_clean_on_video_switch(new_video_stem: str) -> None:
     new_stem_clean = new_video_stem.strip()
 
     if last_stem and last_stem.lower() != new_stem_clean.lower():
-        msg1 = f"\n[Shorty Cleaner] Changement de video detecte : '{last_stem}' -> '{new_stem_clean}'"
-        msg2 = "[Shorty Cleaner] Purge automatique des fichiers temporaires de la session precedente..."
-        try:
-            print(msg1)
-            print(msg2)
-        except Exception:
-            pass
-        cleanup_temp_files(current_video_stem=new_stem_clean, force_all=False, keep_transcripts=True, verbose=True)
+        if verbose:
+            msg1 = f"\n[Shorty Cleaner] Changement de video detecte : '{last_stem}' -> '{new_stem_clean}'"
+            msg2 = "[Shorty Cleaner] Purge automatique des fichiers temporaires de la session precedente..."
+            try:
+                print(msg1)
+                print(msg2)
+            except Exception:
+                pass
+        cleanup_temp_files(current_video_stem=new_stem_clean, force_all=False, keep_transcripts=True, verbose=verbose)
 
     set_current_video(new_stem_clean)

@@ -19,6 +19,10 @@ THEMATIC_HASHTAGS = {
     "money": ["#money", "#business", "#success", "#mindset", "#entrepreneur"],
     "million": ["#millionaire", "#argent", "#money", "#business", "#success"],
     "podcast": ["#podcast", "#interview", "#podcasts", "#realtalk"],
+    "entertainment": ["#entertainment", "#tvshow", "#talkshow", "#highlight"],
+    "reaction": ["#reaction", "#reactionvideo", "#hilarious", "#funny"],
+    "snack": ["#snackwars", "#foodchallenge", "#tastetest", "#food"],
+    "challenge": ["#challenge", "#showdown", "#vs", "#game"],
     "funny": ["#funny", "#comedy", "#hilarious", "#lol", "#relatable"],
     "joke": ["#funny", "#comedy", "#humour", "#blague"],
     "argent": ["#argent", "#business", "#succes", "#entrepreneur"],
@@ -107,11 +111,12 @@ def generate_social_caption(
     title: str,
     text: Optional[str] = None,
     topic: Optional[str] = None,
-    language: Optional[str] = None
+    language: Optional[str] = None,
+    genre: Optional[str] = None
 ) -> str:
     """
     Génère une légende complète prête à publier avec accroche, résumé et hashtags.
-    Optimisée pour TikTok, Instagram Reels et YouTube Shorts.
+    Optimisée pour TikTok, Instagram Reels et YouTube Shorts selon le genre.
     """
     t_clean = (title or "").strip()
     # Si le titre est tout en majuscules, on l'adoucit pour l'accroche ou on le garde percutant
@@ -143,8 +148,14 @@ def generate_social_caption(
                 lines.append(f'"{first_sentence}"')
             lines.append("")
 
-    # Call-to-action adapté à la langue
-    if lang == "fr":
+    # Call-to-action adapté au genre et à la langue
+    is_entertainment = genre in {"entertainment", "talk_show", "tv_show"}
+    if is_entertainment:
+        if lang == "fr":
+            lines.append("Regarde leur réaction jusqu'au bout 😂 Ton avis en commentaire 👇")
+        else:
+            lines.append("Wait for the reaction at the end 😂 Drop your thoughts below 👇")
+    elif lang == "fr":
         lines.append("Tu en penses quoi ? Dis-le en commentaire 👇")
     else:
         lines.append("What are your thoughts on this? Drop a comment below 👇")
@@ -166,6 +177,10 @@ def generate_social_caption(
         clean_tag = "#" + "".join(c for c in topic.lower() if c.isalnum())
         if len(clean_tag) > 1:
             add_tag(clean_tag)
+
+    if is_entertainment:
+        add_tag("#entertainment")
+        add_tag("#reaction")
 
     for keyword, kw_tags in THEMATIC_HASHTAGS.items():
         if keyword in combined_search:

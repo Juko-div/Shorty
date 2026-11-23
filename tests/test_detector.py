@@ -106,7 +106,8 @@ class TestDetector(unittest.TestCase):
             {"word": "desk", "start": 1.8},
         ]
         title = generate_hook_title(words)
-        self.assertEqual(title, "DROPPING $40,000 CASH ON CHASE DESK")
+        # Preserve the amount actually spoken without assuming its currency.
+        self.assertEqual(title, "MARI SLAMMED 40,000 CASH ON THE CHASE DESK")
 
     def test_detect_viral_segments_empty(self):
         empty_data = {"duration": 10.0, "segments": []}
@@ -134,7 +135,7 @@ class TestDetector(unittest.TestCase):
             {"word": "eating", "start": 0.6},
             {"word": "that.", "start": 0.9},
         ]
-        self.assertEqual(generate_hook_title(words_regret), "THE EXACT SECOND HE REGRETTED THIS...")
+        self.assertEqual(generate_hook_title(words_regret, genre="entertainment"), "THE EXACT SECOND HE REGRETTED THIS...")
 
         words_theme = [
             {"word": "Do", "start": 0.0},
@@ -147,7 +148,7 @@ class TestDetector(unittest.TestCase):
             {"word": "heard", "start": 1.4},
             {"word": "it.", "start": 1.6},
         ]
-        self.assertEqual(generate_hook_title(words_theme), "HE TESTED HER ON HIS OWN THEME... 💀")
+        self.assertEqual(generate_hook_title(words_theme, genre="entertainment"), "HE TESTED HER ON HIS OWN THEME... 💀")
 
         words_rigged = [
             {"word": "You", "start": 0.0},
@@ -157,7 +158,7 @@ class TestDetector(unittest.TestCase):
             {"word": "this", "start": 0.8},
             {"word": "game.", "start": 1.0},
         ]
-        self.assertEqual(generate_hook_title(words_rigged), "HE CAUGHT THEM CHEATING RED-HANDED")
+        self.assertEqual(generate_hook_title(words_rigged, genre="entertainment"), "HE CAUGHT THEM CHEATING RED-HANDED")
 
 if __name__ == "__main__":
     unittest.main()

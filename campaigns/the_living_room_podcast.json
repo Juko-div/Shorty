@@ -1,0 +1,72 @@
+{
+  "id": "the_living_room_podcast",
+  "name": "The Living Room Podcast (TLRP) - Chris Wharton",
+  "sponsor": "CLIPIX / The Living Room Podcast",
+  "source_url": "https://www.youtube.com/@The.Living.Room.Podcast",
+  "min_duration": 10.0,
+  "max_duration": 25.0,
+  "default_mode": "crop_card_title",
+  "duo_mode": "speaker",
+  "sub_template": "editorial_cinema",
+  "no_title": false,
+  "title_duration": 0,
+  "bleep": false,
+  "exposure": null,
+  "sharpen": true,
+  "watermark": null,
+  "mentions": [
+    "@the.living.room.pod"
+  ],
+  "mentions_platforms": {
+    "tiktok": [
+      "@the.living.room.pod"
+    ],
+    "instagram": [
+      "@the.living.room.pod"
+    ],
+    "youtube": [
+      "@The.Living.Room.Podcast"
+    ]
+  },
+  "hashtags": [
+    "#thelivingroompodcast",
+    "#tlrp"
+  ],
+  "caption_lines": [
+    "Search The Living Room Podcast on YouTube for the full episode.",
+    "Full conversation on YouTube \u2014 Search The Living Room Podcast.",
+    "Watch the full episode: Search The Living Room Podcast on YouTube.",
+    "Search The Living Room Podcast on YouTube for the complete breakdown."
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{mentions} {hashtags}",
+  "initial_prompt": "The Living Room Podcast, Chris Wharton, longevity, health, medicine, biology, science, nutrition, sleep, exercise, biohacking, aging, wellness, doctors, researchers",
+  "rules": {
+    "platforms": [
+      "TikTok",
+      "Instagram Reels",
+      "YouTube Shorts"
+    ],
+    "min_duration": 10.0,
+    "max_duration": 25.0,
+    "audience_requirement": "50%+ English-speaking countries (USA, CA, AU, UK, NZ)",
+    "forbidden_content": "Any episode featuring Robert Downey Jr. is STRICTLY FORBIDDEN to clip",
+    "forbidden_elements": [
+      "No AI clips",
+      "No phonk music",
+      "No botting / fake engagement",
+      "Clips cannot make TLRP look bad"
+    ],
+    "mandatory_cta": "Search The Living Room Podcast on YouTube for the full episode.",
+    "mandatory_tagging": "Must always @ mention @the.living.room.pod on every video (no hashtag only)",
+    "bio_requirement": {
+      "tag": "@the.living.room.pod in bio",
+      "link": "https://www.youtube.com/@The.Living.Room.Podcast"
+    },
+    "editing_rules": {
+      "hook_first_3s": "Open on the most interesting line from frame one (text hook on screen)",
+      "cut_tight": "Start mid-conversation at the good part (no slow lead-ins, no intros, no dead air)",
+      "one_idea_per_clip": "If moment makes two interesting points, make two clips",
+      "captions": "Burned-in captions whole way through, synced to speech"
+    }
+  }
+}

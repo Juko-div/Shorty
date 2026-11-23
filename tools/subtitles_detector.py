@@ -7,7 +7,7 @@ et éviter toute superposition disgracieuse sur les vidéos déjà éditées ou 
 
 import os
 from pathlib import Path
-from typing import Dict, Any, Union, Optional
+from typing import Dict, Any, Union, Optional, Tuple
 import cv2
 import numpy as np
 
@@ -107,6 +107,9 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
 
     return len(confirmed_chars) if lines_count >= 1 else 0
 
+_VISION_SUBS_CACHE: Dict[Tuple[str, int, int, int, float], Dict[str, Any]] = {}
+
+
 def detect_burned_in_subtitles(
     video_path: Union[str, Path],
     num_samples: int = 12,
@@ -114,7 +117,7 @@ def detect_burned_in_subtitles(
 ) -> Dict[str, Any]:
     """
     Analyse un échantillon d'images réparties dans la vidéo pour détecter
-    automatiquement la présence de sous-titres incrustés.
+    automatiquement la présence de sous-titres incrustés (avec cache mémoire par fichier).
 
     Retourne un dictionnaire avec :
       - 'has_subtitles': True si la proportion de frames avec texte dépasse threshold_ratio
@@ -135,6 +138,16 @@ def detect_burned_in_subtitles(
             "confidence": 0.0,
             "error": f"Fichier introuvable : {v_path}"
         }
+
+    cache_key = None
+    try:
+        resolved = str(v_path.resolve())
+        st = v_path.stat()
+        cache_key = (resolved, st.st_size, st.st_mtime_ns, int(num_samples), float(threshold_ratio))
+        if cache_key in _VISION_SUBS_CACHE:
+            return dict(_VISION_SUBS_CACHE[cache_key])
+    except OSError:
+        pass
 
     cap = cv2.VideoCapture(str(v_path.resolve()))
     if not cap.isOpened():
@@ -185,7 +198,7 @@ def detect_burned_in_subtitles(
         has_subtitles = ratio >= threshold_ratio
         confidence = min(1.0, round(ratio / max(threshold_ratio, 0.01), 2)) if has_subtitles else 0.0
 
-        return {
+        res = {
             "has_subtitles": has_subtitles,
             "positive_ratio": round(ratio, 3),
             "positive_frames": positive_frames,
@@ -194,5 +207,8 @@ def detect_burned_in_subtitles(
             "is_vertical": is_vertical,
             "confidence": confidence
         }
+        if cache_key is not None:
+            _VISION_SUBS_CACHE[cache_key] = dict(res)
+        return res
     finally:
         cap.release()

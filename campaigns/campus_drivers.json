@@ -1,0 +1,39 @@
+{
+  "id": "campus_drivers",
+  "name": "Campus Drivers - French Amazon Original Series",
+  "sponsor": "Prime Video",
+  "source_folder": "https://drive.google.com/drive/folders/1BZZkCyDajERLnaFHbmrskv9ND9oQYG5q",
+  "min_duration": 15.0,
+  "max_duration": 60.0,
+  "default_mode": "card",
+  "sub_template": "gadzhi_yellow",
+  "no_title": false,
+  "title_duration": 3.0,
+  "square_bg": "black",
+  "mentions": [],
+  "hashtags": [
+    "#PrimeVideoPartner",
+    "#CampusDrivers"
+  ],
+  "caption_lines": [
+    "A breakup, a new roommate, and a whole lot of drama. Watch Campus Drivers, all six episodes now streaming on Prime Video.",
+    "Lois and Lane's story in Campus Drivers, now streaming on Prime Video.",
+    "College drama, rideshare chaos, and unexpected romance in Campus Drivers. All 6 episodes streaming on Prime Video.",
+    "When a sudden breakup leads to living with the campus rideshare founder... Stream Campus Drivers now on Prime Video.",
+    "Romantic tension and college drama at its finest. Stream Campus Drivers all 6 episodes on Prime Video.",
+    "Une rupture soudaine, un coloc inattendu et un max de drama. Retrouvez Campus Drivers, les 6 épisodes disponibles sur Prime Video.",
+    "Tension romantique et drama universitaire : découvrez Campus Drivers, en streaming sur Prime Video."
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{hashtags}",
+  "initial_prompt": "Campus Drivers, Lois, Lane, Prime Video, C.S. Quill, rideshare, college, romance, France, Amazon Original",
+  "rules": {
+    "platforms": ["TikTok", "Instagram Reels", "YouTube Shorts"],
+    "required_hashtags": ["#PrimeVideoPartner", "#CampusDrivers"],
+    "required_mention": "Mention that Campus Drivers is now streaming on Prime Video (all six episodes)",
+    "audience": "Young adult women interested in romance, relationship drama, and college life",
+    "content_requirements": "Approved Campus Drivers clips only from Google Drive. Focus on romantic tension, relationship drama, and relatable college-life scenes.",
+    "pre_approval_required": false,
+    "submit_urls": true,
+    "subtitle_style": "Iman Gadzhi (gadzhi_yellow: Google Sans Bold 92px jaune officiel #FFBC0D avec cadence 1-2 mots et ombre douce)"
+  }
+}

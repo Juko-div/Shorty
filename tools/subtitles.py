@@ -196,10 +196,13 @@ def generate_subtitles_ass(
 
     # Adaptation de l'alignement et de la marge verticale selon le mode de cadrage
     is_square = layout_mode.lower() in ["square", "1:1", "square_blur", "square_black", "square_blackbars"]
-    if layout_mode.lower() in ["card", "rounded", "rounded_corners"]:
-        # Règle officielle : Sous-titres centrés pile au milieu de l'écran (alignment=5)
-        alignment = 5
-        margin_v = 0
+    if layout_mode.lower() in [
+        "card", "rounded", "rounded_corners", "crop_card_1to1", "card_1to1", "rounded_card_1to1",
+        "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
+    ]:
+        # Règle officielle : Sous-titres confinés à l'intérieur de la carte 1:1, tiers inférieur
+        alignment = cfg.get("alignment_card", 2)
+        margin_v = cfg.get("margin_v_card", 490)
     elif is_square:
         # Pour le format carré natif pur 1:1 (1080x1080)
         margin_v = cfg.get("margin_v_square", 110)

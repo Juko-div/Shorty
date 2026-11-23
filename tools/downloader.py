@@ -87,6 +87,10 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
         "quiet": False,
         "no_warnings": True,
         "prefer_ffmpeg": True,
+        "writeautomaticsub": True,
+        "writesubtitles": True,
+        "subtitleslangs": ["en-orig", "en"],
+        "subtitlesformat": "json3",
     }
 
     print(f"[Shorty Downloader] 📥 Téléchargement en cours...")

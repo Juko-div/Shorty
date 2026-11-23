@@ -1,31 +1,28 @@
 # 🗺️ SHORTY AI - FEUILLE DE ROUTE OFFICIELLE (ROADMAP)
 
 Ce document constitue la **source unique de vérité** sur l'état d'avancement des chantiers techniques de Shorty AI.
-Aucun agent ne doit dévier ou improviser des chantiers hors de cette feuille de route sans validation explicite de l'utilisateur.
+L'outil est **100% optimisé pour l'IA et les Agents autonomes** (zéro travail manuel, zéro interface graphique superflue).
+Chaque composant doit garantir l'absence de divagation ou d'hallucination, des formats d'échange JSON stricts et une empreinte mémoire minimale (< 25 Mo RAM) adaptée au Lenovo ThinkPad (Intel Core i5-8250U, accélération matérielle `h264_qsv`).
 
 ---
 
-## 📊 Tableau de Bord des Chantiers
+## 📊 Tableau de Bord des Chantiers Modernes (Architecture Agentic AI)
 
 | N° | Chantier / Amélioration | Description technique | Statut |
 |---|---|---|---|
-| **01** | **Vitesse & Parallélisation Multi-Clips** | Exécution multi-threads via `concurrent.futures.ThreadPoolExecutor(max_workers=2)` exploitant Intel QuickSync en parallèle. | ✅ **TERMINÉ** (gain x2.5 validé : 15 clips en 2m27s) |
-| **01b** | **Intro Hook & Badge Invités Whop** | Affichage temporaire ($0 \rightarrow 3\text{s}$) du hook et du badge de nom d'invité (`--title-duration 3.0` + `--guest-name`) pour valider les règles strictes de rémunération sans masquer les visages. | ✅ **TERMINÉ** |
-| **01c** | **Système de Campagnes & Profils Sponsor** | Chargement de profils de campagne JSON (`--campaign <id>`), intégration du watermark en coin sécurisé et rotation de légendes. | ✅ **TERMINÉ** |
-| **02** | **Détection Automatique des Sous-titres Existants** | Analyse par vision (`tools/subtitles_detector.py`) détectant le texte contrasté avec bordure sombre et alignement horizontal pour activer automatiquement `--no-subs` (avec commande `detect-subs` et drapeau `--force-subs`). | ✅ **TERMINÉ** |
-| **03** | **Détection de Hooks Spéciale Fictions / Dialogues** | Algorithme de scoring narratif & substance (`tools/detector.py`) filtrant les débuts mous/filler, valorisant les anecdotes à fort enjeu (chiffres, procès, drama) et générant des titres viraux éditoriaux soignés. | ✅ **TERMINÉ** |
-| **03b** | **Moteur de Hooks Psychologiques & Rétention 200 Views** | Trimming chirurgical du fluff initial (`find_punchy_start_point`), formulation de titres viraux à curiosité ouverte (*Open Loop* / *Stakes*), ciblage du sweet-spot de complétion 18-28s et ombre portée douce sous-titres Iman Gadzhi (`shadow: 2.5`). | ✅ **TERMINÉ** |
-| **03c** | **Active Speaker Tracking Audio-Visuel (Acoustique F0 + Ancrage Plans Solo)** | Calibration acoustique instantanée F0 (Hz) sur les plans solo YuNet, élimination des faux positifs de mastication/rires silencieux dans les plans larges (Snack Wars), suivi infaillible du locuteur actif et suppression des micro-sauts de cadrage. | ✅ **TERMINÉ** |
-| **04** | **Bleeping & Bruitages de Censure Modulaires** | Détection Whisper des jurons (`tools/bleeper.py`), masquage dans les sous-titres ASS (`f***`, `p*****`), bibliothèque extensible de bruitages (`--bleep-sound`) : pouic de canard élastique Rubberband (`duck`), tintement de pièces d'or / cash register (`coin` / `cling`), clochette de comptoir (`bell` / `ding`), et bip 1000Hz broadcast (`sine`). | ✅ **TERMINÉ** |
-| **04b** | **Débruitage Vocal IA Léger (RNNoise)** | Débruitage vocal IA optionnel (RNNoise / `arnndn`). Modèles archivés dans `models/`. | ⏸️ **MIS EN PAUSE** (Désactivé à la demande - Conservation du son d'origine natif) |
-| **05** | **Interface Web Interactive (Studio Shorty UI)** | Tableau de bord local FastAPI (`http://localhost:8000`) avec player vidéo HTML5, timeline, presets 1-clic et copie instantanée des légendes. | ⏳ **EN ATTENTE** (Documenté dans `interface_parametres_clipping.md`) |
-| **06** | **Framework Kane Kallaway & Rétention Absolue** | Elimination du throat-clearing à 0s, respect strict de la règle "1 clip = 1 idée atomique", amortissement acoustique naturel (180-350ms, fiche `[AUD-03]`), persistance visuelle des sous-titres jusqu'à la dernière frame (`subtitles.py`) et adaptation aux contraintes de campagne (arcs riches $\ge 20.5$s vs organique 12-16s). | ✅ **TERMINÉ** |
-| **07** | **Architecture Multi-Agents & Curateur Éditorial (`shortform-curator`)** | Découplage de l'intelligence : Whisper local pour la transcription horodatée, subagent IA officiel (`shortform-curator`) pour la curation narrative et l'analyse psychologique des hooks, moteur Python FFmpeg/Boundary Snapper pour le rendu batch ultra-rapide. | ✅ **TERMINÉ** |
-| **08** | **Curation IA Émissions Télé, Talk-Shows & Divertissement** | Évolution du moteur et du sous-agent curateur au-delà des podcasts : détection des joutes verbales/clashs, répliques cinglantes, fous rires/malaises, gaffes d'invités, défis/jeux à suspense (ex: Snack Wars, Hot Ones, jeux télé) et formatage de hooks axés sur les réactions et l'insolite. | 📋 **PLANIFIÉ** |
+| **01** | **Manifestes Cryptographiques & Skip-Existing** | Module `tools/manifest.py` (`shorty.manifest/v1`) avec empreinte SHA-256 (vidéo source, bornes, plan éditorial, police, options de rendu). Évite tout re-rendu inutile ou falsifié. | ✅ **TERMINÉ & VALIDÉ** |
+| **02** | **Rendu Streaming Pillow RGBA vers FFmpeg stdin** | Élimination totale des écritures de frames PNG sur disque. Streaming direct Pillow RGBA vers le pipe `stdin` FFmpeg (`rawvideo`), support Dual Mode et Différence GBRP (1.2 Mo RAM max). | ✅ **TERMINÉ & VALIDÉ** |
+| **03** | **Guardrails Sémantiques & Alignement Mot-à-Mot** | Garde-fou strict `tools/curation_guard.py` vérifiant l'alignement mot-à-mot Whisper, la non-troncature des répliques et l'interdiction du replanning/snap non consenti. | ✅ **TERMINÉ & VALIDÉ** |
+| **04** | **Diarisation Multimodale Ultra-Légère** | Module `tools/diarization.py` combinant analyse spectrale FFT SciPy ($F_0$ pitch vocal) et dynamiques labiales optiques YuNet (< 15 Mo RAM, sans PyTorch 2Go). | ✅ **TERMINÉ & VALIDÉ** |
+| **05** | **Curation Autonome LLM & Boucle de Correction** | Commande `shorty curate` via Gemini Flash (`tools/curate_llm.py`) avec auto-correction guardrail et protocole de handoff vers les sous-agents Antigravity (`shortform-curator`). | ✅ **TERMINÉ & VALIDÉ** |
+| **06** | **Architecture 100% Agent IA & CLI JSON Universelle** | Rejet de toute interface web humaine (Studio UI supprimé). Sorties `--json` normalisées sur toutes les commandes (`info`, `clean`, `list`, `curate-check`, `curate`, `bleep`, `detect-subs`), codes retour machines et suggestions de résolution. | ✅ **TERMINÉ & VALIDÉ** |
+| **07** | **B-Rolls & Médias Contextuels Autonomes** | Analyse autonome du transcript pour détecter les entités/concepts clés nécessitant un support visuel (icônes, stickers, captures contextuelles, zoom punch) et incrustation dynamique sans surcoût CPU. | 🚀 **EN COURS** |
+| **08** | **Curation Spéciale Émissions TV, Talk-Shows & Divertissement** | Détection automatique des clashs, malaises, répliques cinglantes, fous rires et défis (ex: Snack Wars, Hot Ones) avec formatage de hooks psychologiques axés réaction. | 📋 **PLANIFIÉ** |
 
 ---
 
-## 📌 Règle d'Exécution pour les Agents
-1. Traiter les chantiers **dans l'ordre des priorités**.
-2. Valider chaque étape par des tests unitaires automatisés (`python -m unittest discover -s tests`).
-3. Mettre à jour ce tableau dès qu'un chantier passe à l'état ✅ **TERMINÉ**.
+## 📌 Règles d'Exécution Strictes pour les Agents
+1. **Zéro Interface Web / Humaine** : L'outil est piloté exclusivement par des Agents IA via CLI et JSON.
+2. **Empreinte ThinkPad Légère** : Aucune dépendance lourde non justifiée (pas de gros frameworks ML de plusieurs Go). Standard library + `scipy`, `cv2`, `PIL`.
+3. **Validation Continue** : 100% des tests unitaires (`python -m unittest discover -s tests`) doivent être au vert à chaque étape.
+4. **Mise à jour de la Roadmap** : Dès qu'un chantier est complété, le tableau est actualisé.

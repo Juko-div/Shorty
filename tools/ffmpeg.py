@@ -119,15 +119,27 @@ def run_ffmpeg(args: list, show_progress: bool = False) -> Tuple[str, str]:
 
     return stdout, stderr
 
+_VIDEO_METADATA_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+
 def get_video_metadata(video_path: str | Path) -> Dict[str, Any]:
     """
     Extrait instantanément les métadonnées vidéo (résolution, durée, fps, rotation).
-    Utilise d'abord PyAV pour une vitesse maximale en mémoire (<5ms),
+    Utilise un cache mémoire par (chemin résolu, taille, mtime_ns), puis PyAV (<5ms),
     avec repli sur l'analyse FFmpeg si nécessaire.
     """
     path_str = str(video_path)
     if not os.path.exists(path_str):
         raise FileNotFoundError(f"Fichier vidéo introuvable : {path_str}")
+
+    cache_key = None
+    try:
+        resolved = str(Path(path_str).resolve())
+        st = os.stat(resolved)
+        cache_key = (resolved, st.st_size, st.st_mtime_ns)
+        if cache_key in _VIDEO_METADATA_CACHE:
+            return dict(_VIDEO_METADATA_CACHE[cache_key])
+    except OSError:
+        pass
 
     # 1. Tentative PyAV
     try:
@@ -150,7 +162,7 @@ def get_video_metadata(video_path: str | Path) -> Dict[str, Any]:
                 if rotation in (90, 270):
                     width, height = height, width
 
-                return {
+                meta = {
                     "duration": round(duration, 3),
                     "width": width,
                     "height": height,
@@ -159,6 +171,9 @@ def get_video_metadata(video_path: str | Path) -> Dict[str, Any]:
                     "aspect_ratio": round(width / height, 3) if height > 0 else 1.778,
                     "has_audio": has_audio
                 }
+                if cache_key is not None:
+                    _VIDEO_METADATA_CACHE[cache_key] = dict(meta)
+                return meta
     except Exception:
         pass
 
@@ -205,7 +220,7 @@ def get_video_metadata(video_path: str | Path) -> Dict[str, Any]:
             except Exception:
                 pass
 
-    return {
+    meta = {
         "duration": round(duration, 3),
         "width": width,
         "height": height,
@@ -214,3 +229,6 @@ def get_video_metadata(video_path: str | Path) -> Dict[str, Any]:
         "aspect_ratio": round(width / height, 3) if height > 0 else 1.778,
         "has_audio": ("Audio:" in stderr)
     }
+    if cache_key is not None:
+        _VIDEO_METADATA_CACHE[cache_key] = dict(meta)
+    return meta

@@ -80,3 +80,92 @@ def format_campaign_caption(
         caption = "\n\n".join(parts)
 
     return caption.strip()
+
+
+def apply_campaign_and_layout_defaults(
+    args: Any,
+    campaign_data: Optional[Dict[str, Any]],
+    is_vertical: bool = False,
+    is_json: bool = False,
+) -> Dict[str, Any]:
+    """
+    Fusionne les options de campagne avec les arguments CLI (les flags CLI explicites prévalent)
+    et valide/assainit les paramètres de format selon formats_spec.json.
+    """
+    from tools.layout_specs import validate_and_sanitize_layout_options
+
+    if campaign_data:
+        if not is_json:
+            print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
+        if "min_duration" in campaign_data and getattr(args, "min_duration", None) in (15.0, 30.0):
+            args.min_duration = campaign_data["min_duration"]
+        if "max_duration" in campaign_data and getattr(args, "max_duration", None) == 60.0:
+            args.max_duration = campaign_data["max_duration"]
+        if "sub_template" in campaign_data and getattr(args, "sub_template", "karaoke") == "karaoke":
+            args.sub_template = campaign_data["sub_template"]
+        if getattr(args, "duo_mode", None) is None and "duo_mode" in campaign_data:
+            args.duo_mode = campaign_data["duo_mode"]
+        if campaign_data.get("no_title"):
+            args.no_title = True
+        if campaign_data.get("bleep"):
+            args.bleep = True
+        if campaign_data.get("bleep_sound"):
+            args.bleep_sound = campaign_data.get("bleep_sound")
+        if campaign_data.get("money_sfx"):
+            args.money_sfx = True
+        if campaign_data.get("initial_prompt") and not getattr(args, "prompt", None):
+            args.prompt = campaign_data.get("initial_prompt")
+        if campaign_data.get("genre") and getattr(args, "genre", "auto") == "auto":
+            args.genre = campaign_data.get("genre")
+
+    if getattr(args, "mode", None) is None:
+        args.mode = campaign_data.get("default_mode", "full") if campaign_data else "full"
+    elif args.mode == "1:1":
+        args.mode = "square"
+
+    if is_vertical and args.mode == "smart":
+        args.mode = "full"
+
+    t_dur = getattr(args, "title_duration", None)
+    if t_dur is None and campaign_data:
+        t_dur = campaign_data.get("title_duration")
+
+    fmt_mode, fmt_duo, _, args.title_duration, fmt_warnings = validate_and_sanitize_layout_options(
+        mode=args.mode,
+        duo_mode=getattr(args, "duo_mode", "speaker"),
+        enable_title=not getattr(args, "no_title", False),
+        title_duration=t_dur,
+    )
+    if not is_json:
+        for w in fmt_warnings:
+            print(f"⚠️ [Shorty Formats] {w}")
+    args.mode = fmt_mode
+    args.duo_mode = fmt_duo
+
+    watermark_path = getattr(args, "watermark", None)
+    watermark_config = None
+    if campaign_data and campaign_data.get("watermark"):
+        wm_info = campaign_data["watermark"]
+        if isinstance(wm_info, dict):
+            watermark_path = watermark_path or wm_info.get("file")
+            watermark_config = wm_info
+        elif isinstance(wm_info, str):
+            watermark_path = watermark_path or wm_info
+
+    guest_name = getattr(args, "guest_name", None)
+    if guest_name is None and campaign_data:
+        guest_name = campaign_data.get("guest_name")
+
+    return {
+        "mode": args.mode,
+        "duo_mode": args.duo_mode,
+        "title_duration": None if args.mode.lower() in ["tri-zone", "smart", "1:1", "square"] else args.title_duration,
+        "watermark_path": watermark_path,
+        "watermark_config": watermark_config,
+        "guest_name": guest_name,
+        "exposure": getattr(args, "exposure", None) if getattr(args, "exposure", None) is not None else (campaign_data.get("exposure") if campaign_data else None),
+        "sharpen": getattr(args, "sharpen", False) or (campaign_data.get("sharpen", False) if campaign_data else False),
+        "video_filter": getattr(args, "video_filter", None) or (campaign_data.get("video_filter") if campaign_data else None),
+        "title_font": getattr(args, "title_font", None) or (campaign_data.get("title_font") if campaign_data else None),
+        "square_bg": getattr(args, "square_bg", None) or (campaign_data.get("square_bg") if campaign_data else "blur") or "blur",
+    }

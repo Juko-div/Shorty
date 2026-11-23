@@ -13,21 +13,13 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-# Ajout du répertoire courant et de src au sys.path
+# Point d'entrée local unique (pas de secours vers un ancien package src).
 root_dir = os.path.dirname(os.path.abspath(__file__))
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-src_dir = os.path.join(root_dir, "src")
-if src_dir not in sys.path:
-    sys.path.insert(1, src_dir)
-
-try:
-    from tools.cli import main
-    from config import VERSION
-except ImportError:
-    from shorty.cli import main
-    from shorty.config import VERSION
+from tools.cli import main
+from config import VERSION
 
 __version__ = VERSION
 __all__ = ["main", "VERSION"]

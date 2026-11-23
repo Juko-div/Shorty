@@ -53,13 +53,23 @@ def cut_and_reframe(
     exposure: Optional[float] = None,
     sharpen: bool | float = False,
     video_filter: Optional[str] = None,
-    square_bg: str = "blur"
+    square_bg: str = "blur",
+    editorial_plan: Optional[dict] = None,
+    title_font: Optional[str | Path] = None
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
     Garantit zéro mot coupé, cadrage intelligent des intervenants et encodage matériel.
     """
     v_path = Path(video_path)
+    is_kinetic_template = sub_template in ["kinetic", "kinetic_stack", "belmar_stack"]
+    if editorial_plan is not None:
+        if is_kinetic_template or editorial_plan.get("style") in ("kinetic", "kinetic_stack"):
+            from tools.kinetic_subtitles import validate_kinetic_plan
+            validate_kinetic_plan(editorial_plan)
+        else:
+            from tools.editorial_plan import validate_editorial_plan
+            validate_editorial_plan(editorial_plan)
     if not v_path.exists():
         # Tentative dans le dossier input/
         candidate = Path("input") / video_path
@@ -143,12 +153,21 @@ def cut_and_reframe(
 
     # En mode plein écran (full), un titre flottant Advercase permanent ou temporaire est incrusté en haut.
     # En mode Tri-Zone (smart), Card / Rounded ou Square 1:1, le titre est permanent par défaut.
-    if mode.lower() in ["tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars", "card", "rounded", "rounded_corners"]:
+    if mode.lower() in [
+        "tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars",
+        "card", "rounded", "rounded_corners", "crop_card_1to1", "card_1to1", "rounded_card_1to1",
+        "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
+    ]:
         title_duration = None  # Permanent tout au long de la vidéo
 
     if enable_title and hook_title and hook_title.strip():
         slug = final_output.stem
         overlay_png_path = DEFAULT_TEMP_DIR / f"title_{slug}.png"
+        resolved_title_font = title_font
+        if not resolved_title_font and (str(sub_template).startswith("advercase") or "advercase" in str(sub_template).lower()):
+            adv_font = Path("assets/fonts/Advercase-Bold.otf")
+            if adv_font.exists():
+                resolved_title_font = adv_font
         create_title_overlay(
             title_text=hook_title,
             output_png=overlay_png_path,
@@ -157,7 +176,8 @@ def cut_and_reframe(
             canvas_h=canvas_h,
             guest_text=guest_name,
             keywords=title_keywords,
-            with_box=False if is_square else None
+            with_box=False if is_square else None,
+            font_path=resolved_title_font
         )
         ffmpeg_inputs.extend(["-loop", "1", "-i", str(overlay_png_path.resolve())])
         if title_duration and title_duration > 0:
@@ -193,9 +213,23 @@ def cut_and_reframe(
         last_stream = "[with_wm]"
         input_index += 1
 
-    # 3. Sous-titres dynamiques (ASS)
+    # 3. Sous-titres dynamiques (ASS, Éditoriaux, Kinetic ou Motion B-Roll)
     ass_path = None
-    if enable_subtitles and sub_template != "none" and transcript_path and os.path.exists(str(transcript_path)):
+    is_editorial_mode = enable_subtitles and sub_template in ["editorial", "editorial_hybrid", "editorial_cinema"]
+    is_kinetic_mode = enable_subtitles and sub_template in ["kinetic", "kinetic_stack", "belmar_stack"]
+    is_motion_mode = enable_subtitles and sub_template in ["motion", "motion_broll", "broll", "typo_broll"]
+    temp_base_path = None
+    temp_part_path = None
+    if is_editorial_mode or is_kinetic_mode or is_motion_mode:
+        import uuid
+        slug = final_output.stem
+        temp_base_path = DEFAULT_TEMP_DIR / f"base_{slug}_{uuid.uuid4().hex[:6]}.mp4"
+        intermediate_output = temp_base_path
+    else:
+        temp_part_path = final_output.with_suffix(".part.mp4")
+        intermediate_output = temp_part_path
+
+    if not (is_editorial_mode or is_kinetic_mode or is_motion_mode) and enable_subtitles and sub_template != "none" and transcript_path and os.path.exists(str(transcript_path)):
         import uuid
         slug = final_output.stem
         ass_path = DEFAULT_TEMP_DIR / f"sub_{slug}_{uuid.uuid4().hex[:6]}.ass"
@@ -297,7 +331,7 @@ def cut_and_reframe(
             "-b:a", "192k",
             "-movflags", "+faststart",
             "-shortest",
-            str(final_output.resolve())
+            str(intermediate_output.resolve())
         ])
         return cmd
 
@@ -312,13 +346,108 @@ def cut_and_reframe(
                 run_ffmpeg(fallback_args)
             else:
                 raise
+
+        if is_editorial_mode and transcript_path and os.path.exists(str(transcript_path)):
+            print(f"[Shorty Cutter] 🎨 Incrustation des sous-titres éditoriaux haute fidélité (editorial_hybrid)...", flush=True)
+            from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
+            all_words = load_all_words(transcript_path)
+            clip_words = []
+            for w in all_words:
+                if w["end"] >= start_time and w["start"] <= end_time:
+                    rel_start = max(0.0, round(w["start"] - start_time, 3))
+                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
+                    clip_words.append({
+                        "word": w.get("word", ""),
+                        "start": rel_start,
+                        "end": rel_end,
+                        "score": w.get("score", 1.0)
+                    })
+            plan = editorial_plan
+            if plan is None:
+                planner = EditorialPlanner()
+                plan = planner.plan_from_words(clip_words)
+            renderer = EditorialSubtitleRenderer(layout_mode=mode)
+            render_success = renderer.render_overlay(
+                input_video=str(temp_base_path.resolve()),
+                output_video=str(final_output.resolve()),
+                plan=plan,
+                start=0.0,
+                duration=duration,
+                source_words=clip_words
+            )
+            if not render_success:
+                raise RuntimeError("Échec du rendu éditorial : aucun export sans captions ne sera présenté comme réussi.")
+        elif is_kinetic_mode and transcript_path and os.path.exists(str(transcript_path)):
+            print(f"[Shorty Cutter] 🔥 Incrustation des sous-titres Kinetic Stack Néon ({sub_template})...", flush=True)
+            from tools.kinetic_subtitles import KineticPlanner, KineticSubtitleRenderer
+            all_words = load_all_words(transcript_path)
+            clip_words = []
+            for w in all_words:
+                if w["end"] >= start_time and w["start"] <= end_time:
+                    rel_start = max(0.0, round(w["start"] - start_time, 3))
+                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
+                    clip_words.append({
+                        "word": w.get("word", ""),
+                        "start": rel_start,
+                        "end": rel_end,
+                        "score": w.get("score", 1.0)
+                    })
+            plan = editorial_plan
+            if plan is None:
+                planner = KineticPlanner()
+                plan = planner.plan_from_words(clip_words)
+            renderer = KineticSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
+            render_success = renderer.render_overlay(
+                input_video=str(temp_base_path.resolve()),
+                output_video=str(final_output.resolve()),
+                plan=plan,
+                start=0.0,
+                duration=duration,
+            )
+            if not render_success:
+                raise RuntimeError("Échec du rendu kinetic_stack : aucun export sans captions ne sera présenté comme réussi.")
+        elif is_motion_mode and transcript_path and os.path.exists(str(transcript_path)):
+            print(f"[Shorty Cutter] 🎬 Incrustation des sous-titres & B-Roll Typography-in-Motion ({sub_template})...", flush=True)
+            from tools.motion_subtitles import MotionPlanner, MotionSubtitleRenderer
+            all_words = load_all_words(transcript_path)
+            clip_words = []
+            for w in all_words:
+                if w["end"] >= start_time and w["start"] <= end_time:
+                    rel_start = max(0.0, round(w["start"] - start_time, 3))
+                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
+                    clip_words.append({
+                        "word": w.get("word", ""),
+                        "start": rel_start,
+                        "end": rel_end,
+                        "score": w.get("score", 1.0)
+                    })
+            plan = editorial_plan
+            if plan is None:
+                planner = MotionPlanner()
+                plan = planner.plan_from_words(clip_words)
+            renderer = MotionSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
+            render_success = renderer.render_overlay(
+                input_video=str(temp_base_path.resolve()),
+                output_video=str(final_output.resolve()),
+                plan=plan,
+                start=0.0,
+                duration=duration,
+            )
+            if not render_success:
+                raise RuntimeError("Échec du rendu motion : aucun export sans captions ne sera présenté comme réussi.")
+        elif temp_part_path is not None and temp_part_path.exists():
+            os.replace(str(temp_part_path), str(final_output))
     finally:
         # Nettoyage automatique des intermédiaires par défaut
+        if temp_part_path is not None and temp_part_path.exists():
+            temp_part_path.unlink(missing_ok=True)
         if not keep_intermediates:
             if overlay_png_path and overlay_png_path.exists():
                 overlay_png_path.unlink(missing_ok=True)
             if ass_path and ass_path.exists():
                 ass_path.unlink(missing_ok=True)
+            if temp_base_path and temp_base_path.exists():
+                temp_base_path.unlink(missing_ok=True)
 
     print(f"[Shorty Cutter] ✅ Short généré avec succès : {final_output}")
     return str(final_output.resolve())

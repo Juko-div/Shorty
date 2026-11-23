@@ -1,0 +1,191 @@
+"""
+Commandes système et utilitaires (info, clean, list, formats, templates).
+Supporte les retours structurés JSON pour les Agents IA.
+"""
+
+import os
+import sys
+import glob
+import json
+from pathlib import Path
+from typing import Dict, Any
+
+from config import (
+    VERSION,
+    DEFAULT_INPUT_DIR,
+    DEFAULT_OUTPUT_DIR,
+    SUBTITLE_TEMPLATES,
+)
+from tools.ffmpeg import (
+    get_ffmpeg_exe,
+    get_optimal_encoder,
+    test_encoder_support,
+    get_video_metadata,
+)
+from tools.cleanup import cleanup_temp_files
+from tools.layout_specs import get_all_formats
+
+
+def cmd_info(args):
+    """Diagnostic système et accélérateurs matériels."""
+    ffmpeg_exe = None
+    try:
+        ffmpeg_exe = get_ffmpeg_exe()
+    except Exception as e:
+        ffmpeg_exe = f"ERROR: {e}"
+
+    qsv_ok = test_encoder_support("h264_qsv")
+    nvenc_ok = test_encoder_support("h264_nvenc")
+    vt_ok = test_encoder_support("h264_videotoolbox")
+    enc_name, enc_opts = get_optimal_encoder("auto")
+
+    if getattr(args, "json", False):
+        info_data = {
+            "version": VERSION,
+            "python_version": sys.version.split()[0],
+            "ffmpeg_path": ffmpeg_exe,
+            "hardware_acceleration": {
+                "intel_quicksync": qsv_ok,
+                "nvidia_nvenc": nvenc_ok,
+                "apple_videotoolbox": vt_ok,
+            },
+            "active_encoder": enc_name,
+            "encoder_options": enc_opts,
+        }
+        print(json.dumps(info_data, indent=2, ensure_ascii=False))
+        return
+
+    print("\n" + "=" * 50)
+    print(f"ℹ️  SHORTY AI v{VERSION} - DIAGNOSTIC SYSTÈME")
+    print("=" * 50)
+    print(f"Python          : {sys.version.split()[0]}")
+    print(f"FFmpeg          : {ffmpeg_exe}")
+    print(f"Intel QuickSync : {'✅ DISPONIBLE' if qsv_ok else '❌ Non supporté'}")
+    print(f"Nvidia NVENC    : {'✅ DISPONIBLE' if nvenc_ok else '❌ Non supporté'}")
+    print(f"Apple VT        : {'✅ DISPONIBLE' if vt_ok else '❌ Non supporté'}")
+    print(f"Encodeur actif  : 🚀 {enc_name} ({' '.join(enc_opts)})")
+    print("=" * 50 + "\n")
+
+
+def cmd_clean(args):
+    """Nettoie les fichiers temporaires du dossier temp/."""
+    cnt, bytes_cleared = cleanup_temp_files(
+        current_video_stem=getattr(args, "video", None),
+        force_all=getattr(args, "all", False),
+        keep_transcripts=not getattr(args, "all", False),
+        verbose=not getattr(args, "json", False)
+    )
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "status": "success",
+            "deleted_files_count": cnt,
+            "bytes_cleared": bytes_cleared
+        }, indent=2, ensure_ascii=False))
+        return
+    if cnt == 0:
+        print("[Shorty Cleaner] ✅ Le dossier temp/ est déjà propre !")
+
+
+def cmd_list(args):
+    """Liste les fichiers d'entrée et les shorts générés."""
+    inputs = glob.glob(str(DEFAULT_INPUT_DIR / "*.*"))
+    inputs_list = []
+    for f in inputs:
+        p = Path(f)
+        try:
+            meta = get_video_metadata(str(p))
+            inputs_list.append({
+                "filename": p.name,
+                "path": str(p),
+                "resolution": [meta.get("width"), meta.get("height")],
+                "duration": meta.get("duration")
+            })
+        except Exception:
+            inputs_list.append({"filename": p.name, "path": str(p)})
+
+    subfolders = [d for d in glob.glob(str(DEFAULT_OUTPUT_DIR / "*")) if os.path.isdir(d)]
+    direct_files = glob.glob(str(DEFAULT_OUTPUT_DIR / "*.mp4"))
+    outputs_list = []
+    for folder in subfolders:
+        folder_p = Path(folder)
+        files = list(folder_p.glob("*.mp4"))
+        outputs_list.append({
+            "campaign": folder_p.name,
+            "clips_count": len(files),
+            "files": [f.name for f in files]
+        })
+    for f in direct_files:
+        p = Path(f)
+        outputs_list.append({"file": p.name, "size_bytes": p.stat().st_size})
+
+    if getattr(args, "json", False):
+        print(json.dumps({"inputs": inputs_list, "outputs": outputs_list}, indent=2, ensure_ascii=False))
+        return
+
+    print("\n--- 📁 VIDÉOS BRUTES (input/) ---")
+    if not inputs:
+        print("  (Aucune vidéo dans input/ - Dépose ton fichier .mp4 ici)")
+    else:
+        for item in inputs_list:
+            res = item.get("resolution")
+            dur = item.get("duration")
+            if res and dur:
+                print(f"  • {item['filename']} ({res[0]}x{res[1]} - {dur:.1f}s)")
+            else:
+                print(f"  • {item['filename']}")
+
+    print("\n--- 🎬 SHORTS GÉNÉRÉS (output/) ---")
+    if not outputs_list:
+        print("  (Aucun short pour le moment)")
+    else:
+        for out in outputs_list:
+            if "campaign" in out:
+                print(f"  📂 {out['campaign']}/ ({out['clips_count']} shorts)")
+                for fn in out["files"]:
+                    print(f"     • {fn}")
+            else:
+                mb = out.get("size_bytes", 0) / (1024 * 1024)
+                print(f"  • {out['file']} ({mb:.1f} Mo)")
+    print()
+
+
+def cmd_formats(args):
+    """Consulte les formats de cadrage vidéo et leurs invariants techniques."""
+    formats = get_all_formats()
+    if getattr(args, "json", False):
+        print(json.dumps(formats, indent=2, ensure_ascii=False))
+        return
+
+    print("\n" + "=" * 60)
+    print("📐 SHORTY AI - FORMATS DE CADRAGE & INVARIANTS TECHNIQUES")
+    print("=" * 60)
+    for fid, fspec in formats.items():
+        aliases = ", ".join(fspec.get("aliases", []))
+        print(f"\n🎥 Format ID : {fid} (alias: {aliases})")
+        print(f"   Nom        : {fspec.get('name')}")
+        print(f"   Description: {fspec.get('description')}")
+        rules = fspec.get("invariants", [])
+        if rules:
+            print("   Règles strictes :")
+            for r in rules:
+                print(f"     • {r}")
+    print("=" * 60 + "\n")
+
+
+def cmd_templates(args):
+    """Affiche les templates de sous-titres disponibles."""
+    if getattr(args, "json", False):
+        print(json.dumps(SUBTITLE_TEMPLATES, indent=2, ensure_ascii=False))
+        return
+
+    print("\n" + "=" * 50)
+    print("🎨 SHORTY AI - TEMPLATES DE SOUS-TITRES DISPONIBLES")
+    print("=" * 50)
+    for key, val in SUBTITLE_TEMPLATES.items():
+        name = val.get("name", key)
+        font = val.get("font_name", "Arial")
+        size = val.get("font_size", 14)
+        style = val.get("style_mode", "standard")
+        print(f"• {key:<16} : {name:<26} (Police: {font}, Taille: {size}, Mode: {style})")
+    print("=" * 50)
+    print("Utilisation : python shorty.py render VIDEO -s START -e END --sub-template <nom>\n")

@@ -1,0 +1,232 @@
+{
+  "version": "4.0.0",
+  "animation_policy": {
+    "flicker_target_per_clip": 1,
+    "flicker_max_per_clip": 2,
+    "flicker_min_pause_seconds": 0.22,
+    "overflow_animation": "side_slide",
+    "rule": "Clignotement facultatif : viser 0–1, maximum 2, uniquement sur mot significatif suivi d'une pause attestée. Jamais une alternance automatique imposant le néon."
+  },
+  "name": "Shorty AI - Guide de Référence Typographique & Éditorial",
+  "style_name": "editorial",
+  "style_aliases": [
+    "editorial",
+    "editorial_hybrid",
+    "editorial_cinema",
+    "zigzag_hybrid",
+    "contrast_editorial"
+  ],
+  "format_name": "crop_card_1to1",
+  "format_aliases": [
+    "crop_card_1to1",
+    "card_1to1",
+    "card",
+    "rounded_card_1to1"
+  ],
+  "description": "Source unique et pérenne pour le style de captioning 'editorial' (editorial_hybrid) et le format de recadrage 'crop_card_1to1' (crop 1:1 à l'intérieur d'un canevas 9:16 vertical avec coins arrondis 56px et bordures noires vierges).",
+  "canvas_and_bounds": {
+    "full_canvas": {
+      "width": 1080,
+      "height": 1920
+    },
+    "crop_card_1to1": {
+      "card_x": 40,
+      "card_y": 460,
+      "card_w": 1000,
+      "card_h": 1000,
+      "corner_radius": 56,
+      "inner_safe_w": 900,
+      "rule": "AUCUN DÉBORDEMENT NI TEXTE DANS LES BORDURES NOIRES (y < 460 ou y > 1460). Toute police doit être dimensionnée dynamiquement pour que width <= inner_safe_w (zéro découpage des mots)."
+    }
+  },
+  "narrative_structure": {
+    "principles": [
+      "ZIG-ZAG COMPACT : 1–2 mots d'amorce Roboto, exactement un héros significatif, 1–2 mots de résolution Roboto ou Du Bellay. Pas de proposition entière.",
+      "Une phrase longue se déroule en flux narratif mot-à-mot Roboto Bold blanc 85px jusqu'au mot de fin en Relationship of Melodrame.",
+      "HOOK ZIG-ZAG OBLIGATOIRE AU DÉBUT (0.0s à <= 2.0s) : Le démarrage à t=0.00s impose le format Zig-Zag (Amorce 1-2 mots + Hero 1 mot 180px émeraude/blanc + Résolution 1-2 mots).",
+      "Rythme sélectif : corps Roboto Bold blanc 85px, fins de phrases en Relationship en Différence, rares pivots en Zig-Zag. Aucun cycle imposant un clignotement.",
+      "ESPACEMENTS VERTICAUX RESSERRÉS SANS COLLISION : L'amorce est calée au plus près au-dessus du héros (y_hero - s_amorce - 8px), et la résolution immédiatement en-dessous (y_hero + hero_h + 10px en Roboto, y_hero + hero_h + 12px en Du Bellay) pour un intervalle net sans AUCUNE collision.",
+      "TRACKING : -7% de la taille effective sur Roboto pour les Climax Héros internes (tracking_em = -0.07) ; -2% à -5% sur Roboto corps narratif ; 0 sur Relationship.",
+      "ANIMATIONS VISIBLES & RYTHME POSÉ : Montée douce progressive (bottom_rise 0.35s-0.45s) avec décélération ease_out et fondu alpha visible, parfaitement calibrée pour les conversations posées.",
+      "GLISSADE INDIVIDUELLE PAR MOT (STABLE SIDE SLIDE) : Chaque mot a sa coordonnée finale horizontale géométrique fixe dès le départ. Quand le mot est prononcé, il glisse depuis la gauche vers sa coordonnée finale sans déplacer ni bousculer les mots déjà présents.",
+      "PLAFONNEMENT DYNAMIQUE ANTI-DÉBORDEMENT (SAFETY CLAMP) : Si un mot ou une ligne dépasse 900px de large (en format crop_card_1to1) ou 980px (en format full 9:16), sa taille de police est automatiquement réduite pour ne JAMAIS déborder de l'écran ni se faire tronquer.",
+      "SYNCHRONISATION ABSOLUE VIDÉO/AUDIO/OVERLAY : Tout rendu vidéo réutilise strictement la bande audio d'origine synchronisée par timestamp au millième de seconde. Aucun décalage d'extraction d'images n'est toléré.",
+      "NOUVELLE POLICE MANUSCRITE / ANNOTATION : Du Bellay (assets/fonts/dubellay.ttf) remplace Caveat pour les annotations percutantes et contrastées en Jaune Tournesol #ffc300 sans ombre."
+    ],
+    "phases": {
+      "phase_1_hook": {
+        "timing": "0.0s à <= 2.0s",
+        "type": "zigzag",
+        "role": "Accroche immédiate sans bavardage",
+        "amorce": "1 à 2 mots introductifs en Roboto Bold simple 56px blanc",
+        "hero": "Mot conceptuel choc en Helvetica-Bold 180px avec ombre douce",
+        "resolution": "1 à 2 mots de chute en Roboto Bold simple 56px blanc",
+        "animation": "none (entrée nette à l'échelle 1.0)"
+      },
+      "phase_2_hook_climax": {
+        "timing": "2.0s à 4.5s (si mot dramatique suivi de silence)",
+        "type": "zigzag",
+        "role": "Accentuation du problème / mot dramatique avec silence",
+        "hero": "Mot choc en Roboto Bold/Black étiré en grand avec neon_flicker si silence lourd",
+        "resolution": "Annotation percutante en Du Bellay (dubellay.ttf) 92px Jaune Tournesol #ffc300 (ex: is cope.) lovée très proche sous le héros",
+        "animation": "side_slide par défaut ; neon_flicker facultatif selon animation_policy, jamais obligatoire"
+      },
+      "phase_3_internal_climaxes": {
+        "timing": "Sur chaque pause respiratoire >= 0.35s ou fin de proposition",
+        "type": "zigzag",
+        "role": "Pivot d'idée ou opposition d'arguments",
+        "amorce": "1 ou 2 mots courts introductifs en Roboto Bold 56px blanc (ex: 'The old' ou 'that')",
+        "hero": "Un mot significatif en Roboto étiré 200px full / 152px card, rouge rubis #D62828 sans ombre, tracking -7%",
+        "resolution": "1 ou 2 mots de complétion en Roboto Bold 56px blanc (ex: 'failure,')",
+        "animation": "side_slide (-50px) ou none pour le héros, none pour la résolution"
+      },
+      "phase_4_narrative_flow": {
+        "timing": "Corps du récit, transitions explicatives et questions",
+        "type": "narrative_flow",
+        "role": "Corps de récit fluide mot-à-mot avec accentuation RelationshipOfMelodrame en mode Différence en fin de phrase / question",
+        "layout": "Mot-à-mot centré en Roboto Bold 85px blanc, tracking -3%, poids +1px ; fin de phrase Relationship 135px card / 175px full en Différence.",
+        "animation": "none pour les mots réguliers, animation sélective sur les accents"
+      },
+      "phase_5_punchline_cloture": {
+        "timing": "Dernière phrase / fin de vidéo",
+        "type": "zigzag",
+        "role": "Fin locale satisfaisante ; résolution partielle du sujet global acceptée, sans prolonger artificiellement le clip",
+        "amorce": "1–2 mots en Roboto Bold blanc",
+        "hero": "Un mot significatif en Roboto étiré rouge rubis #D62828, tracking -7%, side_slide",
+        "resolution": "Montée douce en bottom_rise (+20px) en Roboto Bold 56px blanc pour sceller la conclusion (ex: in reverse.)",
+        "animation": "side_slide pour le héros, bottom_rise pour la résolution"
+      }
+    }
+  },
+  "palette": {
+    "base_white": {
+      "hex": "#ffffff",
+      "rgba": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "usage": "Texte de base, amorce, résolution sobre, mot héros blanc (Hook)",
+      "shadow": {
+        "enabled": true,
+        "type": "GaussianBlur(8)",
+        "alpha": 0.85,
+        "offset": [
+          2,
+          5
+        ]
+      }
+    },
+    "crimson_accent": {
+      "hex": "#D62828",
+      "rgba": [
+        214,
+        40,
+        40,
+        255
+      ],
+      "usage": "Mots héros d'accentuation pour les climax internes sur pause",
+      "shadow": {
+        "enabled": false,
+        "note": "Accent rouge rubis équilibré #D62828 (intermédiaire entre trop vif et sombre), sans ombre."
+      }
+    },
+    "handwritten_sunflower": {
+      "hex": "#ffc300",
+      "rgba": [
+        255,
+        195,
+        0,
+        255
+      ],
+      "usage": "Texte manuscrit d'annotation Du Bellay (dubellay.ttf) et chutes de hooks",
+      "shadow": {
+        "enabled": false,
+        "note": "STRICTEMENT AUCUNE OMBRE, luminosité maximale sur fond sombre ou vert"
+      }
+    }
+  },
+  "typography": {
+    "amorce": {
+      "font_path": "assets/fonts/Roboto-Bold.ttf",
+      "font_name": "Roboto Bold",
+      "size": 56,
+      "case": "lowercase / natural",
+      "position": "top-left above hero (y_hero - 60px)",
+      "tracking": 0
+    },
+    "hero_keywords": {
+      "hook_hero": {
+        "id": "helvetica_bold",
+        "font_path": "assets/fonts/Helvetica-Bold.ttf",
+        "font_name": "Helvetica Bold",
+        "size": 180,
+        "color": "#00998A",
+        "tracking": -8,
+        "case": "ALL_CAPS",
+        "shadow": true,
+        "usage": "Police officielle pour le Hook d'ouverture (impact brut immédiat)",
+        "rgba": [
+          0,
+          153,
+          138,
+          255
+        ]
+      },
+      "climax_hero": {
+        "id": "roboto_stretch",
+        "font_path": "assets/fonts/Roboto-Bold.ttf",
+        "font_name": "Roboto Bold",
+        "size": 200,
+        "stretch_y": 1.15,
+        "tracking_em": -0.07,
+        "weight_boost": "+1px stroke",
+        "color": "#D62828",
+        "case": "ALL_CAPS",
+        "shadow": false,
+        "usage": "Police officielle pour les Climax internes sur pause (posture haute condensed Roboto)"
+      }
+    },
+    "handwritten_resolution": {
+      "font_path": "assets/fonts/dubellay.ttf",
+      "font_name": "Du Bellay Regular",
+      "size": 92,
+      "color": "#ffc300",
+      "position_rule": "TRÈS PROCHE sous le mot héros (y_hero + 158px en Du Bellay, zéro collision, intervalle net 12px)",
+      "timing_rule": "Ne JAMAIS afficher avant le début de la vibration vocale (verrou acoustique)"
+    },
+    "phrase_ender_emphasis": {
+      "font_path": "assets/fonts/RelationshipOfMelodrame.ttf",
+      "font_name": "Relationship of Melodrame",
+      "size": 175,
+      "size_card_1to1": 135,
+      "color": "#ffffff",
+      "blend_mode": "difference",
+      "max_width_safe": 900,
+      "position_rule": "Centré à l'écran sur le mot de fin de phrase, de pause ou de question (1 max 2 mots) en inversion RGB directe. Plafonné à 900px pour ne jamais déborder du cadre.",
+      "animation": "side_slide fluide (-25px vers 0) sans rebond élastique"
+    },
+    "narrative_flow": {
+      "font_path": "assets/fonts/Roboto-Bold.ttf",
+      "font_name": "Roboto Bold",
+      "size": 85,
+      "color": "#ffffff",
+      "tracking_em": -0.03,
+      "weight_boost": "+1px stroke",
+      "layout": "centered word-by-word",
+      "animation": "none (entrée nette mot par mot à l'échelle 1.0, zéro rebond élastique)"
+    }
+  },
+  "animations": {
+    "none": "Entrée nette et directe à l'échelle 1.0 (zéro rebond élastique, netteté immédiate)",
+    "side_slide": "Glissade latérale depuis la gauche (-50px à -70px, ease_out sur 0.45s, sans zoom)",
+    "bottom_rise": "Montée subtile depuis le bas (+24px, ease_out sur 0.18s, sans zoom)",
+    "neon_flicker": "Bref effet 8 frames, sans répétition en boucle ni zoom ; viser 0–1 usage, max 2 par clip sur pause attestée selon animation_policy"
+  },
+  "aliases": [
+    "editorial",
+    "editorial_hybrid",
+    "editorial_cinema"
+  ]
+}

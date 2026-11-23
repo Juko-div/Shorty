@@ -247,7 +247,7 @@ class TestSubtitles(unittest.TestCase):
         content = Path(path).read_text(encoding="utf-8")
         self.assertIn("Inter Bold", content)
         self.assertIn(",0,0,5,", content)  # outline=0, shadow=0, alignment=5
-        self.assertIn("\\fsp-4", content)  # letter-spacing -4 (calibré)
+        self.assertIn("\\fsp-1", content)  # letter-spacing -1 (calibré aéré et naturel, zéro collision)
         Path(out_ass).unlink(missing_ok=True)
 
     def test_generate_ass_with_profanity_masking(self):

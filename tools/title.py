@@ -64,7 +64,7 @@ STOP_WORDS: Set[str] = {
 
 def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> ImageFont.FreeTypeFont:
     """Charge en priorité Advercase-Bold (ou Inter-Bold / polices système en fallback)."""
-    # 0. Chemin explicite si spécifié
+    # 0. Chemin explicite si spécifié ou alias dans assets/fonts/
     if font_path:
         explicit_p = Path(font_path)
         if explicit_p.exists():
@@ -72,6 +72,16 @@ def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> Ima
                 return ImageFont.truetype(str(explicit_p), size)
             except Exception:
                 pass
+        # Recherche par nom de fichier ou alias dans assets/fonts/
+        alias_norm = str(font_path).strip().lower().replace(" ", "").replace("-", "").replace("_", "")
+        for f in FONTS_DIR.glob("*.*"):
+            if f.suffix.lower() in [".ttf", ".otf"]:
+                f_norm = f.stem.lower().replace(" ", "").replace("-", "").replace("_", "")
+                if alias_norm in f_norm:
+                    try:
+                        return ImageFont.truetype(str(f), size)
+                    except Exception:
+                        pass
 
     # 1. Priorité absolue : Advercase-Bold officiel dans assets/fonts/
     repo_advercase = DEFAULT_TITLE_FONT if DEFAULT_TITLE_FONT.exists() else (Path(__file__).resolve().parent.parent / "assets" / "fonts" / "Advercase-Bold.otf")
@@ -336,6 +346,110 @@ def create_title_overlay(
     max_w_default = canvas_w - (margin_default * 2)   # 960px pour 1080px (marge d'origine de chaque côté)
     max_w_reduced = canvas_w - (margin_reduced * 2)   # 1010px pour 1080px (marge légèrement réduite pour gagner de la place)
 
+    # Mode spécifique : Header calé à gauche pour carte 1:1 arrondie (crop_card_title)
+    if layout_mode.lower() in ["crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"]:
+        # Pour crop_card_title, le style d'en-tête requiert la police sans-serif moderne SF Pro Display Bold ou Inter-Bold
+        header_font_path = font_path
+        if not header_font_path:
+            sf_pro = Path("assets/fonts/SF-Pro-Display-Bold.otf")
+            inter = Path("assets/fonts/Inter-Bold.ttf")
+            if sf_pro.exists():
+                header_font_path = sf_pro
+            elif inter.exists():
+                header_font_path = inter
+
+        font_main = get_bold_font(52, font_path=header_font_path)
+
+        accent_color = keyword_color or (0, 153, 138, 255) # Vert cyan #00998A
+        white_col = (255, 255, 255, 255)
+
+        # Casse de phrase naturelle : seule la première lettre de la phrase prend une majuscule
+        # (sauf les noms propres reconnus ou acronymes), JAMAIS de Title Case où chaque mot a une majuscule.
+        raw_headline = title_text.strip()
+        if raw_headline:
+            # Conserver la première lettre en majuscule, et les mots suivants en minuscules
+            # tout en préservant les acronymes ($100M, AI, CEO, etc.)
+            raw_tokens = raw_headline.split()
+            sentence_tokens = []
+            for t_idx, tok in enumerate(raw_tokens):
+                clean_t = tok.strip(".,!?:;\"'—-")
+                if clean_t.isupper() and len(clean_t) <= 4 and clean_t not in {"A", "AN", "THE", "WHY", "HOW", "WHAT"}:
+                    sentence_tokens.append(tok)
+                elif t_idx == 0:
+                    sentence_tokens.append(tok[0].upper() + tok[1:].lower() if len(tok) > 1 else tok.upper())
+                else:
+                    sentence_tokens.append(tok.lower())
+            headline = " ".join(sentence_tokens)
+        else:
+            headline = ""
+
+        # Identification du mot-clé ou des mots-clés à colorer en #00998A (uniquement si spécifié)
+        kw_tokens = set()
+        if keywords:
+            kw_src = keywords if isinstance(keywords, (list, tuple)) else [keywords]
+            for item in kw_src:
+                for piece in str(item).split():
+                    cp = re.sub(r"[^\w]", "", piece).upper()
+                    if cp:
+                        kw_tokens.add(cp)
+
+        # Mesure et retour à la ligne du headline (marge gauche 60px -> max_w 960px)
+        max_headline_w = 960
+        headline_words = headline.split()
+        headline_lines = []
+        cur_l = []
+        for w in headline_words:
+            test_l = " ".join(cur_l + [w])
+            if draw.textlength(test_l, font=font_main) <= max_headline_w:
+                cur_l.append(w)
+            else:
+                if cur_l:
+                    headline_lines.append(" ".join(cur_l))
+                cur_l = [w]
+        if cur_l:
+            headline_lines.append(" ".join(cur_l))
+
+        # Positionnement vertical au-dessus du cadre 1:1 (cadre à y=520)
+        line_h_main = 62
+        total_h = len(headline_lines) * line_h_main
+
+        # start_y ancré juste au-dessus du cadre (y=490 - total_h)
+        start_y = max(240, 490 - total_h)
+        cur_y = start_y
+        left_x = 60
+
+        space_w = draw.textlength(" ", font=font_main)
+        for h_line in headline_lines:
+            words_in_line = h_line.split()
+            cur_wx = float(left_x)
+            for w_idx, w in enumerate(words_in_line):
+                if w_idx > 0:
+                    cur_wx += space_w
+                clean_w = re.sub(r"[^\w]", "", w).upper()
+                w_col = accent_color if clean_w in kw_tokens else white_col
+                draw.text((cur_wx, cur_y), w, font=font_main, fill=w_col)
+                cur_wx += draw.textlength(w, font=font_main)
+            cur_y += line_h_main
+
+        img.save(str(out_path.resolve()), "PNG")
+        return str(out_path.resolve())
+
+        space_w = draw.textlength(" ", font=font_main)
+        for h_line in headline_lines:
+            words_in_line = h_line.split()
+            cur_wx = float(left_x)
+            for w_idx, w in enumerate(words_in_line):
+                if w_idx > 0:
+                    cur_wx += space_w
+                clean_w = re.sub(r"[^\w]", "", w).upper()
+                w_col = accent_color if clean_w in kw_tokens else white_col
+                draw.text((cur_wx, cur_y), w, font=font_main, fill=w_col)
+                cur_wx += draw.textlength(w, font=font_main)
+            cur_y += line_h_main
+
+        img.save(str(out_path.resolve()), "PNG")
+        return str(out_path.resolve())
+
     # Découpage intelligent en tokens (mots et émojis Apple)
     tokens = split_title_tokens(clean_text)
     if not tokens:
@@ -375,12 +489,16 @@ def create_title_overlay(
     em_sz_orig = int(52 * 1.05)
     sp_w_orig = draw.textlength(" ", font=f_orig)
 
-    # 1a. Si titre court (<= 4 tokens), vérifier s'il tient sur 1 ligne avec la marge d'origine
-    if len(tokens) <= 4:
-        if calc_tokens_width(tokens, f_orig, em_sz_orig, sp_w_orig) <= max_w_default:
-            chosen_font = f_orig
-            chosen_lines = [tokens]
-            chosen_size = 52
+    # 1a. Si le titre tient sur 1 ligne avec la marge d'origine (960px) ou réduite (1010px), le faire (zéro forçage inutile sur 2 lignes)
+    w_all_orig = calc_tokens_width(tokens, f_orig, em_sz_orig, sp_w_orig)
+    if w_all_orig <= max_w_default:
+        chosen_font = f_orig
+        chosen_lines = [tokens]
+        chosen_size = 52
+    elif w_all_orig <= max_w_reduced:
+        chosen_font = f_orig
+        chosen_lines = [tokens]
+        chosen_size = 52
 
     # 1b. Vérifier si le titre tient sur 2 lignes équilibrées à 52px avec la marge d'origine (960px)
     if chosen_lines is None:
@@ -480,21 +598,18 @@ def create_title_overlay(
     lines = chosen_lines
     line_spacing = chosen_line_spacing
 
-    # Résolution des mots-clés à surligner
+    # Résolution des mots-clés à surligner (uniquement si explicitement fournis)
+    kw_tokens = set()
     if keywords:
         if isinstance(keywords, str):
             kw_list = [keywords]
         else:
             kw_list = list(keywords)
-    else:
-        kw_list = extract_title_keywords(title_text, guest_text=guest_text)
-
-    kw_tokens = set()
-    for item in kw_list:
-        for piece in str(item).split():
-            clean_p = re.sub(r"[^\w]", "", piece).upper()
-            if clean_p:
-                kw_tokens.add(clean_p)
+        for item in kw_list:
+            for piece in str(item).split():
+                clean_p = re.sub(r"[^\w]", "", piece).upper()
+                if clean_p:
+                    kw_tokens.add(clean_p)
 
     # Couleurs officielles
     kw_col = keyword_color or OFFICIAL_YELLOW_RGBA  # Jaune officiel #FFBC0D (255, 188, 13, 255) / Keyword

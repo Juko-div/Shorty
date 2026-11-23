@@ -7,6 +7,7 @@ substance narrative forte (anecdotes, chiffres, conflits, révélations) et chut
 
 import re
 import math
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Set, Tuple
 
@@ -105,23 +106,32 @@ KNOWN_STORY_SIGNATURES: List[Tuple[str, str]] = [
     (r"\b(academic probation|dropped out)\b", "FROM COLLEGE DROPOUT TO $100M"),
 ]
 
-# Patterns psychologiques de reformulation en Hooks viraux (Open Loop, Curiosity Gap, Stakes)
+# Patterns psychologiques de reformulation en Hooks viraux (Contexte + Suspense / Open Loop)
 VIRAL_HOOK_PATTERNS: List[Tuple[str, str]] = [
-    # 1. Regret immédiat, dégoût, erreur, danger
-    (r"\b(regret|regretted|regretting)\b", "THE EXACT SECOND HE REGRETTED THIS..."),
-    (r"\b(begged|begging|pleaded)\b.*\b(eat|taste|try|do)\b", "SHE BEGGED HIM NOT TO DO THIS..."),
-    (r"\b(salty liquorice|liquorice|disgusting|horrible|vomit|spit it out)\b", "DO NOT PUT THIS IN YOUR MOUTH..."),
-    (r"\b(worst|terrible|horrible|disaster|ruined)\b", "THE WORST MISTAKE OF THE SHOW"),
-    (r"\b(rigged|rigging|cheat|cheating|cheated)\b", "HE CAUGHT THEM CHEATING RED-HANDED"),
-    # 2. Défis, tests, échecs surprises
+    # 1. Nourriture, défis culinaires, dégoût & réactions sensorielles (Contexte + Suspense)
+    (r"\b(salty liquorice|liquorice)\b", "NOT READY FOR SALTY LIQUORICE"),
+    (r"\b(spicy|hot sauce|ghost pepper|burn.*tongue|mouth.*fire)\b", "THE HOT SAUCE NEARLY BROKE HIM"),
+    (r"\b(begged|begging|pleaded)\b.*\b(eat|taste|try)\b", "SHE BEGGED HIM NOT TO EAT IT"),
+    (r"\b(chopstick|chopsticks)\b", "THIS CHOPSTICK CHALLENGE WENT WRONG"),
+    (r"\b(regret|regretted)\b.*\b(liquorice|spicy|sauce|food|eat|taste)\b", "REGRETTING THE TASTE TEST INSTANTLY"),
+    # 2. Pop-culture, blind tests, imitations & gaffes célèbres
     (r"\b(theme song|entrance music|wwe theme)\b.*\b(dont know|doesnt know|never heard|forgot)\b", "HE TESTED HER ON HIS OWN THEME... 💀"),
-    (r"\b(snore|snoring|snores)\b.*\b(wife|husband|night|sleep)\b", "HIS POOR WIFE HAS TO ENDURE THIS"),
-    (r"\b(seal|walrus)\b.*\b(sound|impression|noise)\b", "GUESS WHAT ANIMAL THIS ACTUALLY IS"),
-    (r"\b(braveheart|mel gibson|freedom)\b", "WHAT MOVIE IS THIS ACTUALLY FROM?"),
-    (r"\b(chopstick|chopsticks|harder than it looks)\b", "THIS GAME IS IMPOSSIBLE TO WIN"),
-    # 3. Drama social, malaise, questions choc
-    (r"\b(mean girls|you mean|talking to me)\b", "SHE CAUGHT HIM COMPLETELY OFF GUARD"),
+    (r"\b(snore|snoring|snores)\b.*\b(wife|husband|night|sleep)\b", "HIS SNORING IMPRESSION SHOCKED EVERYONE"),
+    (r"\b(seal|walrus)\b.*\b(sound|impression|noise)\b", "GUESSING THE SEAL OR WALRUS NOISE"),
+    (r"\b(braveheart|mel gibson|freedom)\b", "BLANKING ON BRAVEHEART MID QUOTE"),
+    (r"\b(mean girls)\b", "NEITHER OF THEM SAW MEAN GIRLS"),
+    # 3. Compétitions, triche, règles & verdicts de jeu
+    (r"\b(rigged|rigging|cheat|cheating|cheated)\b", "HE CAUGHT THEM CHEATING RED-HANDED"),
     (r"\b(crown|champion|winner)\b.*\b(snack wars|verdict)\b", "THE UNEXPECTED WINNER OF SNACK WARS"),
+    # 4. Gaffes télévisées & coulisses direct
+    (r"\b(on live tv|live television)\b", "BREAKING THE LIVE TV GOLDEN RULE"),
+    (r"\b(cut that out|wasn't supposed to say|not supposed to say)\b", "THE SLIP-UP THEY TRIED TO CUT"),
+    (r"\b(publicist|gonna kill me)\b", "HE SAID WHAT HIS PUBLICIST FORBADE"),
+    # 5. Patterns génériques (avec replis pour rétrocompatibilité)
+    (r"\b(regret|regretted|regretting)\b", "THE EXACT SECOND HE REGRETTED THIS..."),
+    (r"\b(disgusting|horrible|vomit|spit it out)\b", "THIS TASTE TEST WENT HORRIBLY WRONG"),
+    (r"\b(worst|terrible|horrible|disaster|ruined)\b", "THE WORST MISTAKE OF THE SHOW"),
+    (r"\b(you mean|talking to me)\b", "SHE CAUGHT HIM OFF GUARD ON CAMERA"),
 ]
 
 # Patterns de "Bold Statements" (affirmations tranchées, vérités dérangeantes, contre-intuitives)
@@ -157,6 +167,31 @@ BOLD_STATEMENT_PATTERNS: List[str] = [
     r"\b(can't feel my tongue|my mouth is on fire|what did you put in this|call an ambulance|i need milk|tapping out|i give up)\b"
 ]
 
+# Marqueurs spécifiques aux formats Divertissement, Talk-Show & Jeux TV (Chantier 08)
+VERBAL_CLASH_MARKERS: List[str] = [
+    r"\b(are you kidding me|are you serious|who do you think you are|don't talk to me|shut up|no you didn't|you did not just say|excuse me|watch your mouth|what did you say)\b",
+    r"\b(you're lying|that's a lie|that's not true|you're crazy|you're insane|are you blind|in your dreams|not a chance|never in a million years)\b",
+    r"\b(tu te fous de moi|t'es sérieux|t'es malade|la ferme|ferme-la|n'importe quoi|tu mens|c'est faux)\b"
+]
+
+GAME_TASTING_MARKERS: List[str] = [
+    r"\b(taste|tasting|eat|eating|bite|swallow|chew|spit|vomit|spicy|burn|burning|hot sauce|pepper|gross|disgusting|horrible|terrible|liquorice|candy|snack|sour|sweet|salty)\b",
+    r"\b(rule|rules|round|points|point|score|win|winner|winning|lose|loser|cheat|cheating|rigged|tie|tiebreaker|referee|judge|verdict|crown|champion|showdown)\b",
+    r"\b(dare|bet|i dare you|blindfold|blindfolded|guess|timer|clock|countdown|ready set go|buzzer)\b",
+    r"\b(goûter|mange|manger|avale|crache|vomir|épicé|brûle|piquant|dégoûtant|horrible|bonbon|snack|salé|sucré)\b",
+    r"\b(règle|règles|manche|point|points|score|gagne|gagnant|perdu|triche|triché|arbitre|verdict|champion|défi|pari|devine)\b"
+]
+
+LIVE_TV_CRINGE_MARKERS: List[str] = [
+    r"\b(we're on live tv|live television|wasn't supposed to say|not supposed to say|am i allowed to say|don't broadcast|cut that out|my publicist|publicist is gonna kill me|awkward|oops|did i just say)\b",
+    r"\b(en direct|à la télé|pas le droit de dire|fallait pas dire|coupez ça|coupe au montage|mon attaché de presse|malaise|oups|j'ai dit ça)\b"
+]
+
+PROVOCATIVE_QUESTION_MARKERS: List[str] = [
+    r"\b(let me ask you|be honest with me|is it true that|the rumor about you|did you actually|have you ever|what happened between|who is your least favorite)\b",
+    r"\b(sois honnête|est-ce que c'est vrai|la rumeur|est-ce que tu as déjà|qu'est-ce qui s'est passé)\b"
+]
+
 
 def find_punchy_start_point(words: List[Dict[str, Any]], max_search_sec: float = 6.0) -> float:
     """
@@ -168,10 +203,8 @@ def find_punchy_start_point(words: List[Dict[str, Any]], max_search_sec: float =
         return 0.0
 
     fluff_tokens = {
-        "well", "yeah", "okay", "ok", "so", "like", "i", "mean", "right", "you", "know",
-        "basically", "plus", "and", "or", "to", "be", "honest", "just", "great", "that",
-        "it's", "its", "then", "now", "see",
-        "ouais", "bah", "bon", "alors", "donc", "en", "fait", "genre", "bref"
+        "well", "yeah", "okay", "ok", "so", "um", "uh", "basically",
+        "ouais", "bah", "bon", "alors", "donc", "bref"
     }
 
     # 1. Éliminer immédiatement les amorces molles consécutives à la tête de la liste
@@ -187,6 +220,11 @@ def find_punchy_start_point(words: List[Dict[str, Any]], max_search_sec: float =
         return float(words[lead_idx].get("start", 0.0))
 
     first_t = float(words[0].get("start", 0.0))
+    # A subject or conjunction is not filler in isolation ("I lost...", "You need...").
+    for phrase in ("i mean", "you know", "to be honest", "en fait", "du coup"):
+        tokens = phrase.split()
+        if [clean_word(w.get("word", "")) for w in words[:len(tokens)]] == tokens and len(words) > len(tokens):
+            return float(words[len(tokens)]["start"])
     first_w = clean_word(words[0].get("word", ""))
 
     # Si le mot initial est déjà un déclencheur fort de curiosité, démarrer immédiatement
@@ -374,23 +412,87 @@ def score_bold_statement_development(
     return score, "bold_statement_developed"
 
 
-def generate_hook_title(words: List[Dict[str, Any]]) -> str:
+def score_entertainment_dynamics(
+    clip_words: List[Dict[str, Any]],
+    all_words: Optional[List[Dict[str, Any]]] = None
+) -> Tuple[float, Dict[str, Any]]:
     """
-    Génère un titre d'accroche percutant, basé sur la psychologie de curiosité (Open Loop,
-    enjeux forts, regret, défi). Bannit les résumés mous et descriptifs.
+    Évalue la dynamique de divertissement (Talk-Show, Jeu, Défi, Dégustation) selon les 5 piliers
+    Kallaway pour formats non-podcast (Chantier 08).
+    Remplace la recherche d'arguments démonstratifs par l'analyse des interactions :
+    1. Joutes verbales & réparties cinglantes
+    2. Défis, dégustations & compétitions
+    3. Gaffes & malaises en direct
+    4. Questions déstabilisantes
+    5. Expressivité, densité émotionnelle & préservation de la réaction finale.
+    """
+    if not clip_words or len(clip_words) < 8:
+        return 0.0, {"label": "too_short"}
+
+    full_clip_text = " ".join(w.get("word", "") for w in clip_words).lower()
+    details: Dict[str, Any] = {}
+    score = 10.0  # Base pour un échange divertissant
+
+    # 1. Joutes verbales & clashs
+    clash_hits = sum(1 for p in VERBAL_CLASH_MARKERS if re.search(p, full_clip_text))
+    if clash_hits:
+        score += min(15.0, clash_hits * 7.5)
+        details["clash"] = clash_hits
+
+    # 2. Défis, dégustations & compétitions
+    game_hits = sum(1 for p in GAME_TASTING_MARKERS if re.search(p, full_clip_text))
+    if game_hits:
+        score += min(18.0, game_hits * 6.0)
+        details["game_tasting"] = game_hits
+
+    # 3. Gaffes & malaises en direct
+    cringe_hits = sum(1 for p in LIVE_TV_CRINGE_MARKERS if re.search(p, full_clip_text))
+    if cringe_hits:
+        score += min(15.0, cringe_hits * 8.0)
+        details["live_tv_cringe"] = cringe_hits
+
+    # 4. Questions déstabilisantes
+    question_hits = sum(1 for p in PROVOCATIVE_QUESTION_MARKERS if re.search(p, full_clip_text))
+    if question_hits:
+        score += min(10.0, question_hits * 5.0)
+        details["provocative_question"] = question_hits
+
+    # 5. Densité émotionnelle / ponctuation
+    punct_count = sum(1 for w in clip_words if any(w.get("word", "").endswith(p) for p in ["?", "!"]))
+    if punct_count >= 3:
+        score += min(6.0, punct_count * 1.5)
+        details["expressiveness"] = punct_count
+
+    # 6. Préservation de la réaction finale (la chute ne doit pas être coupée sur un mot neutre)
+    last_word = clean_word(clip_words[-1].get("word", ""))
+    if last_word in {"oh", "no", "yes", "wow", "gross", "burn", "dead", "stop", "lost", "won", "never", "winner", "loser", "what"}:
+        score += 4.0
+        details["punchy_reaction_end"] = True
+
+    details["label"] = "entertainment_dynamics"
+    return min(35.0, score), details
+
+
+def generate_hook_title(words: List[Dict[str, Any]], genre: str = "auto") -> str:
+    """
+    Génère un titre d'accroche percutant, combinant impérativement le contexte du sujet
+    et une tension / suspense suspendu (Formule Contexte + Suspense).
+    Plafonné à 4-6 mots maximum (strictement 2 lignes maximum).
     """
     if not words:
         return "MOMENT FORT"
 
     full_text = " ".join(w["word"] for w in words).lower()
 
-    # 1. Vérification des signatures d'histoires connues
+    # Never turn a loose keyword match into a new amount or factual claim.
+    # Legacy signatures are accepted only when the headline itself is quoted.
     for pattern, title in KNOWN_STORY_SIGNATURES:
-        if re.search(pattern, full_text, re.IGNORECASE):
+        if title.lower() in full_text and re.search(pattern, full_text, re.IGNORECASE):
             return title
 
-    # 2. Vérification des patterns psychologiques de Hooks viraux (Open Loop / Curiosity Gap)
-    for pattern, title in VIRAL_HOOK_PATTERNS:
+    # 2. Vérification des patterns psychologiques de Hooks viraux (Contexte + Suspense)
+    entertainment = genre in {"entertainment", "talk_show", "tv_show"}
+    for pattern, title in VIRAL_HOOK_PATTERNS if entertainment else []:
         if re.search(pattern, full_text, re.IGNORECASE):
             return title
 
@@ -432,9 +534,25 @@ def generate_hook_title(words: List[Dict[str, Any]]) -> str:
             if len(title.split()) >= 3:
                 return title
 
-    # 4. Repli : formulation d'un hook avec boucle ouverte
+    # 4. Repli : formulation d'un hook avec boucle ouverte et contexte
     # Détecte si une question est posée
-    if "?" in full_text[:120]:
+    if entertainment and "?" in full_text[:120]:
+        question_subjects = [
+            (r"\b(theme song|theme|entrance music)\b", "DID SHE KNOW HIS THEME SONG?"),
+            (r"\b(liquorice|salty liquorice)\b", "COULD HE HANDLE SALTY LIQUORICE?"),
+            (r"\b(hot sauce|spicy|wings)\b", "CAN HE SURVIVE THE SPICY TEST?"),
+            (r"\b(braveheart|quote|movie)\b", "CAN YOU GUESS THIS MOVIE QUOTE?"),
+            (r"\b(dating|red flag|ex|marriage)\b", "THE BIGGEST DATING RED FLAG?"),
+            (r"\b(money|million|billion|dollar)\b", "HOW TO MAKE YOUR FIRST MILLION?"),
+            (r"\b(failure|mistake)\b", "IS FAILURE ACTUALLY USEFUL?"),
+            (r"\b(cheat|cheating|rigged)\b", "DID THEY CHEAT ON LIVE TV?"),
+        ]
+        for pat, q_title in question_subjects:
+            if re.search(pat, full_text[:140], re.IGNORECASE):
+                return q_title
+
+        if genre in {"entertainment", "talk_show", "tv_show"}:
+            return "THE QUESTION NOBODY SAW COMING"
         return "NOBODY EXPECTED THIS QUESTION"
 
     title_words = []
@@ -455,22 +573,102 @@ def generate_hook_title(words: List[Dict[str, Any]]) -> str:
     return raw_title or "THE MOMENT EVERYTHING CHANGED"
 
 
+def detect_video_genre(transcript_data: Dict[str, Any], video_name: str = "") -> str:
+    """
+    Analyse un transcript et le nom de la vidéo pour classifier automatiquement le genre :
+    - 'entertainment' : Émission télé, talk-show, divertissement, jeux, défis, dégustations.
+    - 'podcast' : Interview approfondie, monologue d'expert, récit business/narratif.
+    """
+    title_norm = (video_name or transcript_data.get("video_name", "")).lower()
+
+    # 1. Signatures fortes dans le titre
+    entertainment_title_patterns = [
+        r"\b(snack.*wars|hot.*ones|challenge|showdown|head to head|game|quiz|trivia|vs|versus)\b",
+        r"\b(taste test|blind test|prank|talk.*show|late night|graham norton|jimmy|snl|lie detector)\b"
+    ]
+    for pat in entertainment_title_patterns:
+        if re.search(pat, title_norm):
+            return "entertainment"
+
+    podcast_title_patterns = [
+        r"\b(podcast|masterclass|deep dive|lex fridman|huberman|diary of a ceo|iced coffee hour|joe rogan)\b"
+    ]
+    for pat in podcast_title_patterns:
+        if re.search(pat, title_norm):
+            return "podcast"
+
+    # 2. Analyse lexicale du transcript complet
+    all_words = load_all_words(transcript_data) if "segments" in transcript_data or "words" in transcript_data else []
+    if not all_words:
+        return "podcast"
+
+    full_text = " ".join(clean_word(w.get("word", "")) for w in all_words[:600]).lower()
+
+    ent_score = 0
+    pod_score = 0
+
+    ent_keywords = {
+        "snack", "taste", "tasting", "spicy", "sour", "sweet", "gross", "eat", "eating",
+        "game", "round", "points", "winner", "lose", "loser", "cheat", "rules", "judge",
+        "dare", "bet", "impression", "theme", "song", "movie", "live", "tv", "cut",
+        "showdown", "verdict", "champion", "blindfold", "actor", "actress", "wife", "husband"
+    }
+    pod_keywords = {
+        "revenue", "business", "company", "dollar", "dollars", "investor", "equity",
+        "valuation", "market", "study", "research", "psychology", "habit", "routine",
+        "strategy", "advice", "academic", "system", "failure", "success"
+    }
+
+    words_set = set(full_text.split())
+    ent_hits = len(words_set.intersection(ent_keywords))
+    pod_hits = len(words_set.intersection(pod_keywords))
+
+    ent_score += ent_hits * 2
+    pod_score += pod_hits * 2
+
+    # 3. Pression dialogique (densité de points d'interrogation / exclamation)
+    q_count = sum(1 for w in all_words[:300] if any(w.get("word", "").endswith(p) for p in ["?", "!"]))
+    if q_count >= 15:
+        ent_score += 5
+
+    return "entertainment" if ent_score > pod_score else "podcast"
+
+
 def detect_viral_segments(
     transcript_data: Dict[str, Any],
     min_duration: float = 15.0,
     max_duration: float = 60.0,
     max_clips: int = 25,
-    language: Optional[str] = None
+    language: Optional[str] = None,
+    genre: str = "auto"
 ) -> List[Dict[str, Any]]:
     """
     Scanne l'intégralité d'un transcript et détecte automatiquement les meilleurs
     extraits viraux prêts à être découpés et publiés.
     Filtre impitoyablement les débuts mous et le bavardage sans substance.
     Priorise les pépites concises de moins de 30s tout en préservant les récits complets.
+    Prend en compte le genre vidéo ('podcast' vs 'entertainment' / 'talk_show') pour
+    calibrer le scoring de substance et la dynamique interactionnelle (Chantier 08).
     """
+    if min_duration <= 0 or max_duration < min_duration:
+        raise ValueError("Expected 0 < min_duration <= max_duration")
     all_words = load_all_words(transcript_data)
     if len(all_words) < 20:
         return []
+    if max_clips <= 0:
+        return []
+    word_starts = [float(w["start"]) for w in all_words]
+
+    def words_between(start, end):
+        return all_words[bisect_left(word_starts, start):bisect_right(word_starts, end)]
+
+    # Résolution du genre vidéo
+    if genre == "auto":
+        resolved_genre = detect_video_genre(transcript_data, transcript_data.get("video_name", ""))
+    elif genre in {"talk_show", "tv_show", "show", "entertainment"}:
+        resolved_genre = "entertainment"
+    else:
+        resolved_genre = "podcast"
 
     video_duration = transcript_data.get("duration", all_words[-1]["end"])
     lang = language or transcript_data.get("language", "en")
@@ -507,6 +705,21 @@ def detect_viral_segments(
                     start_timestamps.append(st)
                     break
 
+    # 1c. Détection fine de débuts d'accroches divertissement (clashs, défis, dégustations, questions pièges)
+    if resolved_genre == "entertainment":
+        for i in range(len(all_words) - 1):
+            prev_w = all_words[i].get("word", "")
+            if any(prev_w.endswith(p) for p in [".", "!", "?"]):
+                next_w = all_words[i + 1]
+                st = float(next_w.get("start", 0.0))
+                sentence_lead = [w for w in all_words[i + 1 : i + 15]]
+                lead_str = " ".join(clean_word(w["word"]) for w in sentence_lead[:10])
+                for m_list in [VERBAL_CLASH_MARKERS, GAME_TASTING_MARKERS, LIVE_TV_CRINGE_MARKERS, PROVOCATIVE_QUESTION_MARKERS]:
+                    for pat in m_list:
+                        if re.search(pat, lead_str, re.IGNORECASE):
+                            start_timestamps.append(st)
+                            break
+
     start_timestamps = sorted(list(set(start_timestamps)))
 
     # Si pas de segments ou trop peu, fallback sur un échantillonnage régulier
@@ -516,18 +729,18 @@ def detect_viral_segments(
             start_timestamps.append(curr)
             curr += 10.0
 
-    for current_start in start_timestamps:
+    for current_start in sorted(set(start_timestamps)):
         if current_start + min_duration >= video_duration:
             continue
 
         # Raffinement chirurgical : éliminer le fluff initial et démarrer au premier mot d'impact
-        candidate_lead_words = [w for w in all_words if current_start <= w.get("start", 0.0) <= current_start + 7.0]
+        candidate_lead_words = words_between(current_start, current_start + 7.0)
         punchy_st = find_punchy_start_point(candidate_lead_words, max_search_sec=6.0)
         eval_start = punchy_st if (punchy_st > current_start and punchy_st + min_duration < video_duration) else current_start
 
         # Évaluation multi-cibles : extrait court prioritaire (18-28s sweet-spot) + extrait narratif standard
         target_windows = [
-            (min(video_duration, eval_start + 24.0), min_duration, min(30.0, max_duration)),
+            (min(video_duration, eval_start + min(max_duration, max(min_duration, 24.0))), min_duration, min(max_duration, max(30.0, min_duration))),
         ]
         if max_duration > 35.0:
             target_windows.append((min(video_duration, eval_start + min(40.0, max_duration)), 25.0, max_duration))
@@ -544,7 +757,9 @@ def detect_viral_segments(
 
             clip_dur = snapped_et - snapped_st
             if sub_min * 0.85 <= clip_dur <= sub_max * 1.15:
-                clip_words = [w for w in all_words if snapped_st <= w["start"] <= snapped_et]
+                clip_words = words_between(snapped_st, snapped_et)
+                if not min_duration <= clip_dur <= max_duration:
+                    continue
                 if len(clip_words) >= 12:
                     # Élimination stricte des segments publicitaires et partenariats sponsor
                     clip_text_lower = " ".join(w["word"].lower() for w in clip_words)
@@ -564,10 +779,13 @@ def detect_viral_segments(
                     if s_score < 0:
                         continue
 
-                    # Évaluation du Bold Statement et de son développement explicatif (Règle d'or Podcast)
-                    dev_score, _ = score_bold_statement_development(clip_words)
-                    if dev_score < -20.0:
-                        continue
+                    # Évaluation selon le genre (Podcast vs Divertissement / Talk-Show)
+                    if resolved_genre == "entertainment":
+                        dev_score, _ = score_entertainment_dynamics(clip_words)
+                    else:
+                        dev_score, _ = score_bold_statement_development(clip_words)
+                        if dev_score < -20.0:
+                            continue
 
                     # Densité de mots (mots par minute)
                     wpm = (len(clip_words) / clip_dur) * 60.0
@@ -586,14 +804,19 @@ def detect_viral_segments(
                     total_score = h_score + s_score + dev_score + density_score + conciseness_bonus
 
                     if total_score >= 18.0:
-                        title = generate_hook_title(clip_words)
+                        title = generate_hook_title(clip_words, genre=resolved_genre)
                         candidates.append({
                             "start": snapped_st,
                             "end": snapped_et,
                             "duration": round(clip_dur, 2),
                             "score": round(total_score, 1),
                             "hook_title": title,
-                            "sample_text": " ".join(w["word"] for w in clip_words[:12]) + "..."
+                            "sample_text": " ".join(w["word"] for w in clip_words[:12]) + "...",
+                            "genre": resolved_genre,
+                            "selection_method": "heuristic_candidate",
+                            "requires_editorial_review": True,
+                            "score_breakdown": {"hook": h_score, "substance": s_score, "development": dev_score,
+                                                "density": density_score, "conciseness": conciseness_bonus}
                         })
 
     # Déduplication des candidats identiques (même start/end)
@@ -640,7 +863,8 @@ def detect_viral_segments(
             title=clip["hook_title"],
             text=clip.get("sample_text", ""),
             topic=topic_name,
-            language=lang
+            language=lang,
+            genre=resolved_genre
         )
 
     return selected_clips

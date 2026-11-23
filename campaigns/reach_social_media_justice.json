@@ -1,0 +1,40 @@
+{
+  "id": "reach_social_media_justice",
+  "name": "Reach Clipping - Social Media Justice",
+  "sponsor": "Social Media Justice",
+  "source_url": "https://www.youtube.com/watch?v=6uSskUaDL90",
+  "min_duration": 15.0,
+  "max_duration": 60.0,
+  "default_mode": "card",
+  "square_bg": "black",
+  "duo_mode": "speaker",
+  "sub_template": "gadzhi_yellow",
+  "no_title": true,
+  "guest_name": null,
+  "title_duration": null,
+  "bleep": false,
+  "mentions": [],
+  "mentions_platforms": {},
+  "hashtags": ["#AwesomeLawyer", "#socialmediajustice", "#socialmediaaddiction"],
+  "caption_lines": [
+    "Social Media Justice on why social media addiction is real",
+    "AJ breaks down the truth about social media addiction",
+    "Watch Social Media Justice expose social media addiction",
+    "Social Media Justice on breaking free from your phone",
+    "The Social Media Justice message everyone needs to hear"
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{hashtags}",
+  "initial_prompt": "Social Media Justice, AJ, social media addiction, screen time, dopamine, mental health, phone addiction, attention, algorithms, youth, recovery",
+  "rules": {
+    "platforms": ["TikTok", "Instagram Reels", "YouTube Shorts"],
+    "min_duration": 15.0,
+    "audience_requirement": "50%+ native English-speaking countries (USA, CA, AU, UK, NZ)",
+    "watermark": "none",
+    "content_message": "social media addiction sourced from AJ's Social Media Justice video",
+    "suitable_for_young_audience": true,
+    "no_shaming_or_mocking": true,
+    "no_logos": true,
+    "bio_link_required": "https://socialmediajusticereview.com/",
+    "required_hashtag": "#AwesomeLawyer"
+  }
+}

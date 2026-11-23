@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "name": "Shorty AI - Spécifications des Formats & Invariants Vidéo",
-  "description": "Matrice officielle des formats de cadrage vidéo et des invariants techniques pour chaque élément (vidéo, titres, sous-titres, watermark, audio). Fichier de référence évolutif.",
+  "name": "Shorty AI - Sp\u00e9cifications des Formats & Invariants Vid\u00e9o",
+  "description": "Matrice officielle des formats de cadrage vid\u00e9o et des invariants techniques pour chaque \u00e9l\u00e9ment (vid\u00e9o, titres, sous-titres, watermark, audio). Fichier de r\u00e9f\u00e9rence \u00e9volutif.",
   "canvas": {
     "width": 1080,
     "height": 1920,
@@ -9,7 +9,7 @@
     "description": "Format vertical standard mondial (TikTok, Instagram Reels, YouTube Shorts)"
   },
   "safe_zones": {
-    "description": "Marges de sécurité en pixels pour éviter le masquage par les interfaces natives des réseaux sociaux (boutons like/commentaires à droite, titre/musique en bas, barre statut en haut)",
+    "description": "Marges de s\u00e9curit\u00e9 en pixels pour \u00e9viter le masquage par les interfaces natives des r\u00e9seaux sociaux (boutons like/commentaires \u00e0 droite, titre/musique en bas, barre statut en haut)",
     "top_margin": 160,
     "bottom_margin": 280,
     "right_margin": 140,
@@ -17,65 +17,74 @@
   },
   "elements": {
     "video_layer": {
-      "description": "Couche vidéo principale découpée et recadrée",
+      "description": "Couche vid\u00e9o principale d\u00e9coup\u00e9e et recadr\u00e9e",
       "invariants": [
-        "Résolution finale exportée strictement égale à 1080x1920",
-        "Aspect ratio 9:16 avec zéro déformation anamorphique",
-        "Encodage matériel prioritaire (h264_qsv) avec fallback transparent (libx264)"
+        "R\u00e9solution finale export\u00e9e strictement \u00e9gale \u00e0 1080x1920",
+        "Aspect ratio 9:16 avec z\u00e9ro d\u00e9formation anamorphique",
+        "Encodage mat\u00e9riel prioritaire (h264_qsv) avec fallback transparent (libx264)"
       ]
     },
     "title_hook": {
-      "description": "Titre d'accroche viral (Hook Title) ou badge de présentation",
+      "description": "Titre d'accroche viral (Hook Title) ou badge de pr\u00e9sentation",
       "invariants": [
-        "En format plein écran (full / native_vertical), le titre ne doit JAMAIS être un bandeau opaque permanent pour ne pas masquer le visage des intervenants",
-        "Si affiché en plein écran, la durée doit être temporaire (title_duration <= 3.0s)",
-        "En format avec bandes noires (smart / card), le titre est confiné dans la zone supérieure réservée"
+        "En format plein \u00e9cran (full / native_vertical), le titre ne doit JAMAIS \u00eatre un bandeau opaque permanent pour ne pas masquer le visage des intervenants",
+        "Si affich\u00e9 en plein \u00e9cran, la dur\u00e9e doit \u00eatre temporaire (title_duration <= 3.0s)",
+        "En format avec bandes noires (smart / card), le titre est confin\u00e9 dans la zone sup\u00e9rieure r\u00e9serv\u00e9e"
       ],
       "supported_modes": {
-        "floating_badge": "Badge épuré 3 secondes en haut de l'écran (fond semi-transparent)",
-        "header_banner": "Bandeau complet statique sur fond noir dans la zone supérieure"
+        "floating_badge": "Badge \u00e9pur\u00e9 3 secondes en haut de l'\u00e9cran (fond semi-transparent)",
+        "header_banner": "Bandeau complet statique sur fond noir dans la zone sup\u00e9rieure"
       }
     },
     "guest_badge": {
-      "description": "Badge affichant le nom des invités ou participants (obligatoire pour rémunération Whop/sponsors)",
+      "description": "Badge affichant le nom des invit\u00e9s ou participants (obligatoire pour r\u00e9mun\u00e9ration Whop/sponsors)",
       "invariants": [
-        "Doit apparaître dès la première seconde (0.0s -> 3.0s)",
-        "Positionné sous le hook title ou en partie supérieure",
+        "Doit appara\u00eetre d\u00e8s la premi\u00e8re seconde (0.0s -> 3.0s)",
+        "Positionn\u00e9 sous le hook title ou en partie sup\u00e9rieure",
         "Ne doit jamais chevaucher les sous-titres dynamiques"
       ]
     },
     "subtitles": {
-      "description": "Couche de sous-titres dynamiques ASS (karaoké, clean bold, difference)",
+      "description": "Couche de sous-titres dynamiques ASS (karaok\u00e9, clean bold, difference)",
       "invariants": [
-        "Ne JAMAIS incrusté de sous-titres si des sous-titres sont déjà présents dans les pixels (détection Shorty Vision / --no-subs)",
-        "Positionnement vertical adapté au format pour éviter toute superposition avec la zone active du visage ou l'UI réseau social",
-        "En mode 'difference', conversion impérative en format colorimétrique GBRP avant blending"
+        "Ne JAMAIS incrust\u00e9 de sous-titres si des sous-titres sont d\u00e9j\u00e0 pr\u00e9sents dans les pixels (d\u00e9tection Shorty Vision / --no-subs)",
+        "Positionnement vertical adapt\u00e9 au format pour \u00e9viter toute superposition avec la zone active du visage ou l'UI r\u00e9seau social",
+        "En mode 'difference', conversion imp\u00e9rative en format colorim\u00e9trique GBRP avant blending"
       ]
     },
     "watermark": {
       "description": "Logo ou filigrane sponsor / campagne (Whop, LADbible, etc.)",
       "invariants": [
-        "Largeur recommandée entre 180px et 240px",
-        "Emplacement strict en coin sécurisé (bottom_left ou top_left) pour ne JAMAIS chevaucher la sidebar droite de TikTok/Reels (like, share, comment)",
+        "Largeur recommand\u00e9e entre 180px et 240px",
+        "Emplacement strict en coin s\u00e9curis\u00e9 (bottom_left ou top_left) pour ne JAMAIS chevaucher la sidebar droite de TikTok/Reels (like, share, comment)",
         "Marge minimale Y de 260px en bas pour ne pas masquer la barre de description/son"
       ],
-      "allowed_positions": ["bottom_left", "top_left", "top_right", "bottom_right"]
+      "allowed_positions": [
+        "bottom_left",
+        "top_left",
+        "top_right",
+        "bottom_right"
+      ]
     },
     "audio": {
-      "description": "Piste audio masterisée avec détection de grossièretés (Bleeping)",
+      "description": "Piste audio masteris\u00e9e avec d\u00e9tection de grossi\u00e8ret\u00e9s (Bleeping)",
       "invariants": [
-        "Échantillonnage standard 44.1kHz ou 48kHz stéréo AAC",
-        "Zéro mot coupé en début et fin de clip grâce au Boundary Snapper",
-        "En cas de bleep (--bleep), la voix est mutée sur le juron et mixée avec un bip pur 1000Hz sans coupure temporelle de la piste (prévention de désynchronisation)"
+        "\u00c9chantillonnage standard 44.1kHz ou 48kHz st\u00e9r\u00e9o AAC",
+        "Z\u00e9ro mot coup\u00e9 en d\u00e9but et fin de clip gr\u00e2ce au Boundary Snapper",
+        "En cas de bleep (--bleep), la voix est mut\u00e9e sur le juron et mix\u00e9e avec un bip pur 1000Hz sans coupure temporelle de la piste (pr\u00e9vention de d\u00e9synchronisation)"
       ]
     }
   },
   "formats": {
     "full": {
       "id": "full",
-      "aliases": ["fill", "full_vertical", "9:16"],
-      "name": "Plein Écran Vertical 9:16 Immersif",
-      "description": "Format signature pour TikTok et Reels modernes : la vidéo remplit 100% de l'écran 9:16 avec suivi dynamique du locuteur et split-screen adaptatif pour les duos.",
+      "aliases": [
+        "fill",
+        "full_vertical",
+        "9:16"
+      ],
+      "name": "Plein \u00c9cran Vertical 9:16 Immersif",
+      "description": "Format signature pour TikTok et Reels modernes : la vid\u00e9o remplit 100% de l'\u00e9cran 9:16 avec suivi dynamique du locuteur et split-screen adaptatif pour les duos.",
       "video_zone": {
         "x": 0,
         "y": 0,
@@ -89,7 +98,10 @@
         "smart_face_tracking": true,
         "dynamic_camera_cuts": true,
         "duo_mode_split": true,
-        "supported_duo_modes": ["split", "speaker"],
+        "supported_duo_modes": [
+          "split",
+          "speaker"
+        ],
         "default_duo_mode": "speaker",
         "background_blur": false,
         "rounded_corners": false
@@ -100,12 +112,12 @@
           "default_behavior": "floating_badge_or_none",
           "permanent_banner_allowed": false,
           "max_duration_seconds": 3.0,
-          "reason": "Un bandeau fixe opaque masquerait le visage et le front de l'intervenant cadré en plein écran."
+          "reason": "Un bandeau fixe opaque masquerait le visage et le front de l'intervenant cadr\u00e9 en plein \u00e9cran."
         },
         "duo_split": {
           "allowed": true,
-          "behavior": "Commutation dynamique : solo plein écran lors des gros plans, et Split-Screen Haut/Bas 1080x960 lors des plans larges à deux. Règle de rétention podcast : si une seule personne parle en solo pendant plus de 10s consécutives, une respiration visuelle en split-screen (2.5s-3.0s) est automatiquement insérée pour relancer l'attention, avant de revenir en Full 9:16 sur le locuteur actif (ou le nouveau locuteur s'il a changé).",
-          "reason": "Permet de capturer deux personnes éloignées sans filmer le vide central et élimine l'ennui visuel des monologues statiques >10s."
+          "behavior": "Commutation dynamique : solo plein \u00e9cran lors des gros plans, et Split-Screen Haut/Bas 1080x960 lors des plans larges \u00e0 deux. R\u00e8gle de r\u00e9tention podcast : si une seule personne parle en solo pendant plus de 10s cons\u00e9cutives, une respiration visuelle en split-screen (2.5s-3.0s) est automatiquement ins\u00e9r\u00e9e pour relancer l'attention, avant de revenir en Full 9:16 sur le locuteur actif (ou le nouveau locuteur s'il a chang\u00e9).",
+          "reason": "Permet de capturer deux personnes \u00e9loign\u00e9es sans filmer le vide central et \u00e9limine l'ennui visuel des monologues statiques >10s."
         },
         "subtitles": {
           "default_margin_v": 295,
@@ -114,16 +126,19 @@
         }
       },
       "invariants": [
-        "100% du canevas 1080x1920 est occupé par le flux vidéo",
-        "Split-screen haut/bas (vstack) entièrement supporté et recommandé pour les duos",
+        "100% du canevas 1080x1920 est occup\u00e9 par le flux vid\u00e9o",
+        "Split-screen haut/bas (vstack) enti\u00e8rement support\u00e9 et recommand\u00e9 pour les duos",
         "Pas de bandeau haut noir opaque permanent"
       ]
     },
     "smart": {
       "id": "smart",
-      "aliases": ["tri-zone", "signature"],
-      "name": "Tri-Zone Shorty (Bandeau Titre + Carré 1:1 + Sous-titres)",
-      "description": "Format classique avec carré central 1:1 dynamique, bandeau de titre noir en haut et bandeau de sous-titres noir en bas.",
+      "aliases": [
+        "tri-zone",
+        "signature"
+      ],
+      "name": "Tri-Zone Shorty (Bandeau Titre + Carr\u00e9 1:1 + Sous-titres)",
+      "description": "Format classique avec carr\u00e9 central 1:1 dynamique, bandeau de titre noir en haut et bandeau de sous-titres noir en bas.",
       "video_zone": {
         "x": 0,
         "y": 420,
@@ -137,7 +152,9 @@
         "smart_face_tracking": true,
         "dynamic_camera_cuts": true,
         "duo_mode_split": false,
-        "supported_duo_modes": ["speaker"],
+        "supported_duo_modes": [
+          "speaker"
+        ],
         "default_duo_mode": "speaker",
         "background_blur": false,
         "rounded_corners": false
@@ -147,32 +164,45 @@
           "allowed": true,
           "default_behavior": "header_banner",
           "permanent_banner_allowed": true,
-          "zone_y": [0, 420],
-          "reason": "La zone supérieure (0 à 420px) est un bandeau noir dédié au titre d'accroche."
+          "zone_y": [
+            0,
+            420
+          ],
+          "reason": "La zone sup\u00e9rieure (0 \u00e0 420px) est un bandeau noir d\u00e9di\u00e9 au titre d'accroche."
         },
         "duo_split": {
           "allowed": false,
-          "behavior": "Non supporté. La vidéo est confinée dans le carré central 1080x1080. Cadrage automatique sur les deux intervenants ou sur le dominant.",
-          "reason": "Un découpage en deux flux 1080x960 briserait la géométrie du carré central 1080x1080 et détruirait les bandeaux Tri-Zone."
+          "behavior": "Non support\u00e9. La vid\u00e9o est confin\u00e9e dans le carr\u00e9 central 1080x1080. Cadrage automatique sur les deux intervenants ou sur le dominant.",
+          "reason": "Un d\u00e9coupage en deux flux 1080x960 briserait la g\u00e9om\u00e9trie du carr\u00e9 central 1080x1080 et d\u00e9truirait les bandeaux Tri-Zone."
         },
         "subtitles": {
           "default_margin_v": 140,
-          "zone_y": [1500, 1920],
-          "reason": "Les sous-titres sont affichés dans la bande noire inférieure pour une lisibilité maximale."
+          "zone_y": [
+            1500,
+            1920
+          ],
+          "reason": "Les sous-titres sont affich\u00e9s dans la bande noire inf\u00e9rieure pour une lisibilit\u00e9 maximale."
         }
       },
       "invariants": [
-        "Zone vidéo strictement carrée 1080x1080 centrée verticalement à y=420",
-        "Bande noire supérieure de 420px réservée au titre",
-        "Bande noire inférieure de 420px réservée aux sous-titres",
+        "Zone vid\u00e9o strictement carr\u00e9e 1080x1080 centr\u00e9e verticalement \u00e0 y=420",
+        "Bande noire sup\u00e9rieure de 420px r\u00e9serv\u00e9e au titre",
+        "Bande noire inf\u00e9rieure de 420px r\u00e9serv\u00e9e aux sous-titres",
         "Split-screen duo STRICTEMENT INTERDIT (mode speaker uniquement)"
       ]
     },
     "square": {
       "id": "square",
-      "aliases": ["1:1", "square_1:1", "1080x1080", "square_blur", "square_black", "square_blackbars"],
-      "name": "Format Carré 1:1 (1080x1080)",
-      "description": "Format carré 1080x1080 avec la vidéo 16:9 entière au centre (1080x608), bandeau supérieur réservé au titre avec émojis et bandeau inférieur aux sous-titres. Fond : flou cinématique (blur) ou bandes noires (black). Zéro rognage de la scène.",
+      "aliases": [
+        "1:1",
+        "square_1:1",
+        "1080x1080",
+        "square_blur",
+        "square_black",
+        "square_blackbars"
+      ],
+      "name": "Format Carr\u00e9 1:1 (1080x1080)",
+      "description": "Format carr\u00e9 1080x1080 avec la vid\u00e9o 16:9 enti\u00e8re au centre (1080x608), bandeau sup\u00e9rieur r\u00e9serv\u00e9 au titre avec \u00e9mojis et bandeau inf\u00e9rieur aux sous-titres. Fond : flou cin\u00e9matique (blur) ou bandes noires (black). Z\u00e9ro rognage de la sc\u00e8ne.",
       "canvas": {
         "width": 1080,
         "height": 1080,
@@ -191,7 +221,9 @@
         "smart_face_tracking": false,
         "dynamic_camera_cuts": false,
         "duo_mode_split": false,
-        "supported_duo_modes": ["none"],
+        "supported_duo_modes": [
+          "none"
+        ],
         "default_duo_mode": "none",
         "background_blur": true,
         "rounded_corners": false
@@ -202,33 +234,46 @@
           "default_behavior": "header_banner",
           "permanent_banner_allowed": true,
           "max_duration_seconds": null,
-          "zone_y": [0, 236],
-          "reason": "La zone supérieure (0 à 236px) est dédiée au titre d'accroche avec émojis sans chevaucher la vidéo."
+          "zone_y": [
+            0,
+            236
+          ],
+          "reason": "La zone sup\u00e9rieure (0 \u00e0 236px) est d\u00e9di\u00e9e au titre d'accroche avec \u00e9mojis sans chevaucher la vid\u00e9o."
         },
         "duo_split": {
           "allowed": false,
-          "behavior": "Non requis car la vidéo 16:9 est affichée en largeur intégrale.",
-          "reason": "Tous les interlocuteurs sont déjà visibles simultanément dans le flux 16:9."
+          "behavior": "Non requis car la vid\u00e9o 16:9 est affich\u00e9e en largeur int\u00e9grale.",
+          "reason": "Tous les interlocuteurs sont d\u00e9j\u00e0 visibles simultan\u00e9ment dans le flux 16:9."
         },
         "subtitles": {
           "default_margin_v": 110,
           "center_alignment_allowed": true,
           "safe_bottom_margin": 90,
-          "zone_y": [844, 1080]
+          "zone_y": [
+            844,
+            1080
+          ]
         }
       },
       "invariants": [
-        "Résolution finale exportée strictement égale à 1080x1080",
-        "Aspect ratio 1:1 avec vidéo 16:9 entière (1080x608) centrée à y=236",
-        "Bandeau supérieur réservé au titre avec émojis",
-        "Bandeau inférieur réservé aux sous-titres"
+        "R\u00e9solution finale export\u00e9e strictement \u00e9gale \u00e0 1080x1080",
+        "Aspect ratio 1:1 avec vid\u00e9o 16:9 enti\u00e8re (1080x608) centr\u00e9e \u00e0 y=236",
+        "Bandeau sup\u00e9rieur r\u00e9serv\u00e9 au titre avec \u00e9mojis",
+        "Bandeau inf\u00e9rieur r\u00e9serv\u00e9 aux sous-titres"
       ]
     },
     "card": {
       "id": "card",
-      "aliases": ["rounded", "rounded_corners", "podcast_card"],
-      "name": "Carte Carrée Coins Arrondis (Rounded Card)",
-      "description": "Format épuré style podcast moderne : carré 1000x1000 avec masque de coins arrondis adoucis (rayon 56px) centré sur fond noir.",
+      "aliases": [
+        "rounded",
+        "rounded_corners",
+        "podcast_card",
+        "crop_card_1to1",
+        "card_1to1",
+        "rounded_card_1to1"
+      ],
+      "name": "Carte Carr\u00e9e Coins Arrondis (Rounded Card)",
+      "description": "Format \u00e9pur\u00e9 style podcast moderne : carr\u00e9 1000x1000 avec masque de coins arrondis adoucis (rayon 56px) centr\u00e9 sur fond noir.",
       "video_zone": {
         "x": 40,
         "y": 460,
@@ -242,44 +287,56 @@
         "smart_face_tracking": true,
         "dynamic_camera_cuts": true,
         "duo_mode_split": false,
-        "supported_duo_modes": ["speaker"],
+        "supported_duo_modes": [
+          "speaker"
+        ],
         "default_duo_mode": "speaker",
         "background_blur": false,
         "rounded_corners": true
       },
       "rules": {
         "title": {
-          "allowed": true,
-          "default_behavior": "header_banner",
-          "permanent_banner_allowed": true,
-          "zone_y": [0, 460],
-          "reason": "Espace supérieur libre (0 à 460px) pour le titre au-dessus de la carte."
+          "allowed": false,
+          "default_behavior": "none",
+          "permanent_banner_allowed": false,
+          "zone_y": [
+            0,
+            460
+          ],
+          "reason": "R\u00c8GLE ABSOLUE CARD : Les bordures noires sup\u00e9rieure (0-460px) et inf\u00e9rieure (1460-1920px) doivent rester STRICTEMENT VIERGES DE TOUT TEXTE. Tout le texte r\u00e9side dans la carte 1:1."
         },
         "duo_split": {
           "allowed": false,
-          "behavior": "Strictement incompatible. Cadrage speaker unique ou moyen plan dans le carré.",
-          "reason": "La carte forme un bloc unifié 1000x1000 avec un masque alpha à coins arrondis. Le split-screen briserait le masque et la cohérence de la carte."
+          "behavior": "Strictement incompatible. Cadrage speaker unique ou moyen plan dans le carr\u00e9.",
+          "reason": "La carte forme un bloc unifi\u00e9 1000x1000 avec un masque alpha \u00e0 coins arrondis. Le split-screen briserait le masque et la coh\u00e9rence de la carte."
         },
         "subtitles": {
           "alignment": 5,
           "margin_v": 0,
-          "zone_y": "center",
-          "description": "Sous-titres centrés pile au milieu de l'écran (alignment=5), superposés au centre de la vidéo.",
-          "reason": "Règle officielle utilisateur : pour le format card / rounded, les sous-titres sont centrés au milieu."
+          "zone_y": [
+            460,
+            1460
+          ],
+          "description": "Sous-titres STRICTEMENT \u00e0 l'int\u00e9rieur du cadre 1:1 (y=460 \u00e0 1460px), r\u00e9ajust\u00e9s \u00e0 l'\u00e9chelle de la carte (largeur max 920px, plafonn\u00e9s pour ne jamais d\u00e9border ni couper). Z\u00c9RO texte dans les bordures noires.",
+          "reason": "R\u00e8gle officielle utilisateur : tout le texte r\u00e9side dans le cadre 1:1 sans d\u00e9border ni toucher les bordures noires."
         }
       },
       "invariants": [
-        "Zone vidéo carrée 1000x1000 centrée (x=40, y=460)",
-        "Masque alpha à coins arrondis de 56px généré en antialiasing 4x",
-        "Fond noir complet autour de la carte",
+        "Zone vid\u00e9o carr\u00e9e 1000x1000 centr\u00e9e (x=40, y=460) avec recadrage crop-in 1:1 depuis le 9:16 vertical de base",
+        "Masque alpha \u00e0 coins arrondis de 56px g\u00e9n\u00e9r\u00e9 en antialiasing 4x",
+        "Fond noir complet autour de la carte avec Z\u00c9RO texte dans les bandes noires",
+        "Tous les textes (accroche, sous-titres, annotations) doivent r\u00e9sider STRICTEMENT \u00e0 l'int\u00e9rieur de la carte 1:1",
         "Split-screen duo STRICTEMENT INCOMPATIBLE"
       ]
     },
     "blur": {
       "id": "blur",
-      "aliases": ["fit", "blurred_bg"],
-      "name": "Format Fit sur Fond Flouté (Blurred Background)",
-      "description": "Affiche la vidéo source complète dans son ratio d'origine (ex: 16:9 1080x608) superposée sur un arrière-plan immersif flouté et assombri.",
+      "aliases": [
+        "fit",
+        "blurred_bg"
+      ],
+      "name": "Format Fit sur Fond Flout\u00e9 (Blurred Background)",
+      "description": "Affiche la vid\u00e9o source compl\u00e8te dans son ratio d'origine (ex: 16:9 1080x608) superpos\u00e9e sur un arri\u00e8re-plan immersif flout\u00e9 et assombri.",
       "video_zone": {
         "x": 0,
         "y": 656,
@@ -293,7 +350,9 @@
         "smart_face_tracking": false,
         "dynamic_camera_cuts": false,
         "duo_mode_split": false,
-        "supported_duo_modes": ["none"],
+        "supported_duo_modes": [
+          "none"
+        ],
         "default_duo_mode": "none",
         "background_blur": true,
         "rounded_corners": false
@@ -303,29 +362,32 @@
           "allowed": true,
           "default_behavior": "floating_badge_or_none",
           "permanent_banner_allowed": false,
-          "reason": "Titre superposé sur le flou supérieur via badge."
+          "reason": "Titre superpos\u00e9 sur le flou sup\u00e9rieur via badge."
         },
         "duo_split": {
           "allowed": false,
-          "behavior": "Non applicable car la vidéo est déjà vue dans son intégralité sans aucun zoom ni crop.",
-          "reason": "Tous les interlocuteurs sont déjà visibles dans le flux 16:9 complet."
+          "behavior": "Non applicable car la vid\u00e9o est d\u00e9j\u00e0 vue dans son int\u00e9gralit\u00e9 sans aucun zoom ni crop.",
+          "reason": "Tous les interlocuteurs sont d\u00e9j\u00e0 visibles dans le flux 16:9 complet."
         },
         "subtitles": {
           "default_margin_v": 240,
-          "reason": "Sous-titres placés sur la partie floutée inférieure ou légèrement sous le cadre vidéo."
+          "reason": "Sous-titres plac\u00e9s sur la partie flout\u00e9e inf\u00e9rieure ou l\u00e9g\u00e8rement sous le cadre vid\u00e9o."
         }
       },
       "invariants": [
-        "Vidéo centrale non rognée (conserve l'intégralité du champ 16:9)",
-        "Arrière-plan flouté par filtre lavfi (scale 1080x1920 + boxblur / gblur)",
+        "Vid\u00e9o centrale non rogn\u00e9e (conserve l'int\u00e9gralit\u00e9 du champ 16:9)",
+        "Arri\u00e8re-plan flout\u00e9 par filtre lavfi (scale 1080x1920 + boxblur / gblur)",
         "Pas de split screen"
       ]
     },
     "split": {
       "id": "split",
-      "aliases": ["split_screen", "two_speakers"],
-      "name": "Split-Screen Forcé 50/50 Haut/Bas",
-      "description": "Divise l'écran vertical en deux parties égales de 1080x960 : la personne de gauche en haut et la personne de droite en bas.",
+      "aliases": [
+        "split_screen",
+        "two_speakers"
+      ],
+      "name": "Split-Screen Forc\u00e9 50/50 Haut/Bas",
+      "description": "Divise l'\u00e9cran vertical en deux parties \u00e9gales de 1080x960 : la personne de gauche en haut et la personne de droite en bas.",
       "video_zone": {
         "x": 0,
         "y": 0,
@@ -335,15 +397,27 @@
         "background": "none",
         "corner_radius": 0,
         "sub_zones": {
-          "top": {"x": 0, "y": 0, "width": 1080, "height": 960},
-          "bottom": {"x": 0, "y": 960, "width": 1080, "height": 960}
+          "top": {
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 960
+          },
+          "bottom": {
+            "x": 0,
+            "y": 960,
+            "width": 1080,
+            "height": 960
+          }
         }
       },
       "capabilities": {
         "smart_face_tracking": true,
         "dynamic_camera_cuts": false,
         "duo_mode_split": true,
-        "supported_duo_modes": ["split"],
+        "supported_duo_modes": [
+          "split"
+        ],
         "default_duo_mode": "split",
         "background_blur": false,
         "rounded_corners": false
@@ -354,28 +428,32 @@
           "default_behavior": "floating_badge",
           "permanent_banner_allowed": false,
           "max_duration_seconds": 3.0,
-          "reason": "Un bandeau permanent masquerait le sujet du cadre supérieur."
+          "reason": "Un bandeau permanent masquerait le sujet du cadre sup\u00e9rieur."
         },
         "duo_split": {
           "allowed": true,
-          "behavior": "Forcé en permanence (100% de la durée du clip)."
+          "behavior": "Forc\u00e9 en permanence (100% de la dur\u00e9e du clip)."
         },
         "subtitles": {
           "default_margin_v": 295,
-          "reason": "Placés dans la zone inférieure ou sur la ligne de séparation médiane selon le template."
+          "reason": "Plac\u00e9s dans la zone inf\u00e9rieure ou sur la ligne de s\u00e9paration m\u00e9diane selon le template."
         }
       },
       "invariants": [
-        "Écran scindé en deux boîtes de 1080x960 empilées verticalement",
-        "Chaque boîte cadre individuellement un des intervenants",
-        "Bandeau fixe opaque supérieur interdit"
+        "\u00c9cran scind\u00e9 en deux bo\u00eetes de 1080x960 empil\u00e9es verticalement",
+        "Chaque bo\u00eete cadre individuellement un des intervenants",
+        "Bandeau fixe opaque sup\u00e9rieur interdit"
       ]
     },
     "native_vertical": {
       "id": "native_vertical",
-      "aliases": ["passthrough", "9:16_native", "raw_vertical"],
+      "aliases": [
+        "passthrough",
+        "9:16_native",
+        "raw_vertical"
+      ],
       "name": "Passthrough Vertical Natif 9:16",
-      "description": "Appliqué automatiquement lorsque la vidéo source est déjà au format vertical 9:16 (ex: 1080x1920). Zéro rognage ni déformation.",
+      "description": "Appliqu\u00e9 automatiquement lorsque la vid\u00e9o source est d\u00e9j\u00e0 au format vertical 9:16 (ex: 1080x1920). Z\u00e9ro rognage ni d\u00e9formation.",
       "video_zone": {
         "x": 0,
         "y": 0,
@@ -389,7 +467,9 @@
         "smart_face_tracking": false,
         "dynamic_camera_cuts": false,
         "duo_mode_split": false,
-        "supported_duo_modes": ["none"],
+        "supported_duo_modes": [
+          "none"
+        ],
         "default_duo_mode": "none",
         "background_blur": false,
         "rounded_corners": false
@@ -400,22 +480,91 @@
           "default_behavior": "floating_badge_or_none",
           "permanent_banner_allowed": false,
           "max_duration_seconds": 3.0,
-          "reason": "Le cadrage est déjà vertical et serré sur les sujets ; un bandeau noir masquerait le haut de l'image."
+          "reason": "Le cadrage est d\u00e9j\u00e0 vertical et serr\u00e9 sur les sujets ; un bandeau noir masquerait le haut de l'image."
         },
         "duo_split": {
           "allowed": false,
-          "behavior": "Inapplicable sur un flux vertical pré-cadré.",
-          "reason": "Le format d'origine est déjà en 9:16."
+          "behavior": "Inapplicable sur un flux vertical pr\u00e9-cadr\u00e9.",
+          "reason": "Le format d'origine est d\u00e9j\u00e0 en 9:16."
         },
         "subtitles": {
           "default_margin_v": 295,
-          "reason": "Respecter la détection Shorty Vision : désactiver si des sous-titres sont déjà gravés dans les pixels."
+          "reason": "Respecter la d\u00e9tection Shorty Vision : d\u00e9sactiver si des sous-titres sont d\u00e9j\u00e0 grav\u00e9s dans les pixels."
         }
       },
       "invariants": [
-        "Passthrough direct sans crop : conservation intégrale du flux 9:16 original",
-        "Interdiction de forcer un recadrage carré 1:1",
-        "Désactivation automatique des sous-titres si déjà incrustés"
+        "Passthrough direct sans crop : conservation int\u00e9grale du flux 9:16 original",
+        "Interdiction de forcer un recadrage carr\u00e9 1:1",
+        "D\u00e9sactivation automatique des sous-titres si d\u00e9j\u00e0 incrust\u00e9s"
+      ]
+    },
+    "crop_card_title": {
+      "id": "crop_card_title",
+      "aliases": [
+        "card_title",
+        "crop_card_header",
+        "card_header",
+        "card_with_title",
+        "rounded_card_title"
+      ],
+      "name": "Carte Carr\u00e9e Arrondie avec Titre En-t\u00eate (Card Header)",
+      "description": "Format viral podcast : cadre vid\u00e9o 1:1 arrondi (1000x1000, r56) avec en-t\u00eate typographique textuel cal\u00e9 \u00e0 gauche dans la bande noire sup\u00e9rieure (Intervenant ou Mot-cl\u00e9 fort en #00998A + Titre narratif en blanc pur).",
+      "video_zone": {
+        "x": 40,
+        "y": 520,
+        "width": 1000,
+        "height": 1000,
+        "aspect_ratio": "1:1",
+        "background": "black_bars",
+        "corner_radius": 56
+      },
+      "capabilities": {
+        "smart_face_tracking": true,
+        "dynamic_camera_cuts": true,
+        "duo_mode_split": false,
+        "supported_duo_modes": [
+          "speaker"
+        ],
+        "default_duo_mode": "speaker",
+        "background_blur": false,
+        "rounded_corners": true
+      },
+      "rules": {
+        "title": {
+          "allowed": true,
+          "default_behavior": "header",
+          "permanent_banner_allowed": true,
+          "zone_y": [
+            260,
+            500
+          ],
+          "layout": "left_aligned_header",
+          "accent_color": "#00998A",
+          "headline_color": "#FFFFFF",
+          "reason": "En-t\u00eate \u00e9ditorial dans la bande noire sup\u00e9rieure : Ligne 1 Kicker/Intervenant en vert \u00e9meraude #00998A, Ligne 2 Titre d'accroche narratif en blanc pur sans bo\u00eete noire ni d\u00e9grad\u00e9."
+        },
+        "duo_split": {
+          "allowed": false,
+          "behavior": "Strictement incompatible. Cadrage speaker unique ou moyen plan dans le carr\u00e9.",
+          "reason": "La carte forme un bloc unifi\u00e9 1000x1000 avec un masque alpha \u00e0 coins arrondis."
+        },
+        "subtitles": {
+          "alignment": 5,
+          "margin_v": 0,
+          "zone_y": [
+            520,
+            1520
+          ],
+          "description": "Sous-titres STRICTEMENT \u00e0 l'int\u00e9rieur du cadre 1:1 (y=520 \u00e0 1520px).",
+          "reason": "R\u00e8gle officielle utilisateur : les sous-titres r\u00e9sident dans le cadre 1:1."
+        }
+      },
+      "invariants": [
+        "Zone vid\u00e9o carr\u00e9e 1000x1000 (x=40, y=520) avec recadrage crop-in 1:1 depuis le 9:16 vertical",
+        "Masque alpha \u00e0 coins arrondis de 56px g\u00e9n\u00e9r\u00e9 en antialiasing 4x",
+        "En-t\u00eate textuel cal\u00e9 \u00e0 gauche dans la bande noire sup\u00e9rieure (x=60, y=360-500) avec Kicker en #00998A et Titre en blanc",
+        "Sous-titres strictement \u00e0 l'int\u00e9rieur de la carte vid\u00e9o 1:1",
+        "Bande noire inf\u00e9rieure strictement vierge"
       ]
     }
   },
@@ -423,22 +572,22 @@
     {
       "condition": "mode in ['card', 'rounded'] and duo_mode == 'split'",
       "action": "force_duo_mode_speaker",
-      "reason": "Le format card (carte 1000x1000 à coins arrondis) ne supporte pas le split-screen 1080x960 haut/bas. Basculé automatiquement en 'speaker'."
+      "reason": "Le format card (carte 1000x1000 \u00e0 coins arrondis) ne supporte pas le split-screen 1080x960 haut/bas. Bascul\u00e9 automatiquement en 'speaker'."
     },
     {
       "condition": "mode in ['smart', 'tri-zone', '1:1'] and duo_mode == 'split'",
       "action": "force_duo_mode_speaker",
-      "reason": "Le format smart tri-zone (carré 1080x1080 avec bandeaux fixes) ne supporte pas le split-screen plein écran. Basculé automatiquement en 'speaker'."
+      "reason": "Le format smart tri-zone (carr\u00e9 1080x1080 avec bandeaux fixes) ne supporte pas le split-screen plein \u00e9cran. Bascul\u00e9 automatiquement en 'speaker'."
     },
     {
       "condition": "mode in ['full', 'fill', 'native_vertical'] and enable_title is True and title_duration is None",
       "action": "set_title_duration_3s_or_no_title",
-      "reason": "En mode plein écran 9:16, un titre permanent masque les visages. Une durée de 3.0s (badge d'intro) est appliquée par défaut si le titre est activé."
+      "reason": "En mode plein \u00e9cran 9:16, un titre permanent masque les visages. Une dur\u00e9e de 3.0s (badge d'intro) est appliqu\u00e9e par d\u00e9faut si le titre est activ\u00e9."
     },
     {
       "condition": "mode in ['blur', 'fit'] and duo_mode == 'split'",
       "action": "ignore_duo_mode",
-      "reason": "Le mode blur conserve le ratio complet de la vidéo d'origine. Le split screen n'a pas de sens."
+      "reason": "Le mode blur conserve le ratio complet de la vid\u00e9o d'origine. Le split screen n'a pas de sens."
     }
   ]
 }

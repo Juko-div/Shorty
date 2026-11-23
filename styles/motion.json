@@ -1,0 +1,192 @@
+{
+  "version": "2.0.0",
+  "name": "Shorty AI - Charte Typography-in-Motion & B-Roll Graphiques",
+  "style_name": "motion",
+  "style_aliases": [
+    "motion",
+    "motion_broll",
+    "broll",
+    "typo_broll"
+  ],
+  "description": "Style cinétique haute fidélité combinant des sous-titres hiérarchiques dynamiques sur vidéo Talking-Head (lockups asymétriques 2 niveaux avec alignements précis et espacements resserrés, glissades avec décélération ease-out douce de haut en bas, bas en haut et latérale, clignotement/flicker sur mot d'impact, barres rythmiques 4 blocs ▪▪▪▪, ghost-fill) et des séquences B-Roll de Typography-in-Motion 100% plein cadre (cartes graphiques Rouge Rubis #D62828 / Émeraude #00998A avec ombre gobo cinétique et ponctuation architecturale géante !/?, inversions instantanées Crème Clair #EAE6E8). Utilise strictement la palette de couleurs de styles/editorial.json.",
+  "canvas_and_bounds": {
+    "full_canvas": {
+      "width": 1080,
+      "height": 1920,
+      "inner_safe_w": 960
+    },
+    "crop_card_1to1": {
+      "card_x": 40,
+      "card_y": 460,
+      "card_w": 1000,
+      "card_h": 1000,
+      "corner_radius": 56,
+      "inner_safe_w": 900,
+      "rule": "En mode crop_card_1to1, toutes les cartes B-Roll et tous les textes sont strictement confinés dans la carte arrondie 1000x1000 (x=40..1040, y=460..1460). Les bandes noires supérieures et inférieures restent 100% vierges."
+    },
+    "landscape_16to9": {
+      "head_center_y_ratio": 0.43,
+      "head_center_y_nominal_1080p": 464,
+      "center_y_min_ratio": 0.36,
+      "center_y_max_ratio": 0.52,
+      "lower_third_limit_ratio": 0.666,
+      "rule": "En format horizontal 16:9, les sous-titres Talking-Head sont centrés dans la zone médiane haute (36%-52% de la hauteur, nominal 43%) et strictement exclus du tiers inférieur (y <= 66.6% de la hauteur)."
+    }
+  },
+  "palette": {
+    "base_white": {
+      "hex": "#FFFFFF",
+      "rgba": [255, 255, 255, 255],
+      "usage": "Texte principal sur vidéo et sur cartes B-Roll sombres (#D62828 / #00998A), ponctuation géante ! / ? sur fond sombre"
+    },
+    "crimson_accent": {
+      "hex": "#D62828",
+      "rgba": [214, 40, 40, 255],
+      "usage": "Couleur maîtresse des cartes B-Roll sombres (broll_crimson) et couleur inversée du texte/ponctuation sur carte claire (broll_light)"
+    },
+    "emerald_accent": {
+      "hex": "#00998A",
+      "rgba": [0, 153, 138, 255],
+      "usage": "Couleur secondaire issue de styles/editorial.json (hook_hero) pour varier les cartes B-Roll sombres (broll_emerald) ou mots héros"
+    },
+    "light_canvas": {
+      "hex": "#EAE6E8",
+      "rgba": [234, 230, 232, 255],
+      "usage": "Fond clair crème-gris pour l'inversion instantanée des cartes B-Roll (broll_light) avec texte et ponctuation en Rouge Rubis #D62828"
+    }
+  },
+  "typography": {
+    "primary_sans": {
+      "font_path": "assets/fonts/SF-Pro-Display-Bold.otf",
+      "fallback_path": "assets/fonts/Helvetica-Bold.ttf",
+      "font_name": "SF Pro Display Bold",
+      "tracking_em": -0.045,
+      "case": "lowercase_natural"
+    },
+    "display_grotesque": {
+      "font_path": "assets/fonts/Helvetica-Bold.ttf",
+      "fallback_path": "assets/fonts/SF-Pro-Display-Black.otf",
+      "font_name": "Helvetica Bold",
+      "tracking_em": -0.05,
+      "case": "lowercase_natural"
+    },
+    "sizes": {
+      "small_tier": {
+        "full": 54,
+        "card_1to1": 46
+      },
+      "medium_tier": {
+        "full": 72,
+        "card_1to1": 60
+      },
+      "giant_tier": {
+        "full": 152,
+        "card_1to1": 126
+      },
+      "broll_giant": {
+        "full": 156,
+        "card_1to1": 128
+      },
+      "giant_punctuation": {
+        "full": 980,
+        "card_1to1": 680
+      }
+    },
+    "vertical_spacings": {
+      "lockup_gap_px": 14,
+      "rule": "Espacement vertical resserré (12px à 16px, nominal 14px) entre le bas de l'amorce et le haut du mot géant pour un bloc typographique unifié et percutant calqué fidèlement sur la vidéo de référence."
+    }
+  },
+  "animation_physics": {
+    "easing_curve": "ease_out_cubic (1 - (1 - t)^3)",
+    "slide_deceleration": {
+      "duration_sec": 0.14,
+      "description": "Glissade cinétique rapide au démarrage qui ralentit en douceur sur la fin jusqu'à la position d'arrêt nette."
+    },
+    "slide_down": {
+      "offset_y_px": -50,
+      "duration_sec": 0.14,
+      "description": "Glissage de haut en bas : le mot arrive depuis le haut (-50px) et descend se caler sur sa ligne avec décélération ease-out."
+    },
+    "slide_up": {
+      "offset_y_px": 55,
+      "duration_sec": 0.14,
+      "description": "Glissage de bas en haut : le mot surgit du bas (+55px) et monte se caler sur sa ligne avec décélération ease-out."
+    },
+    "slide_side": {
+      "offset_x_px": 60,
+      "duration_sec": 0.16,
+      "description": "Glissage latéral : le mot glisse depuis le côté (+60px ou -60px) vers son ancrage avec décélération ease-out."
+    },
+    "flicker": {
+      "duration_sec": 0.12,
+      "lead_blank_frames": 2,
+      "description": "Animation clignotement / flash : 2 frames (0.06s) de silence visuel avant l'impact, puis clignotement ultra-rapide (on/off/on) du mot choc à son apparition."
+    }
+  },
+  "signature_mechanics": {
+    "window_gobo": {
+      "enabled": true,
+      "angle_deg": -32.0,
+      "blur_radius": 20,
+      "drift_px_per_sec": 18.0,
+      "dark_card_shadow_alpha": 58,
+      "dark_card_light_alpha": 28,
+      "light_card_shadow_alpha": 46,
+      "description": "Ombre architecturale de croisée de fenêtre projetée en diagonale avec dérive cinétique continue sur les cartes B-Roll."
+    },
+    "loader_bar": {
+      "enabled": true,
+      "segments": 4,
+      "duration_sec": 0.12,
+      "segment_w": 52,
+      "segment_h": 20,
+      "gap": 10,
+      "description": "Barre horizontale de 4 blocs rectangulaires (▪▪▪▪) s'affichant ~0.12s juste avant l'impact du mot choc géant."
+    },
+    "fluid_enumeration": {
+      "unspoken_alpha_ratio": 0.32,
+      "unspoken_alpha_int": 82,
+      "spoken_alpha_ratio": 1.0,
+      "spoken_alpha_int": 255,
+      "transition_duration_sec": 0.11,
+      "description": "Énumération fluide mot-à-mot calquée sur la vidéo originale avec pré-affichage tamisé (alpha ~32%) et transition vers blanc pur #FFFFFF à 100% au fil de la parole."
+    },
+    "audio_synced_opacity": {
+      "enabled": true,
+      "unspoken_alpha_ratio": 0.32,
+      "unspoken_alpha_int": 82,
+      "spoken_alpha_ratio": 1.0,
+      "spoken_alpha_int": 255,
+      "transition_duration_sec": 0.11,
+      "transition_curve": "ease_out_cubic",
+      "scope": "Phase cinétique spécifique head_ghost / head_fade_sync intégrée dans la rotation des scènes. Pré-affichage en blanc semi-transparent (alpha ~32%) puis montée fluide à 100% au rythme de la parole en 0.10s-0.12s."
+    }
+  },
+  "broll_policy": {
+    "frequency_rule": "Fréquence très modérée : pour une vidéo de ~24s, 1 seule séquence B-Roll suffit (durant 3s à 8s sur une phrase complète clé).",
+    "broll_inset_allowed": false,
+    "min_clip_duration_for_broll": 12.0,
+    "max_broll_per_short_clip": 1,
+    "target_broll_duration_min": 3.0,
+    "target_broll_duration_max": 8.0,
+    "description": "Aucune incrustation vidéo miniature sur fond coloré (broll_inset banni). B-Roll = 100% cartes graphiques Typography-in-Motion plein écran."
+  },
+  "scene_types": {
+    "head_lockup": "Hiérarchie asymétrique 2 niveaux sur vidéo (amorce 54px + mot géant 152px, alignements droite/gauche/centre, espacement resserré 14px, slide_side + slide_up / slide_down avec décélération ease-out douce).",
+    "head_bar_punch": "Amorce rapide suivie de la barre 4 blocs (▪▪▪▪) pendant 0.12s puis impact du mot géant en slide_down (haut en bas).",
+    "head_flicker_punch": "Amorce suivie d'un court blanc (2 frames), puis clignotement / flicker du mot choc géant montant en slide_up.",
+    "head_ghost": "Phase cinétique audio-synchronisée transparent-vers-opaque : pré-affichage en blanc semi-transparent (alpha ~32%, 82/255) puis montée fluide à 100% blanc pur (#FFFFFF) calée au rythme de chaque mot (0.10s-0.12s ease-out), maintenant la pleine opacité jusqu'à la fin de la réplique.",
+    "head_fade_sync": "Alias canonique de head_ghost : transition d'opacité mot-à-mot synchronisée sur l'audio.",
+    "head_bw_focus": "Passage dramatique de la vidéo en Noir & Blanc contrasté avec mot entre crochets [mot] ou duo centré.",
+    "broll_crimson": "Carte B-Roll plein cadre Rouge Rubis #D62828 avec gobo fenêtre, ponctuation géante (! ou ?) et typographie cinétique blanche.",
+    "broll_light": "Carte B-Roll plein cadre Crème Clair #EAE6E8 (inversion instantanée) avec gobo fenêtre, texte et ponctuation géante en Rouge Rubis #D62828.",
+    "broll_emerald": "Carte B-Roll plein cadre Émeraude #00998A avec gobo fenêtre et typographie blanche pure."
+  },
+  "aliases": [
+    "motion",
+    "motion_broll",
+    "broll",
+    "typo_broll"
+  ]
+}

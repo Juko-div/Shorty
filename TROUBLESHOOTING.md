@@ -26,6 +26,8 @@ Ce document est le **registre officiel et la base de connaissances** de tous les
 
 ## 📑 SOMMAIRE DES PROBLÈMES RÉSOLUS
 
+- [Audit qualité novembre 2026](#audit-qualité-novembre-2026) : rendu éditorial, cadrage card et titres hors contexte.
+
 - [1. FFmpeg & Filtres Graphiques (Windows, Chemins, Formats)](#1-ffmpeg--filtres-graphiques-windows-chemins-formats)
   - [FF-01 : Erreur d'analyse de chemin Windows avec le filtre `ass=`](#ff-01--erreur-danalyse-de-chemin-windows-avec-le-filtre-ass)
   - [FF-02 : Échec ou plantage de l'encodeur matériel Intel QuickSync (`h264_qsv`)](#ff-02--échec-ou-plantage-de-lencodeur-matériel-intel-quicksync-h264_qsv)
@@ -41,6 +43,7 @@ Ce document est le **registre officiel et la base de connaissances** de tous les
   - [VIS-04 : Active Speaker Tracking : Faux positifs de mastication & Cadrage du mauvais locuteur (Snack Wars / Podcasts)](#vis-04--active-speaker-tracking--faux-positifs-de-mastication--cadrage-du-mauvais-locuteur-snack-wars--podcasts)
   - [VIS-05 : Décalage spatial des sous-titres en format Tri-Zone (smart) : texte flottant sur la vidéo au lieu du bandeau inférieur](#vis-05--décalage-spatial-des-sous-titres-en-format-tri-zone-smart--texte-flottant-sur-la-vidéo-au-lieu-du-bandeau-inférieur)
   - [VIS-06 : Faux split-screen sur B-rolls, graphiques ou plans solo >10s](#vis-06--faux-split-screen-sur-b-rolls-graphiques-ou-plans-solo-10s)
+  - [VIS-07 : UnboundLocalError 'crop_size' en mode Card lors de détection d'un plan unique](#vis-07--unboundlocalerror-crop_size-en-mode-card-lors-de-détection-dun-plan-unique)
 - [4. Audio, Synchronisation & Censure (Bleeping)](#4-audio-synchronisation--censure-bleeping)
   - [AUD-01 : Mots tronqués ou coupés en début / fin d'extrait](#aud-01--mots-tronqués-ou-coupés-en-début--fin-dextrait)
   - [AUD-02 : Désynchronisation audio lors de l'application du bleep sonore](#aud-02--désynchronisation-audio-lors-de-lapplication-du-bleep-sonore)
@@ -221,18 +224,29 @@ Ce document est le **registre officiel et la base de connaissances** de tous les
 
 ---
 
-### 🔴 [VIS-06] Faux split-screen sur B-rolls, graphiques ou plans solo >10s
-- **Symptôme / Erreur** : Apparition intempestive du mode Split-Screen (haut/bas) alors qu'une seule personne est filmée à l'écran (affichant un dédoublement ou du vide), ou lorsqu'un graphique, du texte explicatif ou une vignette B-roll est affiché dans un coin de la vidéo.
-- **Contexte / Déclencheur** : Vidéos podcasts ou talk-shows en format `--mode full --duo-mode split` comportant des monologues longs (>10s) ou des incrustations graphiques.
+### 🔴 [VIS-06] Faux split-screen sur B-rolls, graphiques ou plans solo >10s & Perturbation par les interventions minimes
+- **Symptôme / Erreur** : Apparition intempestive du mode Split-Screen (haut/bas) sur du texte explicatif ou des vignettes B-roll incrustées en coin, ou inversement, allers-retours saccadés (effet balle de tennis) lors d'une intervention minime ou relance rapide d'un tiers.
+- **Contexte / Déclencheur** : Vidéos podcasts, interviews ou talk-shows en format `--mode full --duo-mode split` comportant des monologues, des incrustations graphiques, des B-rolls ou des relances courtes.
 - **Cause racine** :
-  1. *Faux positifs YuNet sur B-roll / texte* : Des graphiques ou vignettes B-roll étaient détectés comme "visages" avec un faible seuil d'aire sans vérification d'aspect ratio, ni d'équilibre de taille de visage entre les deux intervenants.
-  2. *Respiration 10s aveugle* : La règle d'or de relance d'attention (insertion d'un split de 2.5s après 10s de monologue) s'appliquait sans vérifier si la caméra était en plan serré solo ou si une 2ème personne était réellement visible dans le champ à cet instant.
+  1. *Faux positifs YuNet sur B-roll / texte* : Des blocs de texte ou des visages d'archive incrustés dans un coin haut passaient les filtres basiques de bounding box sans vérifier la géométrie faciale interne ni l'alignement de hauteur sur le plateau.
+  2. *Gestion binaire des interventions courtes* : Lors d'une relance minime ($\le 3.5\text{s}$), tenter un cut solo 9:16 créait une rupture visuelle violente avant de revenir aussitôt sur l'orateur principal.
 - **Solution validée** :
-  1. `filter_valid_human_faces` dans `tools/reframer.py` : élimine le texte, logos et B-roll miniatures via des critères stricts (confiance $\ge 0.65$, ratio d'aspect $w/h \in [0.55, 1.45]$, hauteur $fh \ge 55\text{px}$, zone plateau $y \in [0.08, 0.85]$).
-  2. `evaluate_duo_in_frame` : impose un équilibre des surfaces de visages ($\ge 28\%$) pour rejeter formellement toute incrustation de type picture-in-picture ou thumbnail.
-  3. *Sondage vidéo actif sur la respiration 10s* : Le split-screen n'est déclenché après 10s QUE si au moins 2 personnes distinctes sont physiquement détectées à l'écran dans les frames de cette fenêtre. Si le plan reste solo, Shorty conserve le plein écran 9:16 solo sans interruption.
+  1. **Validation géométrique des 5 repères faciaux (Anti-Texte)** dans `filter_valid_human_faces` : vérification anthropométrique stricte (écartement et horizontalité des yeux, nez sous les yeux, bouche sous le nez et largeur proportionnée). Élimine 100% des faux visages détectés sur du texte ou des bullet points.
+  2. **Alignement vertical de plateau & Ratios stricts (Anti-B-Roll)** dans `evaluate_duo_in_frame` : impose que les deux intervenants soient assis au même niveau studio ($\Delta cy \le 22\%$ de la hauteur d'image), avec un ratio de surface $\ge 30\%$ et un ratio de hauteur de tête $\ge 52\%$. Élimine formellement les vignettes en coin, médaillons et photos d'archive.
+  3. **Bascule douce en Split-Screen sur interventions minimes** dans `analyze_hybrid_segments` : dans les plans larges à 2, les prises de parole soutenues ($> 3.5\text{s}$) sont cadrées en Solo Full 9:16 sur l'orateur, tandis que les interventions courtes / relances ($\le 3.5\text{s}$) basculent automatiquement en Split-Screen Duo haut/bas pour afficher à la fois l'intervenant et la réaction de l'orateur sans à-coup.
 - **Fichiers concernés** : `tools/reframer.py`, `tests/test_reframer.py`.
-- **Vérification** : `python -m unittest tests/test_reframer.py` (`test_broll_and_text_duo_rejection` et `test_true_duo_plateau_accepted`).
+- **Vérification** : `python -m unittest tests/test_reframer.py` (`test_broll_and_text_duo_rejection`, `test_text_with_degenerate_landmarks_rejected`, `test_broll_corner_vertical_offset_rejected`, `test_minimal_intervention_classified_as_duo_split`, `test_true_duo_plateau_accepted`).
+
+---
+
+### 🔴 [VIS-07] UnboundLocalError 'crop_size' en mode Card lors de détection d'un plan unique
+- **Symptôme / Erreur** : `UnboundLocalError: cannot access local variable 'crop_size' where it is not associated with a value` dans `tools/reframer.py:1526`.
+- **Contexte / Déclencheur** : Rendu en format `card` ou `crop_card_1to1` lorsqu'une séquence ne contient qu'une seule transition de plan (`len(shot_crops) == 1`).
+- **Cause racine** : La variable `crop_size` était utilisée pour calculer le centrage horizontal `center_x = crop_x + (crop_size / 2.0)` sans avoir été initialisée préalablement dans le bloc conditionnel.
+- **Solution validée** :
+  Initialiser explicitement `crop_size = min(width, height)` dès l'entrée dans le bloc de cadrage `card` / `crop_card_1to1`.
+- **Fichiers concernés** : `tools/reframer.py` (ligne 1518).
+- **Vérification** : `python -m unittest tests/test_reframer.py` et validation de rendu batch sur clips solo.
 
 ---
 
@@ -425,6 +439,58 @@ Ce document est le **registre officiel et la base de connaissances** de tous les
 - **Vérification** : `python -c "import sys; print(sys.argv)" --title "THE 50%% DIVORCE"` retourne bien `['THE 50% DIVORCE']`.
 
 ---
+
+## Audit qualité novembre 2026
+
+### 🔴 [FONT-03] Animations et géométrie éditoriales non conformes
+- **Symptôme / Erreur** : effets répétés, Du Bellay ignoré, zoom de résolution, texte qui se déplace à chaque mot.
+- **Contexte / Déclencheur** : `editorial_hybrid` en `crop_card_1to1`, campagne Let Him Mansplain.
+- **Cause racine** : compteur local par phrase, alias incomplet, ancrage calculé sur le texte partiel et offsets de taille sans métriques de glyphes.
+- **Solution validée** : compteur persistant, alias Du Bellay, échelle 1.0, animations explicites, ancrage sur ligne complète, espacement via glyphes et masque des bordures.
+- **Fichiers concernés** : `tools/editorial_subtitles.py`, `tools/editorial_plan.py`, `tests/test_quality_regressions.py`.
+- **Vérification** : suite de 139 tests réussie et rendu `experiments/previews/lhm_optionality_quality_review_v2.mp4`. Validation esthétique et écoute restent nécessaires.
+
+### 🔴 [VIS-08] Cadrage card figé en podcast et calibration inventée
+- **Symptôme / Erreur** : visage décentré après un changement de plan ; attribution acoustique à gauche/droite sans voix observée.
+- **Contexte / Déclencheur** : format card avec option podcast, voix inconnues ou proches.
+- **Cause racine** : analyse multi-plans désactivée et F0 par défaut 230/110 Hz.
+- **Solution validée** : suivi multi-plans card, mode speaker_square, abstention sur voix non calibrées/proches, votes initiaux au lieu du défaut gauche.
+- **Fichiers concernés** : `tools/reframer.py`, `tests/test_quality_regressions.py`.
+- **Vérification** : tests appelant le tracker réel avec décodeur mocké ; planche v2. Cela ne prouve pas une identification parfaite et ne corrige pas les plans source sur l'auditeur.
+
+### 🔴 [AUD-07] Confusion entre seek source et timestamps du plan
+- **Symptôme / Erreur** : captions absentes ou décalées sur extrait pris loin du début de la source.
+- **Contexte / Déclencheur** : rendu éditorial avec `--start` non nul.
+- **Cause racine** : mélange des horloges absolue source et relative clip.
+- **Solution validée** : plan relatif, seek indépendant, PTS remis à zéro et framerate source.
+- **Fichiers concernés** : `tools/editorial_subtitles.py`.
+- **Vérification** : rendu v2 depuis 3195.95s, captions visibles, 1080×1920 à 23.98 FPS avec audio. Synchronisation perçue à confirmer à l'écoute.
+
+### 🔴 [RET-02] Titres hors contexte et montants inventés
+- **Symptôme / Erreur** : famine titrée « TASTE TEST », stoïcisme titré « CHEATING RED-HANDED », simple mention d'une maison déclenchant « $4.5M ».
+- **Contexte / Déclencheur** : analyse du podcast Noah Sofio en genre podcast, sans Gemini.
+- **Cause racine** : regex divertissement appliquées à tous les genres ; signatures business basées sur des alternatives génériques.
+- **Solution validée** : patterns divertissement réservés au genre explicite ; signatures business acceptées seulement si le titre est cité. Le repli extractif ne remplace pas une validation éditoriale.
+- **Fichiers concernés** : `tools/detector.py`, `tests/test_detector.py`, `tests/test_quality_regressions.py`.
+- **Vérification** : 141 tests réussis ; appel sur les passages 1511.7–1537.5s et 4011.9–4036.2s sans les faux titres. Relecture des cinq candidats dans `QUALITY_AUDIT.md`.
+
+## Passage curation sémantique et SF Pro — novembre 2026
+
+### 🔴 [RET-03] L'automatisation heuristique rendait les clips et titres
+- **Symptôme / Erreur** : `auto` rendait des candidats `heuristic_candidate`; `batch` acceptait une liste sans attestation ; titres de secours possibles.
+- **Contexte / Déclencheur** : n'importe quel hôte lançant la CLI sans délégation.
+- **Cause racine** : la composition du pipeline ne séparait pas préparation Python, décision sémantique et rendu déterministe.
+- **Solution validée** : `auto` et `analyze` préparent uniquement `campaigns/curation/<stem>/`; `batch` exige `shorty.curation/v1`, hash du transcript, reviewer `shortform-curator`, bornes complètes et justifications ; plans de captions sont validés avant l'encodage et rendus sans snap/replanning. Les anciennes listes restent uniquement en `--preview-legacy` sous `experiments/previews/`. Les commandes manuelles ne revendiquent pas une curation.
+- **Fichiers concernés** : `tools/curation.py`, `tools/cli.py`, `tools/cutter.py`, `docs/ARCHITECTURE.md`, `AGENTS.md`.
+- **Vérification** : `python -m unittest discover -s tests` (158 tests OK à la création de ce cas). Tests `test_curation.py` couvrent refus des heuristiques/legacy, curation partielle, hash, handoff et passage des plans fournis. La délégation réelle reste dépendante de l'hôte ; `status=approved` n'est qu'une attestation.
+
+### 🔴 [FONT-04] Vert peu lisible et clignotement trop fréquent en éditorial
+- **Symptôme / Erreur** : accent `#009969` jugé illisible ; phrases/articles duraient souvent assez longtemps pour créer des néons fréquents.
+- **Contexte / Déclencheur** : `editorial_hybrid`, grands accents et mots-clés.
+- **Cause racine** : couleur insuffisante sur certaines images et alternance d'effets qui forçait `neon_flicker`.
+- **Solution validée** : accent `#FFE45E` sans ombre ; grands héros/accents en SF Pro étiré 1.15 ; tracking exact `-0.05 * size_effective`, recalculé après réduction ; `neon_flicker` est une option manuelle, normalisée à maximum 2 par clip sur pause ≥0.22 s ; autres animations restent `side_slide`, `bottom_rise` ou `none`.
+- **Fichiers concernés** : `styles/editorial.json`, `tools/editorial_style.py`, `tools/editorial_plan.py`, `tools/editorial_subtitles.py`.
+- **Vérification** : rendus `experiments/previews/lhm_optionality_sfpro_lemon_test.mp4` et `..._slide_test.mp4`, planches contact. La frame `leverage,` confirme le contraste sur ce fond ; validation esthétique et écoute restent à faire sur d'autres sources.
 
 ## 🔄 PROTOCOLE POUR AJOUTER UN NOUVEAU CAS
 

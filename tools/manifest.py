@@ -1,0 +1,244 @@
+"""
+Gestion des manifestes de rendu et empreintes cryptographiques d'export.
+
+Garantit la reproductibilité absolue des exports (source, plan, style, options, assets)
+et permet une réactivation sécurisée de l'option `--skip-existing`.
+"""
+
+import os
+import json
+import hashlib
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Any, Tuple, Optional, Union
+
+from config import VERSION, CANVAS_WIDTH, CANVAS_HEIGHT
+
+MANIFEST_SCHEMA_VERSION = "shorty.manifest/v1"
+
+# Cache mémoire pour éviter de recalculer le SHA-256 de grosses vidéos sources plusieurs fois
+_SOURCE_DIGEST_CACHE: Dict[Tuple[str, int, float], str] = {}
+
+
+def compute_file_digest(file_path: Union[str, Path], chunk_size: int = 1048576) -> str:
+    """Calcule le hash SHA-256 d'un fichier par blocs (efficace en mémoire)."""
+    p = Path(file_path).resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"Fichier introuvable pour calcul de hash : {p}")
+    hasher = hashlib.sha256()
+    with open(p, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def get_cached_file_digest(file_path: Union[str, Path]) -> str:
+    """Récupère le digest SHA-256 avec cache basé sur (chemin, taille, mtime)."""
+    p = Path(file_path).resolve()
+    stat = p.stat()
+    cache_key = (str(p), stat.st_size, stat.st_mtime)
+    if cache_key in _SOURCE_DIGEST_CACHE:
+        return _SOURCE_DIGEST_CACHE[cache_key]
+    digest = compute_file_digest(p)
+    _SOURCE_DIGEST_CACHE[cache_key] = digest
+    return digest
+
+
+def get_manifest_path(export_path: Union[str, Path]) -> Path:
+    """Retourne le chemin canonique du fichier manifeste associé à un export."""
+    p = Path(export_path).resolve()
+    manifest_dir = p.parent / ".manifests"
+    legacy_path = p.with_name(f"{p.name}.manifest.json")
+    if legacy_path.exists() and not (manifest_dir / f"{p.name}.manifest.json").exists():
+        return legacy_path
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    return manifest_dir / f"{p.name}.manifest.json"
+
+
+def build_clip_identity(
+    video_path: Union[str, Path],
+    start: float,
+    end: float,
+    hook_title: Optional[str],
+    render_params: Dict[str, Any],
+    editorial_plan: Optional[Dict[str, Any]] = None,
+    style_guide_path: Optional[Union[str, Path]] = None,
+    extra_assets: Optional[Dict[str, Union[str, Path]]] = None,
+) -> Dict[str, Any]:
+    """
+    Construit la structure d'identité complète d'un clip et calcule son identity_hash.
+    """
+    src_path = Path(video_path).resolve()
+    if src_path.is_file():
+        src_stat = src_path.stat()
+        src_size = src_stat.st_size
+        src_digest = get_cached_file_digest(src_path)
+    else:
+        src_size = 0
+        src_digest = hashlib.sha256(str(src_path).encode("utf-8")).hexdigest()
+
+    editorial_plan_hash = None
+    if editorial_plan is not None:
+        plan_str = json.dumps(editorial_plan, sort_keys=True, ensure_ascii=False)
+        editorial_plan_hash = hashlib.sha256(plan_str.encode("utf-8")).hexdigest()
+
+    style_guide_hash = None
+    sub_t = str(render_params.get("sub_template", "")).lower()
+    if sub_t.startswith(("kinetic", "belmar")):
+        default_sg = "styles/kinetic.json"
+    elif sub_t in ("motion", "motion_broll", "broll", "typo_broll"):
+        default_sg = "styles/motion.json"
+    else:
+        default_sg = "styles/editorial.json"
+    sg_p = Path(style_guide_path or default_sg)
+    if sg_p.is_file():
+        style_guide_hash = get_cached_file_digest(sg_p)
+
+    assets_hashes = {}
+    if extra_assets:
+        for k, v in sorted(extra_assets.items()):
+            ap = Path(v)
+            if ap.is_file():
+                assets_hashes[k] = get_cached_file_digest(ap)
+
+    # Paramètres de rendu normalisés
+    sanitized_params = {
+        "mode": render_params.get("mode"),
+        "sub_template": render_params.get("sub_template"),
+        "duo_mode": render_params.get("duo_mode"),
+        "enable_subtitles": bool(render_params.get("enable_subtitles", True)),
+        "enable_title": bool(render_params.get("enable_title", True)),
+        "title_duration": render_params.get("title_duration"),
+        "watermark": str(render_params.get("watermark_path")) if render_params.get("watermark_path") else None,
+        "guest_name": render_params.get("guest_name"),
+        "bleep": bool(render_params.get("bleep", False)),
+        "bleep_sound": render_params.get("bleep_sound"),
+        "money_sfx": bool(render_params.get("money_sfx", False)),
+        "encoder": render_params.get("encoder"),
+        "exposure": render_params.get("exposure"),
+        "sharpen": bool(render_params.get("sharpen", False)),
+        "video_filter": render_params.get("video_filter"),
+        "square_bg": render_params.get("square_bg", "blur"),
+        "canvas_size": [CANVAS_WIDTH, CANVAS_HEIGHT],
+    }
+
+    identity_core = {
+        "source": {
+            "path": str(src_path),
+            "size_bytes": src_size,
+            "sha256": src_digest,
+        },
+        "clip": {
+            "start": round(float(start), 3),
+            "end": round(float(end), 3),
+            "hook_title": str(hook_title or "").strip(),
+            "editorial_plan_hash": editorial_plan_hash,
+        },
+        "render_params": sanitized_params,
+        "assets": {
+            "style_guide_hash": style_guide_hash,
+            "extra_assets": assets_hashes,
+        },
+    }
+
+    # Calcul de l'identity_hash déterministe
+    canonical_json = json.dumps(identity_core, sort_keys=True, ensure_ascii=False)
+    identity_hash = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+
+    return {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "engine_version": VERSION,
+        "identity_hash": identity_hash,
+        **identity_core,
+    }
+
+
+def write_export_manifest(
+    export_path: Union[str, Path],
+    identity: Dict[str, Any],
+    extra_meta: Optional[Dict[str, Any]] = None,
+) -> Path:
+    """
+    Écrit le manifeste à côté du fichier exporté après un rendu réussi.
+    """
+    p = Path(export_path).resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"Export introuvable pour écriture du manifeste : {p}")
+
+    export_stat = p.stat()
+    if export_stat.st_size == 0:
+        raise ValueError(f"Fichier export vide (0 octets), manifeste refusé : {p}")
+
+    export_digest = compute_file_digest(p)
+    manifest_data = {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "engine_version": VERSION,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "export": {
+            "filename": p.name,
+            "size_bytes": export_stat.st_size,
+            "sha256": export_digest,
+        },
+        "identity_hash": identity["identity_hash"],
+        "source": identity["source"],
+        "clip": identity["clip"],
+        "render_params": identity["render_params"],
+        "assets": identity["assets"],
+    }
+    if extra_meta:
+        manifest_data["metadata"] = extra_meta
+
+    manifest_file = get_manifest_path(p)
+    manifest_file.write_text(json.dumps(manifest_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest_file
+
+
+def verify_export_manifest(
+    export_path: Union[str, Path],
+    expected_identity: Dict[str, Any],
+    verify_export_bytes: bool = True,
+) -> Tuple[bool, str]:
+    """
+    Vérifie si un export existant correspond exactement au manifeste et à l'identité attendue.
+
+    Retourne:
+        (True, "OK") si tout concorde.
+        (False, "<raison>") en cas de non-concordance ou fichier manquant.
+    """
+    p = Path(export_path).resolve()
+    if not p.exists():
+        return False, "Fichier vidéo absent"
+
+    if p.stat().st_size == 0:
+        return False, "Fichier vidéo corrompu ou vide (0 octets)"
+
+    manifest_file = get_manifest_path(p)
+    if not manifest_file.exists():
+        return False, "Manifeste manquant (.manifest.json)"
+
+    try:
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except Exception as e:
+        return False, f"Manifeste corrompu ou illisible : {e}"
+
+    if manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION:
+        return False, f"Version de schéma de manifeste inconnue : {manifest.get('schema_version')}"
+
+    if manifest.get("identity_hash") != expected_identity.get("identity_hash"):
+        return False, "Empreinte d'identité différente (source, bornes, titre, style ou options modifiés)"
+
+    if verify_export_bytes:
+        exp_meta = manifest.get("export", {})
+        expected_size = exp_meta.get("size_bytes")
+        if expected_size is not None and p.stat().st_size != expected_size:
+            return False, f"Taille du fichier modifiée ({p.stat().st_size} octets vs {expected_size} au manifeste)"
+        expected_digest = exp_meta.get("sha256")
+        if expected_digest:
+            actual_digest = compute_file_digest(p)
+            if actual_digest != expected_digest:
+                return False, "Fichier vidéo modifié après génération du manifeste"
+
+    return True, "Manifeste et export conformes"

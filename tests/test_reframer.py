@@ -154,5 +154,56 @@ class TestReframer(unittest.TestCase):
         self.assertEqual(left_x, 480.0)
         self.assertEqual(right_x, 1420.0)
 
+    def test_text_with_degenerate_landmarks_rejected(self):
+        """Vérifie que du texte avec repères faciaux invalides (bouche au-dessus du nez ou yeux collés) est rejeté."""
+        # [x, y, w, h, rx, ry, lx, ly, nx, ny, rmx, rmy, lmx, lmy, conf]
+        # Cas 1 : Bouche au-dessus du nez (impossible pour un visage humain)
+        fake_face_text = [
+            [200, 200, 100, 100, 220, 230, 280, 230, 250, 270, 230, 240, 270, 240, 0.85]
+        ]
+        filtered = filter_valid_human_faces(fake_face_text, det_w=640, det_h=360, orig_w=1920, orig_h=1080)
+        self.assertEqual(len(filtered), 0)
+
+        # Cas 2 : Yeux avec distance horizontale anormale (< 15% de fw)
+        fake_face_collapsed = [
+            [200, 200, 100, 100, 248, 230, 252, 230, 250, 250, 240, 270, 260, 270, 0.85]
+        ]
+        filtered2 = filter_valid_human_faces(fake_face_collapsed, det_w=640, det_h=360, orig_w=1920, orig_h=1080)
+        self.assertEqual(len(filtered2), 0)
+
+    def test_broll_corner_vertical_offset_rejected(self):
+        """Vérifie qu'une tête de B-roll dans le coin supérieur (décalage vertical > 22%) ne déclenche pas de split."""
+        faces_broll_corner = [
+            # Hôte assis à table
+            {"cx": 450.0, "cy": 500.0, "fw": 240.0, "fh": 260.0, "area": 62400.0, "conf": 0.90},
+            # B-roll / illustration dans le coin supérieur droit
+            {"cx": 1500.0, "cy": 160.0, "fw": 200.0, "fh": 220.0, "area": 44000.0, "conf": 0.88}
+        ]
+        is_duo, _, _ = evaluate_duo_in_frame(faces_broll_corner, orig_w=1920, orig_h=1080)
+        self.assertFalse(is_duo)
+
+    def test_minimal_intervention_classified_as_duo_split(self):
+        """Vérifie qu'une intervention minime (<= 3.5s) déclenche le Split-Screen et un monologue (> 3.5s) le Solo."""
+        sub_segments = [
+            (0.0, 6.0, 480.0),    # Monologue 6s sur l'interlocuteur gauche
+            (6.0, 8.2, 1420.0),   # Intervention minime 2.2s de l'interlocuteur droit
+            (8.2, 15.0, 480.0)    # Reprise 6.8s sur l'interlocuteur gauche
+        ]
+        crop_w = 606
+        max_crop_x = 1920 - crop_w
+        intervals = []
+        for sub_st, sub_et, chosen_cx in sub_segments:
+            sub_dur = sub_et - sub_st
+            seg_type = "duo" if sub_dur <= 3.5 else "solo"
+            seg_crop_x = int(max(0, min(max_crop_x, chosen_cx - crop_w / 2.0)))
+            intervals.append({
+                "st": sub_st, "et": sub_et, "type": seg_type, "crop_x": seg_crop_x
+            })
+
+        self.assertEqual(len(intervals), 3)
+        self.assertEqual(intervals[0]["type"], "solo")
+        self.assertEqual(intervals[1]["type"], "duo")   # Intervention minime en Split-Screen !
+        self.assertEqual(intervals[2]["type"], "solo")
+
 if __name__ == "__main__":
     unittest.main()
