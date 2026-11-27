@@ -10,6 +10,7 @@ Supporte tous les ratios sources (16:9, 9:16, 4:3, 21:9) et 4 modes de rendu :
 import os
 import re
 import math
+import statistics
 import subprocess
 import threading
 from pathlib import Path
@@ -23,6 +24,15 @@ from tools.diarization import (
     extract_spectral_features_at_time,
     calibrate_speaker_profiles,
     classify_active_speaker_multimodal,
+    compute_lip_audio_synchrony,
+    auto_calibrate_profiles_from_twoshot,
+)
+from tools.vision_models import (
+    get_facemesh_lip_tracker,
+    mar_to_lip_activity_score,
+    get_voice_activity_detector,
+    get_speaker_embedder,
+    get_subject_detector,
 )
 
 _YUNET_TLS = threading.local()
@@ -176,30 +186,34 @@ def detect_speaker_positions(
             _, faces = detector.detect(small)
 
             if faces is not None and len(faces) > 0:
-                # Filtrage robuste de la foule / passants d'arrière-plan (Shibuya / IRL stream) :
-                # Identifier la surface maximale de visage (sujet principal au premier plan)
-                max_area = max(float(f[2] * f[3]) for f in faces)
-                for face in faces:
-                    fx, fy, fw, fh = face[:4]
-                    area = float(fw * fh)
-                    # Ne conserver que les visages de premier plan (>= 22% de la surface du visage dominant)
-                    if area >= max_area * 0.22 and fh >= 24:
-                        cx = (fx + fw / 2.0) * (orig_w / det_w)
-                        detected_centers_x.append((cx, area))
+                valid_faces = filter_valid_human_faces(faces, det_w, det_h, orig_w, orig_h)
+                if not valid_faces:
+                    valid_faces = filter_valid_human_faces(faces, det_w, det_h, orig_w, orig_h, min_conf=0.45)
+                if valid_faces:
+                    max_area = max(f["area"] for f in valid_faces)
+                    for f in valid_faces:
+                        if f["area"] >= max_area * 0.22:
+                            detected_centers_x.append((f["cx"], f["area"]))
 
         cap.release()
 
         if not detected_centers_x:
             return None, None, None
 
-        left_faces = [cx for cx, _ in detected_centers_x if cx < orig_w * 0.5]
-        right_faces = [cx for cx, _ in detected_centers_x if cx >= orig_w * 0.5]
+        left_items = [(cx, area) for cx, area in detected_centers_x if cx < orig_w * 0.5]
+        right_items = [(cx, area) for cx, area in detected_centers_x if cx >= orig_w * 0.5]
 
-        # Moyenne pondérée par la taille du visage pour privilégier les sujets au premier plan
-        total_w = sum(w for _, w in detected_centers_x)
-        single_center = float(sum(cx * w for cx, w in detected_centers_x) / total_w)
-        left_center = float(np.median(left_faces)) if left_faces else None
-        right_center = float(np.median(right_faces)) if right_faces else None
+        left_center = float(np.median([cx for cx, _ in left_items])) if left_items else None
+        right_center = float(np.median([cx for cx, _ in right_items])) if right_items else None
+
+        # Anti-vide : si 2 sujets sont éloignés (table podcast), ne JAMAIS renvoyer la moyenne dans le vide au milieu !
+        if left_center is not None and right_center is not None and (right_center - left_center) > orig_w * 0.35:
+            left_weight = sum(a for _, a in left_items)
+            right_weight = sum(a for _, a in right_items)
+            single_center = left_center if left_weight >= right_weight else right_center
+        else:
+            total_w = sum(w for _, w in detected_centers_x)
+            single_center = float(sum(cx * w for cx, w in detected_centers_x) / total_w)
 
         return single_center, left_center, right_center
     except Exception:
@@ -312,13 +326,14 @@ def get_split_screen_filter(
     width: int = 1920,
     height: int = 1080,
     left_x: Optional[float] = None,
-    right_x: Optional[float] = None
+    right_x: Optional[float] = None,
+    left_y: Optional[float] = None,
+    right_y: Optional[float] = None,
 ) -> str:
     """
     Mode Podcast 2 personnes en Split-Screen vertical haut/bas.
-    Haut (1080x960) : Interlocuteur 1.
-    Bas  (1080x960) : Interlocuteur 2.
-    Ligne de séparation blanche semi-transparente de 4px au centre.
+    Haut (1080x960) : Interlocuteur 1 (cadré règle des tiers si left_y connu).
+    Bas  (1080x960) : Interlocuteur 2 (cadré règle des tiers si right_y connu).
     """
     if left_x is None:
         left_x = width * 0.28
@@ -337,13 +352,16 @@ def get_split_screen_filter(
         if crop_h % 2 != 0:
             crop_h -= 1
 
-    y = int(max(0, min(height - crop_h, height * 0.10)))
+    default_y = int(max(0, min(height - crop_h, height * 0.10)))
+    # Règle des tiers verticale : placer le centre du visage à ~36% du haut de la fenêtre
+    y1 = int(max(0, min(height - crop_h, left_y - crop_h * 0.36))) if left_y is not None else default_y
+    y2 = int(max(0, min(height - crop_h, right_y - crop_h * 0.36))) if right_y is not None else default_y
     x1 = int(max(0, min(width - crop_w, left_x - crop_w / 2.0)))
     x2 = int(max(0, min(width - crop_w, right_x - crop_w / 2.0)))
 
     filter_graph = (
-        f"[0:v]crop={crop_w}:{crop_h}:{x1}:{y},scale=1080:960:flags=bicubic[top];"
-        f"[0:v]crop={crop_w}:{crop_h}:{x2}:{y},scale=1080:960:flags=bicubic[bottom];"
+        f"[0:v]crop={crop_w}:{crop_h}:{x1}:{y1},scale=1080:960:flags=bicubic[top];"
+        f"[0:v]crop={crop_w}:{crop_h}:{x2}:{y2},scale=1080:960:flags=bicubic[bottom];"
         f"[top][bottom]vstack=inputs=2[v]"
     )
     return filter_graph
@@ -398,6 +416,8 @@ def get_face_facing_direction(face, scale_x: float = 1.0) -> Optional[str]:
         re_x = face[4] * scale_x
         le_x = face[6] * scale_x
         n_x = face[8] * scale_x
+        if re_x == 0 and le_x == 0 and n_x == 0:
+            return None
         d_r = n_x - re_x
         d_l = le_x - n_x
         return "faces_left" if d_r > d_l else "faces_right"
@@ -439,7 +459,15 @@ def extract_mouth_patch(frame, face, orig_w: int, orig_h: int, det_w: int, det_h
     if mouth.size == 0:
         return None
     gray = cv2.cvtColor(mouth, cv2.COLOR_BGR2GRAY)
-    return cv2.resize(gray, (32, 20))
+    resized = cv2.resize(gray, (32, 20))
+    # Normalisation photométrique locale (insensible aux variations de luminosité / clignotement studio)
+    arr = resized.astype(np.float32)
+    mean_v = float(np.mean(arr))
+    std_v = float(np.std(arr))
+    if std_v > 1.0:
+        norm = np.clip((arr - mean_v) / std_v * 32.0 + 128.0, 0, 255).astype(np.uint8)
+        return norm
+    return resized
 
 def extract_audio_waveform_segment(
     video_path: str | Path,
@@ -588,6 +616,116 @@ def classify_speaker_pitch(pitch, confidence, left_pitch, right_pitch):
         return None
     return "left" if left_distance < right_distance else "right"
 
+def estimate_visual_saliency_center_x(frame) -> float:
+    """
+    Estime le centre d'intérêt visuel horizontal (saliency) d'un plan B-roll / sans visage
+    à partir de l'énergie des gradients locaux pondérée par un léger prior central.
+    Évite de recopier un cadrage excentré issu d'un plan caméra précédent (anti-vide).
+    """
+    try:
+        import cv2
+        if frame is None or getattr(frame, "size", 0) == 0:
+            return 960.0
+        orig_h, orig_w = frame.shape[:2]
+        small = cv2.resize(frame, (160, 90))
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        gx = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1]))
+        gy = np.abs(np.diff(gray, axis=0, prepend=gray[:1, :]))
+        energy = gx + gy
+        # Ignorer les 8% supérieurs/inférieurs (tickers, logos, sous-titres)
+        y0, y1 = int(90 * 0.08), int(90 * 0.92)
+        col_energy = np.mean(energy[y0:y1, :], axis=0)
+        # Prior central gaussien léger pour ne pas être attiré par un logo dans un coin
+        xs = np.linspace(-1.0, 1.0, 160, dtype=np.float32)
+        prior = np.exp(-0.5 * (xs / 0.65) ** 2)
+        weighted = col_energy * prior
+        total = float(np.sum(weighted))
+        if total <= 1e-5:
+            return orig_w / 2.0
+        idx_xs = np.arange(160, dtype=np.float32) + 0.5
+        center_small = float(np.sum(idx_xs * weighted) / total)
+        center_orig = center_small * (orig_w / 160.0)
+        return float(max(orig_w * 0.18, min(orig_w * 0.82, center_orig)))
+    except Exception:
+        try:
+            return float(frame.shape[1]) / 2.0
+        except Exception:
+            return 960.0
+
+
+def smooth_face_trajectory(
+    samples: List[Tuple[float, float]],
+    crop_w: int,
+    frame_w: int,
+    deadband_ratio: float = 0.18,
+    max_pan_speed_px_s: float = 260.0
+) -> List[Tuple[float, float, int, int]]:
+    """
+    Caméraman virtuel (Virtual Cameraman) : transforme une série d'échantillons
+    [(t, face_cx), ...] en segments de pan fluides [(t0, t1, x0, x1), ...].
+    - Deadband (±18% de crop_w) : caméra parfaitement stable tant que le sujet bouge peu (zéro tremblement).
+    - Vitesse de pan plafonnée (max_pan_speed_px_s) : suivi organique façon cadreur humain.
+    - Clamping strict dans [0, frame_w - crop_w].
+    """
+    if not samples:
+        return []
+
+    max_crop_x = max(0, int(frame_w - crop_w))
+    deadband_px = max(8.0, float(crop_w) * float(deadband_ratio))
+
+    ordered = sorted(samples, key=lambda item: float(item[0]))
+    t_init = float(ordered[0][0])
+    cx_init = float(ordered[0][1])
+    cam_x = max(0.0, min(float(max_crop_x), cx_init - crop_w / 2.0))
+
+    if len(ordered) == 1:
+        xi = int(round(cam_x))
+        return [(t_init, t_init, xi, xi)]
+
+    raw_segments: List[Tuple[float, float, int, int]] = []
+    prev_t = t_init
+    prev_x = cam_x
+
+    for idx in range(1, len(ordered)):
+        t_cur = float(ordered[idx][0])
+        cx_cur = float(ordered[idx][1])
+        dt = max(1e-3, t_cur - prev_t)
+        target_x = max(0.0, min(float(max_crop_x), cx_cur - crop_w / 2.0))
+        delta = target_x - prev_x
+
+        if abs(delta) <= deadband_px:
+            next_x = prev_x
+        else:
+            # Déplacer vers le bord utile sans sauter brutalement
+            max_step = max_pan_speed_px_s * dt
+            step = max(-max_step, min(max_step, delta))
+            next_x = max(0.0, min(float(max_crop_x), prev_x + step))
+
+        x0 = int(round(prev_x))
+        x1 = int(round(next_x))
+        if t_cur > prev_t:
+            raw_segments.append((round(prev_t, 3), round(t_cur, 3), x0, x1))
+
+        prev_t = t_cur
+        prev_x = next_x
+
+    if not raw_segments:
+        xi = int(round(cam_x))
+        return [(t_init, t_init, xi, xi)]
+
+    # Fusionner les segments consécutifs immobiles de même position x
+    merged: List[Tuple[float, float, int, int]] = [raw_segments[0]]
+    for seg in raw_segments[1:]:
+        p0, p1, px0, px1 = merged[-1]
+        s0, s1, sx0, sx1 = seg
+        if px0 == px1 and sx0 == sx1 and px1 == sx0:
+            merged[-1] = (p0, s1, px0, sx1)
+        else:
+            merged.append(seg)
+
+    return merged
+
+
 def track_active_speaker_two_shot(
     cap,
     detector,
@@ -602,17 +740,20 @@ def track_active_speaker_two_shot(
     right_cx: float,
     audio: Optional[np.ndarray] = None,
     audio_clip_start: float = 0.0,
-    left_pitch: float = 230.0,
-    right_pitch: float = 110.0,
+    left_pitch: float = 0.0,
+    right_pitch: float = 0.0,
     last_speaker: str = "left",
-    sample_interval: float = 0.20,
-    min_hold_duration: float = 1.4,
+    sample_interval: float = 0.12,
+    min_hold_duration: float = 1.2,
     profiles: Optional[Tuple[SpeakerProfile, SpeakerProfile]] = None
 ) -> Optional[List[Tuple[float, float, float]]]:
     """
-    Analyse audio-visuelle conjointe multimodale au cours d'un plan large à 2 personnes (podcast / table).
-    Associe le timbre acoustique F0 + formants spectraux et la dynamique labiale des deux locuteurs
-    pour éliminer les faux positifs et garantir un suivi sans faille même avec des timbres similaires.
+    Analyse audio-visuelle conjointe multimodale de précision humaine sur plan large 2 personnes :
+    1. Échantillonnage rapide (~8.3 Hz) + normalisation photométrique labiale.
+    2. Auto-calibrage spectral directement pendant le plan large si aucun plan solo n'existe.
+    3. Corrélation Synchronie Lèvres-Voix (Speech-Lip Synchrony) pour distinguer un vrai locuteur
+       d'un auditeur qui hoche la tête, sourit ou mâche.
+    4. Verrouillage net dès les 0.8 premières secondes + hystérésis anti-ping-pong sur les rires/acquiescements.
     Retourne : [(sub_start_rel, sub_end_rel, chosen_cx), ...]
     """
     import cv2
@@ -628,15 +769,24 @@ def track_active_speaker_two_shot(
     if shot_duration < min_hold_duration:
         return None
 
-    step_frames = max(1, int(sample_interval * fps))
+    step_frames = max(1, int(round(sample_interval * fps)))
     start_frame = int(shot_abs_start * fps)
     end_frame = int(shot_abs_end * fps)
 
     cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
 
     prev_mouths = {}
-    records = []
+    prev_mars = {}
+    facemesh = get_facemesh_lip_tracker()
+    use_facemesh = facemesh.available
+    vad_model = get_voice_activity_detector()
+    emb_model = get_speaker_embedder()
 
+    raw_visual = []  # (rel_t, abs_t, diff_l, diff_r)
+    refined_left_xs = []
+    refined_right_xs = []
+
+    # Passe 1 : Extraction visuelle des mouvements labiaux (MediaPipe FaceMesh MAR si installé, sinon patch normalisé)
     curr_f = start_frame
     while curr_f < end_frame:
         ret, frame = cap.read()
@@ -644,105 +794,214 @@ def track_active_speaker_two_shot(
             break
 
         rel_t = (curr_f - start_frame) / fps
+        abs_t = shot_abs_start + rel_t
         small = cv2.resize(frame, (det_w, det_h))
         _, faces = detector.detect(small)
 
         left_face = None
         right_face = None
-        if faces is not None:
+        if faces is not None and len(faces) > 0:
+            max_area = max(float(f[2] * f[3]) for f in faces)
             for f in faces:
+                conf = float(f[14]) if len(f) > 14 else 0.7
+                if conf < 0.45:
+                    continue
+                area_det = float(f[2] * f[3])
+                if area_det < max_area * 0.22:
+                    continue
                 cx = (f[0] + f[2] / 2.0) * (orig_w / float(det_w))
                 if cx < orig_w * 0.5:
-                    if left_face is None or (f[2] * f[3]) > (left_face[2] * left_face[3]):
+                    if left_face is None or area_det > float(left_face[2] * left_face[3]):
                         left_face = f
                 else:
-                    if right_face is None or (f[2] * f[3]) > (right_face[2] * right_face[3]):
+                    if right_face is None or area_det > float(right_face[2] * right_face[3]):
                         right_face = f
 
         diff_l, diff_r = 0.0, 0.0
         if left_face is not None:
-            p_l = extract_mouth_patch(frame, left_face, orig_w, orig_h, det_w, det_h)
-            if p_l is not None and "left" in prev_mouths:
-                diff_l = float(np.mean(cv2.absdiff(p_l, prev_mouths["left"])))
-            if p_l is not None:
-                prev_mouths["left"] = p_l
+            refined_left_xs.append((left_face[0] + left_face[2] / 2.0) * (orig_w / float(det_w)))
+            mar_l = facemesh.measure_mar(frame, left_face, orig_w, orig_h, det_w, det_h) if use_facemesh else None
+            if mar_l is not None:
+                diff_l = mar_to_lip_activity_score(mar_l, prev_mars.get("left"))
+                prev_mars["left"] = mar_l
+            else:
+                p_l = extract_mouth_patch(frame, left_face, orig_w, orig_h, det_w, det_h)
+                if p_l is not None and "left" in prev_mouths:
+                    diff_l = float(np.mean(cv2.absdiff(p_l, prev_mouths["left"])))
+                if p_l is not None:
+                    prev_mouths["left"] = p_l
 
         if right_face is not None:
-            p_r = extract_mouth_patch(frame, right_face, orig_w, orig_h, det_w, det_h)
-            if p_r is not None and "right" in prev_mouths:
-                diff_r = float(np.mean(cv2.absdiff(p_r, prev_mouths["right"])))
-            if p_r is not None:
-                prev_mouths["right"] = p_r
+            refined_right_xs.append((right_face[0] + right_face[2] / 2.0) * (orig_w / float(det_w)))
+            mar_r = facemesh.measure_mar(frame, right_face, orig_w, orig_h, det_w, det_h) if use_facemesh else None
+            if mar_r is not None:
+                diff_r = mar_to_lip_activity_score(mar_r, prev_mars.get("right"))
+                prev_mars["right"] = mar_r
+            else:
+                p_r = extract_mouth_patch(frame, right_face, orig_w, orig_h, det_w, det_h)
+                if p_r is not None and "right" in prev_mouths:
+                    diff_r = float(np.mean(cv2.absdiff(p_r, prev_mouths["right"])))
+                if p_r is not None:
+                    prev_mouths["right"] = p_r
 
-        # Analyse acoustique et multimodale conjointe
-        audio_spk = None
-        if audio is not None:
-            t_audio = (shot_abs_start + rel_t) - audio_clip_start
-            p_hz, conf = extract_pitch_at_time(audio, 16000, t_audio)
-            audio_spk = classify_speaker_pitch(p_hz, conf, left_pitch, right_pitch)
-
-            # Si l'audio seul est ambigu ou non calibré, la diarisation multimodale (spectre + dynamique labiale) prend le relais
-            if audio_spk is None or profiles is not None:
-                feats = extract_spectral_features_at_time(audio, 16000, t_audio)
-                if p_hz > 0:
-                    feats["f0"] = p_hz
-                    feats["confidence"] = max(feats.get("confidence", 0.0), conf)
-                multi_spk = classify_active_speaker_multimodal(
-                    audio_features=feats,
-                    diff_left_lip=diff_l,
-                    diff_right_lip=diff_r,
-                    profile_left=prof_left,
-                    profile_right=prof_right
-                )
-                if multi_spk is not None:
-                    audio_spk = multi_spk
-
-        records.append((rel_t, diff_l, diff_r, audio_spk))
+        raw_visual.append((rel_t, abs_t, diff_l, diff_r))
 
         for _ in range(step_frames - 1):
             cap.grab()
             curr_f += 1
         curr_f += 1
 
-    if len(records) < 2:
+    if len(raw_visual) < 2:
         return None
 
-    dt = records[1][0] - records[0][0] if len(records) > 1 else sample_interval
-    window_samples = max(2, int(1.2 / dt))
+    # Affiner les centres gauche/droite avec les visages réellement observés dans le plan
+    if refined_left_xs:
+        left_cx = float(np.median(refined_left_xs))
+    if refined_right_xs:
+        right_cx = float(np.median(refined_right_xs))
+
+    # Auto-calibrage spectral en plan large si un ou les deux profils vocaux ne sont pas encore calibrés
+    if audio is not None and (not prof_left.is_calibrated() or not prof_right.is_calibrated()):
+        prof_left, prof_right = auto_calibrate_profiles_from_twoshot(
+            audio=audio,
+            lip_records=[(abs_t, diff_l, diff_r) for (_, abs_t, diff_l, diff_r) in raw_visual],
+            sr=16000,
+            audio_clip_start=audio_clip_start,
+            existing_left=prof_left,
+            existing_right=prof_right,
+        )
+        if prof_left.f0_median > 0:
+            left_pitch = prof_left.f0_median
+        if prof_right.f0_median > 0:
+            right_pitch = prof_right.f0_median
+
+    # Passe 2 : Extraction acoustique (+ Silero VAD / Speaker Embedding ONNX si présents) + Synchronie Lèvres-Voix
+    audio_feats_list = []
+    pitch_list = []
+    vad_probs = []
+    rms_series = []
+    lip_l_series = [r[2] for r in raw_visual]
+    lip_r_series = [r[3] for r in raw_visual]
+
+    for rel_t, abs_t, diff_l, diff_r in raw_visual:
+        if audio is not None:
+            t_audio = abs_t - audio_clip_start
+            p_hz, conf = extract_pitch_at_time(audio, 16000, t_audio)
+            feats = extract_spectral_features_at_time(audio, 16000, t_audio)
+            if p_hz > 0:
+                feats["f0"] = p_hz
+                feats["confidence"] = max(feats.get("confidence", 0.0), conf)
+            if emb_model.available:
+                sample_emb = emb_model.extract_embedding(audio, 16000, t_audio)
+                if sample_emb is not None:
+                    feats["embedding"] = sample_emb
+            s_prob = vad_model.speech_probability(audio, 16000, t_audio) if vad_model.available else None
+            audio_feats_list.append(feats)
+            pitch_list.append((p_hz, conf))
+            vad_probs.append(s_prob)
+            rms_series.append(float(feats.get("rms", 0.0)))
+        else:
+            audio_feats_list.append(None)
+            pitch_list.append((0.0, 0.0))
+            vad_probs.append(None)
+            rms_series.append(0.0)
+
+    # Si l'embedder vocal neuronal est disponible mais que les profils n'ont pas encore d'embedding,
+    # auto-calibrer les embeddings gauche/droite sur les instants haute confiance du plan large.
+    if emb_model.available and audio is not None:
+        if prof_left.embedding is None:
+            l_embs = [
+                audio_feats_list[i]["embedding"]
+                for i, (_, _, dl, dr) in enumerate(raw_visual)
+                if audio_feats_list[i] and "embedding" in audio_feats_list[i] and dl >= 2.2 and dl >= (dr * 2.0 + 0.5)
+            ]
+            if len(l_embs) >= 2:
+                prof_left.embedding = np.mean(l_embs, axis=0).tolist()
+        if prof_right.embedding is None:
+            r_embs = [
+                audio_feats_list[i]["embedding"]
+                for i, (_, _, dl, dr) in enumerate(raw_visual)
+                if audio_feats_list[i] and "embedding" in audio_feats_list[i] and dr >= 2.2 and dr >= (dl * 2.0 + 0.5)
+            ]
+            if len(r_embs) >= 2:
+                prof_right.embedding = np.mean(r_embs, axis=0).tolist()
+
+    dt = raw_visual[1][0] - raw_visual[0][0] if len(raw_visual) > 1 else sample_interval
+    sync_half_win = max(2, int(round(0.6 / max(0.04, dt))))
+
+    records = []
+    for idx, (rel_t, abs_t, diff_l, diff_r) in enumerate(raw_visual):
+        spk = None
+        if audio is not None:
+            feats = audio_feats_list[idx]
+            p_hz, conf = pitch_list[idx]
+            s_prob = vad_probs[idx]
+            s_lo = max(0, idx - sync_half_win)
+            s_hi = min(len(raw_visual), idx + sync_half_win + 1)
+            sync_l = compute_lip_audio_synchrony(lip_l_series[s_lo:s_hi], rms_series[s_lo:s_hi])
+            sync_r = compute_lip_audio_synchrony(lip_r_series[s_lo:s_hi], rms_series[s_lo:s_hi])
+
+            spk = classify_active_speaker_multimodal(
+                audio_features=feats,
+                diff_left_lip=diff_l,
+                diff_right_lip=diff_r,
+                profile_left=prof_left,
+                profile_right=prof_right,
+                sync_left=sync_l,
+                sync_right=sync_r,
+                speech_prob=s_prob,
+            )
+            if spk is None and (s_prob is None or s_prob >= 0.35):
+                spk = classify_speaker_pitch(p_hz, conf, left_pitch, right_pitch)
+        else:
+            # Repli visuel pur si l'audio n'est pas fourni
+            if max(diff_l, diff_r) >= 3.0:
+                if diff_l > (diff_r + 1.2) * 1.65:
+                    spk = "left"
+                elif diff_r > (diff_l + 1.2) * 1.65:
+                    spk = "right"
+
+        records.append((rel_t, diff_l, diff_r, spk))
+
+    window_samples = max(3, int(round(1.0 / max(0.04, dt))))
 
     current_speaker = last_speaker if last_speaker in ("left", "right") else "left"
-    # The first frame must not be locked on the default left speaker for 1.4s.
-    initial_votes = [r[3] for r in records if r[0] <= 0.6 and r[3] is not None]
+    # Verrouillage rapide dès le début du plan (0..0.8s) pour ne jamais ouvrir sur la mauvaise personne
+    initial_votes = [r[3] for r in records if r[0] <= 0.8 and r[3] is not None]
     if len(initial_votes) >= 2:
         left_votes, right_votes = initial_votes.count("left"), initial_votes.count("right")
-        if max(left_votes, right_votes) / len(initial_votes) >= 0.75:
+        if max(left_votes, right_votes) / len(initial_votes) >= 0.60:
             current_speaker = "left" if left_votes > right_votes else "right"
+    else:
+        # Si les 0.8 premières secondes sont silencieuses, utiliser les premiers votes valides du plan
+        early_votes = [r[3] for r in records[: max(4, window_samples)] if r[3] is not None]
+        if len(early_votes) >= 2:
+            lv, rv = early_votes.count("left"), early_votes.count("right")
+            if max(lv, rv) / len(early_votes) >= 0.65:
+                current_speaker = "left" if lv > rv else "right"
+
     sub_cuts = []
     last_switch_t = 0.0
+    min_rival_votes = 3 if window_samples >= 5 else 2
 
     for i in range(len(records)):
         t = records[i][0]
-        w_start = max(0, i - window_samples)
+        w_start = max(0, i - window_samples + 1)
         w_records = records[w_start : i + 1]
 
-        # Décompte des indices vocaux audio sur la fenêtre
-        audio_left_votes = sum(1 for r in w_records if r[3] == "left")
-        audio_right_votes = sum(1 for r in w_records if r[3] == "right")
+        left_votes = sum(1 for r in w_records if r[3] == "left")
+        right_votes = sum(1 for r in w_records if r[3] == "right")
 
         time_since_switch = t - last_switch_t
 
-        if current_speaker == "left":
-            # Condition pour basculer vers right :
-            # 1. Inertie minimale respectée (1.4s)
-            # 2. La voix de right est dominante sur la fenêtre récente
-            if time_since_switch >= min_hold_duration:
-                if audio_right_votes >= 2 and audio_right_votes > audio_left_votes:
+        if time_since_switch >= min_hold_duration:
+            if current_speaker == "left":
+                if right_votes >= min_rival_votes and right_votes > left_votes * 1.4:
                     sub_cuts.append((last_switch_t, t, "left"))
                     current_speaker = "right"
                     last_switch_t = t
-        else:
-            if time_since_switch >= min_hold_duration:
-                if audio_left_votes >= 2 and audio_left_votes > audio_right_votes:
+            else:
+                if left_votes >= min_rival_votes and left_votes > right_votes * 1.4:
                     sub_cuts.append((last_switch_t, t, "right"))
                     current_speaker = "left"
                     last_switch_t = t
@@ -764,13 +1023,13 @@ def detect_camera_cuts_and_crops(
     width: int = 1920,
     height: int = 1080,
     mode: str = "smart"
-) -> Optional[List[Tuple[float, float, int]]]:
+) -> Optional[List[Tuple]]:
     """
     Détecte les coupures de plans caméra à la frame près avec FFmpeg,
-    sonde plusieurs images par plan (médiane YuNet) et centre avec précision
-    le cadre (1:1 ou 9:16 full) sur le sujet principal sans aucun retard.
-    Utilise le calibrage acoustique F0 pour attribuer avec certitude chaque voix
-    au bon interlocuteur dans les plans larges à table.
+    filtre les vrais visages humains (anti-texte/B-roll), applique un suivi fluide
+    (Virtual Cameraman) sur les sujets en mouvement, une saliency anti-vide sur les B-rolls,
+    et un suivi actif audio-visuel multimodal (Speech-Lip Synchrony + auto-calibrage spectral)
+    sur les plans larges à deux intervenants.
     """
     model_path = str(DEFAULT_YUNET_MODEL.resolve())
     if not os.path.exists(model_path):
@@ -808,7 +1067,7 @@ def detect_camera_cuts_and_crops(
             crop_size = min(width, height)
             max_crop_x = width - crop_size
 
-        # Pré-passe d'identification des plans solo pour calibrer les signatures acoustiques F0
+        # Pré-passe d'identification des plans solo (visages humains validés uniquement)
         solo_shots = []
         for i in range(len(cuts) - 1):
             rel_st = cuts[i]
@@ -821,20 +1080,29 @@ def detect_camera_cuts_and_crops(
                 continue
             small = cv2.resize(frame, (det_w, det_h))
             _, faces = detector.detect(small)
-            if faces is not None and len(faces) == 1:
-                cx = (faces[0][0] + faces[0][2] / 2.0) * (width / float(det_w))
+            v_faces = filter_valid_human_faces(faces, det_w, det_h, width, height, min_conf=0.65)
+            if not v_faces:
+                v_faces = filter_valid_human_faces(faces, det_w, det_h, width, height, min_conf=0.45)
+            if len(v_faces) == 1:
+                cx = v_faces[0]["cx"]
                 if cx < width * 0.45:
                     solo_shots.append((rel_st, rel_et, "solo_left"))
                 elif cx > width * 0.55:
                     solo_shots.append((rel_st, rel_et, "solo_right"))
+                else:
+                    facing = v_faces[0].get("facing")
+                    if facing == "faces_right":
+                        solo_shots.append((rel_st, rel_et, "solo_left"))
+                    elif facing == "faces_left":
+                        solo_shots.append((rel_st, rel_et, "solo_right"))
 
         prof_left, prof_right = calibrate_speaker_profiles(
             audio=audio,
             solo_shots=solo_shots,
             sr=16000
         )
-        left_pitch = prof_left.f0_median if prof_left.f0_median > 0 else 230.0
-        right_pitch = prof_right.f0_median if prof_right.f0_median > 0 else 110.0
+        left_pitch = prof_left.f0_median if prof_left.f0_median > 0 else 0.0
+        right_pitch = prof_right.f0_median if prof_right.f0_median > 0 else 0.0
 
         last_crop_x = int(max_crop_x / 2.0)
         last_center_x = width / 2.0
@@ -847,59 +1115,71 @@ def detect_camera_cuts_and_crops(
             rel_et = cuts[i + 1]
             shot_dur = rel_et - rel_st
 
-            # Multi-échantillonnage temporel adapté à la durée du plan pour une détection robuste
             if shot_dur >= 3.0:
                 sample_fractions = [0.15, 0.40, 0.65, 0.85]
             elif shot_dur >= 1.2:
                 sample_fractions = [0.25, 0.50, 0.75]
             else:
                 sample_fractions = [0.50]
-            detected_faces = []
 
-            for frac in sample_fractions:
-                sample_t = start_time + rel_st + shot_dur * frac
+            detected_faces = []  # (cx, area, facing, rel_offset)
+            mid_frame_cached = None
+
+            for idx_f, frac in enumerate(sample_fractions):
+                sample_rel = shot_dur * frac
+                sample_t = start_time + rel_st + sample_rel
                 f_idx = int(sample_t * fps)
                 cap.set(cv2.CAP_PROP_POS_FRAMES, f_idx)
                 ret, frame = cap.read()
                 if not ret or frame is None:
                     continue
+                if idx_f == len(sample_fractions) // 2:
+                    mid_frame_cached = frame
                 small = cv2.resize(frame, (det_w, det_h))
                 _, faces = detector.detect(small)
-                if faces is not None and len(faces) > 0:
-                    scale = width / det_w
-                    max_area = max(float(f_info[2] * f_info[3]) for f_info in faces)
-                    for f_info in faces:
-                        fx, fy, fw, fh = f_info[:4]
-                        area_det = float(fw * fh)
+                v_faces = filter_valid_human_faces(faces, det_w, det_h, width, height, min_conf=0.65)
+                if not v_faces:
+                    v_faces = filter_valid_human_faces(faces, det_w, det_h, width, height, min_conf=0.45)
+                if v_faces:
+                    max_area = max(vf["area"] for vf in v_faces)
+                    for vf in v_faces:
                         # Éliminer la foule d'arrière-plan (visages trop petits comparés au premier plan)
-                        if area_det >= max_area * 0.22 and fh >= 24:
-                            cx = (fx + fw / 2.0) * scale
-                            real_area = (fw * scale) * (fh * scale)
-                            facing = get_face_facing_direction(f_info, scale)
-                            detected_faces.append((float(cx), float(real_area), facing))
+                        if vf["area"] >= max_area * 0.22:
+                            detected_faces.append((vf["cx"], vf["area"], vf.get("facing"), sample_rel))
 
             if not detected_faces:
-                crop_x = last_crop_x
+                # Anti-vide : détecteur sujet/personne YOLOv8n ONNX (si présent) puis saliency visuelle (ou centre)
+                subj_det = get_subject_detector()
+                broll_cx = subj_det.detect_subject_center_x(mid_frame_cached) if (mid_frame_cached is not None and subj_det.available) else None
+                if broll_cx is None:
+                    broll_cx = estimate_visual_saliency_center_x(mid_frame_cached) if mid_frame_cached is not None else (width / 2.0)
+                crop_x = int(max(0, min(max_crop_x, broll_cx - crop_size / 2.0)))
+                last_center_x = broll_cx
             else:
                 xs = [f[0] for f in detected_faces]
                 min_x = min(xs)
                 max_x = max(xs)
 
-                # Si deux personnes distinctes sont visibles à l'image
-                if (max_x - min_x) > (crop_size * 0.4):
-                    left_faces = [f for f in detected_faces if f[0] < width * 0.5]
-                    right_faces = [f for f in detected_faces if f[0] >= width * 0.5]
+                # Vérifier s'il y a 2 personnes simultanées ou un seul sujet mobile
+                left_faces = [f for f in detected_faces if f[0] < width * 0.5]
+                right_faces = [f for f in detected_faces if f[0] >= width * 0.5]
+                has_both_sides = bool(left_faces and right_faces)
+                # Vérifier si des visages gauche et droite apparaissent au MÊME instant (vrai two-shot)
+                times_left = {round(f[3], 2) for f in left_faces}
+                times_right = {round(f[3], 2) for f in right_faces}
+                simultaneous_two_shot = bool(times_left & times_right)
 
+                if simultaneous_two_shot and (max_x - min_x) > (crop_size * 0.4):
                     # 1. Peuvent-elles tenir toutes les deux dans le cadre (uniquement en format carré/smart) ?
-                    if (mode != "speaker_square") and not is_full and left_faces and right_faces and (max_x - min_x) <= (crop_size * 0.82):
+                    if (mode != "speaker_square") and not is_full and (max_x - min_x) <= (crop_size * 0.82):
                         chosen_cx = (np.median([f[0] for f in left_faces]) + np.median([f[0] for f in right_faces])) / 2.0
-                    elif left_faces and right_faces:
+                    else:
                         # 2. Format 9:16 ou sujets trop éloignés : Suivi actif audio-visuel du locuteur
                         left_cx = float(np.median([f[0] for f in left_faces]))
                         right_cx = float(np.median([f[0] for f in right_faces]))
 
                         sub_segments = None
-                        if shot_dur >= 1.4:
+                        if shot_dur >= 1.2:
                             last_spk = last_speaker_side
                             sub_segments = track_active_speaker_two_shot(
                                 cap=cap,
@@ -918,7 +1198,7 @@ def detect_camera_cuts_and_crops(
                                 left_pitch=left_pitch,
                                 right_pitch=right_pitch,
                                 last_speaker=last_spk,
-                                min_hold_duration=1.4,
+                                min_hold_duration=1.2,
                                 profiles=(prof_left, prof_right)
                             )
 
@@ -928,10 +1208,9 @@ def detect_camera_cuts_and_crops(
                                 shot_crops.append((rel_st + sub_st, rel_st + sub_et, cx_val))
                                 last_crop_x = cx_val
                                 last_center_x = chosen_cx
-                                last_speaker_side = "left" if chosen_cx == left_cx else "right"
+                                last_speaker_side = "left" if abs(chosen_cx - left_cx) <= abs(chosen_cx - right_cx) else "right"
                             continue
                         else:
-                            # Fallback : analyse acoustique sur le plan entier
                             feats = extract_spectral_features_at_time(audio, 16000, rel_st + shot_dur * 0.5) if audio is not None else {"f0": 0.0, "rms": 0.0}
                             acoustic_side = classify_active_speaker_multimodal(
                                 audio_features=feats,
@@ -945,7 +1224,33 @@ def detect_camera_cuts_and_crops(
                             else:
                                 chosen_cx = right_cx if last_speaker_side == "right" else left_cx
                 else:
-                    # Un seul sujet ou sujets proches (gros plan)
+                    # Un seul sujet (fixe ou en mouvement / cinéma / stand-up / vlog)
+                    if shot_dur >= 2.0 and (max_x - min_x) > (crop_size * 0.14):
+                        # Caméraman virtuel : suivi fluide sur sujet mobile (deadband + vitesse de pan plafonnée)
+                        traj_samples = []
+                        n_steps = max(4, min(36, int(round(shot_dur / 0.35)) + 1))
+                        for k in range(n_steps):
+                            t_rel_k = (shot_dur * k) / float(n_steps - 1)
+                            cap.set(cv2.CAP_PROP_POS_FRAMES, int((start_time + rel_st + t_rel_k) * fps))
+                            ret_k, frame_k = cap.read()
+                            if not ret_k or frame_k is None:
+                                continue
+                            small_k = cv2.resize(frame_k, (det_w, det_h))
+                            _, faces_k = detector.detect(small_k)
+                            vf_k = filter_valid_human_faces(faces_k, det_w, det_h, width, height, min_conf=0.45)
+                            if vf_k:
+                                best_k = max(vf_k, key=lambda item: item["area"])
+                                traj_samples.append((t_rel_k, best_k["cx"]))
+                        if len(traj_samples) >= 2:
+                            smooth_segs = smooth_face_trajectory(traj_samples, crop_size, width)
+                            if smooth_segs:
+                                for s0, s1, x0, x1 in smooth_segs:
+                                    shot_crops.append((round(rel_st + s0, 3), round(rel_st + s1, 3), x0, x1))
+                                last_crop_x = smooth_segs[-1][3]
+                                last_center_x = last_crop_x + crop_size / 2.0
+                                last_speaker_side = "left" if last_center_x < width * 0.5 else "right"
+                                continue
+
                     chosen_cx = float(np.median(xs))
                     facings = [f[2] for f in detected_faces if len(f) > 2 and f[2] is not None]
                     if facings:
@@ -963,25 +1268,56 @@ def detect_camera_cuts_and_crops(
 
         cap.release()
         return shot_crops
-    except Exception:
+    except Exception as exc:
+        print(f"[Shorty Reframer] ⚠️ Échec du suivi multi-plans ({exc}) — repli sur détection statique.")
         return None
 
-def build_dynamic_crop_expression(shot_crops: List[Tuple[float, float, int]]) -> str:
-    """Construit l'expression FFmpeg if(lt(t, T), X1, if(...)) pour transitionner instantanément entre plans."""
+
+def _segment_crop_expr(seg: Tuple) -> str:
+    """Construit l'expression FFmpeg d'un segment : valeur fixe (3-tuple) ou pan linéaire fluide (4-tuple)."""
+    if len(seg) >= 4:
+        t0, t1, x0, x1 = float(seg[0]), float(seg[1]), int(seg[2]), int(seg[3])
+        dur = t1 - t0
+        if x0 == x1 or dur <= 1e-3:
+            return str(x0)
+        dx = x1 - x0
+        return f"({x0}+({dx})*(t-{t0:.3f})/{dur:.3f})"
+    return str(int(seg[2]))
+
+
+def build_dynamic_crop_expression(shot_crops: List[Tuple]) -> str:
+    """
+    Construit l'expression FFmpeg if(lt(t, T), X1, if(...)) supportant à la fois :
+    - les coupes franches entre plans caméra : (t0, t1, x)
+    - les pans fluides du caméraman virtuel : (t0, t1, x0, x1)
+    """
     if not shot_crops:
         return "0"
     if len(shot_crops) == 1:
-        return str(shot_crops[0][2])
+        return _segment_crop_expr(shot_crops[0])
 
-    expr = str(shot_crops[-1][2])
+    expr = _segment_crop_expr(shot_crops[-1])
     for i in range(len(shot_crops) - 2, -1, -1):
         rel_end = shot_crops[i][1]
-        val = shot_crops[i][2]
+        val = _segment_crop_expr(shot_crops[i])
         expr = f"if(lt(t,{rel_end}),{val},{expr})"
 
     return expr
 
-def filter_valid_human_faces(raw_faces, det_w: int, det_h: int, orig_w: int, orig_h: int) -> List[dict]:
+
+def build_smooth_crop_expression(shot_crops: List[Tuple]) -> str:
+    """Alias explicite de build_dynamic_crop_expression pour les trajectoires fluides (4-tuples)."""
+    return build_dynamic_crop_expression(shot_crops)
+
+
+def filter_valid_human_faces(
+    raw_faces,
+    det_w: int,
+    det_h: int,
+    orig_w: int,
+    orig_h: int,
+    min_conf: float = 0.65,
+) -> List[dict]:
     """
     Filtre rigoureusement les détections YuNet pour ne retenir que les véritables visages humains d'intervenants en plateau.
     Élimine systématiquement :
@@ -999,7 +1335,7 @@ def filter_valid_human_faces(raw_faces, det_w: int, det_h: int, orig_w: int, ori
     for f in raw_faces:
         conf = float(f[14]) if len(f) > 14 else 0.5
         # Confiance stricte pour éliminer le texte et motifs graphiques
-        if conf < 0.65:
+        if conf < min_conf:
             continue
 
         fw = float(f[2]) * scale_x
@@ -1058,7 +1394,8 @@ def filter_valid_human_faces(raw_faces, det_w: int, det_h: int, orig_w: int, ori
             "fw": fw,
             "fh": fh,
             "area": area,
-            "conf": conf
+            "conf": conf,
+            "facing": get_face_facing_direction(f, scale_x),
         })
 
     return valid
@@ -1168,7 +1505,7 @@ def analyze_hybrid_segments(
             crop_w -= 1
         max_crop_x = width - crop_w
 
-        # Pré-passe d'identification des plans solo pour calibrer la signature vocale F0
+        # Pré-passe d'identification des plans solo pour calibrer la signature vocale F0 + spectre
         solo_shots = []
         for i in range(len(time_points) - 1):
             p_st = time_points[i]
@@ -1188,20 +1525,27 @@ def analyze_hybrid_segments(
                     solo_shots.append((p_st, p_et, "solo_left"))
                 elif cx > width * 0.55:
                     solo_shots.append((p_st, p_et, "solo_right"))
+                elif faces is not None and len(faces) >= 1:
+                    facing = get_face_facing_direction(faces[0], width / float(det_w))
+                    if facing == "faces_right":
+                        solo_shots.append((p_st, p_et, "solo_left"))
+                    elif facing == "faces_left":
+                        solo_shots.append((p_st, p_et, "solo_right"))
 
-        if solo_shots and audio is not None:
-            left_pitch, right_pitch = calibrate_speakers_audio(
-                video_path=video_path,
-                start_time=start_time,
-                duration=duration,
-                solo_shots=solo_shots,
-                audio=audio
-            )
+        prof_left, prof_right = calibrate_speaker_profiles(
+            audio=audio,
+            solo_shots=solo_shots,
+            sr=16000
+        )
+        left_pitch = prof_left.f0_median if prof_left.f0_median > 0 else 0.0
+        right_pitch = prof_right.f0_median if prof_right.f0_median > 0 else 0.0
 
         intervals = []
         last_solo_cx = width / 2.0
         last_left_cx = width * 0.28
         last_right_cx = width * 0.72
+        last_left_y = height * 0.40
+        last_right_y = height * 0.40
 
         for i in range(len(time_points) - 1):
             st = time_points[i]
@@ -1213,13 +1557,18 @@ def analyze_hybrid_segments(
             duo_votes = 0
             duo_lefts = []
             duo_rights = []
+            duo_left_ys = []
+            duo_right_ys = []
+            mid_frame_cached = None
 
-            for frac in sample_fractions:
+            for idx_f, frac in enumerate(sample_fractions):
                 sample_t = start_time + st + shot_dur * frac
                 cap.set(cv2.CAP_PROP_POS_FRAMES, int(sample_t * fps))
                 ret, frame = cap.read()
                 if not ret or frame is None:
                     continue
+                if idx_f == len(sample_fractions) // 2:
+                    mid_frame_cached = frame
 
                 small = cv2.resize(frame, (det_w, det_h))
                 _, faces = detector.detect(small)
@@ -1233,11 +1582,19 @@ def analyze_hybrid_segments(
                     duo_votes += 1
                     duo_lefts.append(f_left)
                     duo_rights.append(f_right)
+                    l_cands = [vf for vf in v_faces if 0.08 * width <= vf["cx"] < width * 0.50]
+                    r_cands = [vf for vf in v_faces if width * 0.50 <= vf["cx"] <= 0.92 * width]
+                    if l_cands:
+                        duo_left_ys.append(max(l_cands, key=lambda vf: vf["area"])["cy"])
+                    if r_cands:
+                        duo_right_ys.append(max(r_cands, key=lambda vf: vf["area"])["cy"])
 
             # Règle d'or DUO : La majorité des frames sondées (>= 60%) doivent montrer clairement les 2 personnes à table
             is_duo = False
             left_cx = None
             right_cx = None
+            left_y = None
+            right_y = None
 
             if sampled_frames_faces and duo_votes >= (len(sampled_frames_faces) * 0.60) and duo_lefts and duo_rights:
                 is_duo = True
@@ -1245,27 +1602,43 @@ def analyze_hybrid_segments(
                 right_cx = float(np.median(duo_rights))
                 last_left_cx = left_cx
                 last_right_cx = right_cx
+                if duo_left_ys:
+                    left_y = float(np.median(duo_left_ys))
+                    last_left_y = left_y
+                if duo_right_ys:
+                    right_y = float(np.median(duo_right_ys))
+                    last_right_y = right_y
 
             all_detected_faces = [f for ff in sampled_frames_faces for f in ff]
 
             if is_duo:
-                solo_cx = left_cx or last_left_cx
+                solo_cx = right_cx if last_speaker_side == "right" else left_cx
             elif all_detected_faces:
                 solo_cx = float(np.median([f["cx"] for f in all_detected_faces]))
                 last_solo_cx = solo_cx
+                facings = [f.get("facing") for f in all_detected_faces if f.get("facing")]
+                if facings:
+                    fl = sum(1 for d in facings if d == "faces_left")
+                    fr = sum(1 for d in facings if d == "faces_right")
+                    last_speaker_side = "right" if fl >= fr else "left"
+                else:
+                    last_speaker_side = "left" if solo_cx < width * 0.5 else "right"
             else:
-                solo_cx = last_solo_cx
+                # Anti-vide : détecteur sujet/personne YOLOv8n ONNX (si présent) puis saliency visuelle (ou centre)
+                subj_det = get_subject_detector()
+                subj_cx = subj_det.detect_subject_center_x(mid_frame_cached) if (mid_frame_cached is not None and subj_det.available) else None
+                solo_cx = subj_cx if subj_cx is not None else (
+                    estimate_visual_saliency_center_x(mid_frame_cached) if mid_frame_cached is not None else (width / 2.0)
+                )
 
             crop_x = int(max(0, min(max_crop_x, solo_cx - crop_w / 2.0)))
 
-            # Gestion intelligente des interventions minimes en mode Duo :
-            # Dans un plan large à deux personnes (> 3.0s) :
-            # - Si un interlocuteur fait une intervention minime (<= 3.5s : acquiescement, relance, rire) :
-            #   Basculer en SPLIT SCREEN (Duo haut/bas) pour voir l'orateur et la réaction en douceur.
-            # - Si un interlocuteur prend la parole de façon soutenue (> 3.5s) :
-            #   Cadrer en Solo Full 9:16 centré sur ce locuteur.
+            # Gestion intelligente des interventions en mode Duo (>= 1.4s) :
+            # - Intervention minime (<= 3.5s : acquiescement, relance, rire) -> Split-Screen Duo haut/bas.
+            # - Prise de parole soutenue (> 3.5s) -> Solo Full 9:16 centré sur le VRAI locuteur actif
+            #   (même s'il n'y a qu'un seul sous-segment, ex: seule la personne de droite parle tout le plan !).
             sub_segments = None
-            if is_duo and shot_dur >= 3.0:
+            if is_duo and shot_dur >= 1.4:
                 sub_segments = track_active_speaker_two_shot(
                     cap=cap,
                     detector=detector,
@@ -1283,16 +1656,15 @@ def analyze_hybrid_segments(
                     left_pitch=left_pitch,
                     right_pitch=right_pitch,
                     last_speaker=last_speaker_side,
-                    min_hold_duration=1.4
+                    min_hold_duration=1.2,
+                    profiles=(prof_left, prof_right)
                 )
 
-            if is_duo and sub_segments and len(sub_segments) > 1:
+            if is_duo and sub_segments:
                 for sub_st, sub_et, chosen_cx in sub_segments:
                     sub_dur = sub_et - sub_st
                     if sub_dur <= 0.05:
                         continue
-                    # Intervention minime (<= 3.5s) -> Split-Screen Duo haut/bas
-                    # Prise de parole soutenue (> 3.5s) -> Solo Full 9:16 centré
                     seg_type = "duo" if sub_dur <= 3.5 else "solo"
                     seg_crop_x = int(max(0, min(max_crop_x, chosen_cx - crop_w / 2.0)))
                     intervals.append({
@@ -1302,9 +1674,11 @@ def analyze_hybrid_segments(
                         "crop_x": seg_crop_x,
                         "cx": chosen_cx,
                         "left_x": left_cx,
-                        "right_x": right_cx
+                        "right_x": right_cx,
+                        "left_y": left_y or last_left_y,
+                        "right_y": right_y or last_right_y,
                     })
-                    last_speaker_side = "left" if chosen_cx == left_cx else "right"
+                    last_speaker_side = "left" if abs(chosen_cx - left_cx) <= abs(chosen_cx - right_cx) else "right"
                     last_solo_cx = chosen_cx
             else:
                 intervals.append({
@@ -1313,7 +1687,9 @@ def analyze_hybrid_segments(
                     "crop_x": crop_x,
                     "cx": solo_cx,
                     "left_x": left_cx or last_left_cx,
-                    "right_x": right_cx or last_right_cx
+                    "right_x": right_cx or last_right_cx,
+                    "left_y": left_y or last_left_y,
+                    "right_y": right_y or last_right_y,
                 })
 
         if not intervals:
@@ -1447,10 +1823,9 @@ def build_hybrid_reframing_filter(
 ) -> Tuple[str, str]:
     """
     Construit le filtre FFmpeg combinant solo full 9:16 et split-screen duo adaptatif.
-    Utilise un recadrage serré 1080x960 par personne pour éliminer tout dédoublement.
+    Utilise un recadrage serré 1080x960 par personne avec règle des tiers verticale (y1/y2)
+    pour éliminer tout dédoublement et toute tête coupée.
     """
-    import numpy as np
-
     target_aspect = 9.0 / 16.0
     crop_w = int(height * target_aspect)
     if crop_w % 2 != 0:
@@ -1465,8 +1840,8 @@ def build_hybrid_reframing_filter(
         cx = s.get("cx") or s.get("right_x") or (width / 2.0)
         return int(max(0, min(width - crop_w, cx - crop_w / 2.0)))
 
-    # Cas 1 : Aucun segment duo OU mode duo désactivé -> Cadrage 100% Solo Full 9:16
-    if not duo_segs or duo_mode != "split":
+    # Cas 1 : Aucun segment duo OU mode duo désactivé ('speaker') -> Cadrage 100% Solo Full 9:16
+    if not duo_segs or duo_mode not in ("split", "smart"):
         solo_shots = [(s["st"], s["et"], _get_crop_x(s)) for s in segments]
         if len(solo_shots) > 1:
             expr = build_dynamic_crop_expression(solo_shots)
@@ -1484,8 +1859,8 @@ def build_hybrid_reframing_filter(
             return filter_graph, "full_9_16_face_centered"
 
     # Cas 2 : Cadrage serré pro pour Split Screen (810x720 par interlocuteur -> scale 1080x960)
-    avg_left = float(np.median([s["left_x"] for s in duo_segs]))
-    avg_right = float(np.median([s["right_x"] for s in duo_segs]))
+    avg_left = float(statistics.median([s["left_x"] for s in duo_segs]))
+    avg_right = float(statistics.median([s["right_x"] for s in duo_segs]))
 
     crop_h_split = min(height, int(height * 0.70))
     crop_w_split = int(crop_h_split * (1080.0 / 960.0))
@@ -1496,15 +1871,21 @@ def build_hybrid_reframing_filter(
         crop_h_split = int(crop_w_split * (960.0 / 1080.0))
         if crop_h_split % 2 != 0:
             crop_h_split -= 1
-    y_split = int(max(0, min(height - crop_h_split, height * 0.10)))
+
+    default_y_split = int(max(0, min(height - crop_h_split, height * 0.10)))
+    left_ys = [s["left_y"] for s in duo_segs if s.get("left_y") is not None]
+    right_ys = [s["right_y"] for s in duo_segs if s.get("right_y") is not None]
+    # Règle des tiers verticale : placer le visage à ~36% du haut de chaque demi-cadre 1080x960
+    y1 = int(max(0, min(height - crop_h_split, float(statistics.median(left_ys)) - crop_h_split * 0.36))) if left_ys else default_y_split
+    y2 = int(max(0, min(height - crop_h_split, float(statistics.median(right_ys)) - crop_h_split * 0.36))) if right_ys else default_y_split
 
     x1 = int(max(0, min(width - crop_w_split, avg_left - crop_w_split / 2.0)))
     x2 = int(max(0, min(width - crop_w_split, avg_right - crop_w_split / 2.0)))
 
     if not solo_segs:
         filter_graph = (
-            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x1}:{y_split},scale=1080:960:flags=bicubic[top];"
-            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x2}:{y_split},scale=1080:960:flags=bicubic[bottom];"
+            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x1}:{y1},scale=1080:960:flags=bicubic[top];"
+            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x2}:{y2},scale=1080:960:flags=bicubic[bottom];"
             f"[top][bottom]vstack=inputs=2[v]"
         )
         return filter_graph, "split_adaptive"
@@ -1519,8 +1900,8 @@ def build_hybrid_reframing_filter(
     filter_graph = (
         f"[0:v]split=3[v_solo][v_top][v_bot];"
         f"[v_solo]crop={crop_w}:{height}:x='{solo_expr}':y=0,scale=1080:1920:flags=bicubic[solo];"
-        f"[v_top]crop={crop_w_split}:{crop_h_split}:{x1}:{y_split},scale=1080:960:flags=bicubic[top];"
-        f"[v_bot]crop={crop_w_split}:{crop_h_split}:{x2}:{y_split},scale=1080:960:flags=bicubic[bot];"
+        f"[v_top]crop={crop_w_split}:{crop_h_split}:{x1}:{y1},scale=1080:960:flags=bicubic[top];"
+        f"[v_bot]crop={crop_w_split}:{crop_h_split}:{x2}:{y2},scale=1080:960:flags=bicubic[bot];"
         f"[top][bot]vstack=inputs=2[duo];"
         f"[solo][duo]overlay=0:0:enable='{enable_str}'[v]"
     )
@@ -1553,9 +1934,17 @@ def get_smart_reframing_filter(
     if mode_lower == "split":
         return get_split_screen_filter(width, height), "split_forced"
 
+    def _is_dynamic_shots(shots: Optional[List[Tuple]]) -> bool:
+        if not shots:
+            return False
+        if len(shots) > 1:
+            return True
+        seg0 = shots[0]
+        return len(seg0) >= 4 and int(seg0[2]) != int(seg0[3])
+
     if mode_lower == "full":
-        # 1. Recadrage hybride Solo + Split-Screen UNIQUEMENT si explicitement demandé (ex: duo_mode='split')
-        if duo_mode == "split":
+        # 1. Recadrage hybride Solo + Split-Screen en mode duo_mode='split' ou 'smart'
+        if duo_mode in ("split", "smart"):
             hybrid_segs = analyze_hybrid_segments(video_path, start_time, end_time, width, height)
             if hybrid_segs:
                 return build_hybrid_reframing_filter(hybrid_segs, width, height, duo_mode=duo_mode)
@@ -1566,7 +1955,7 @@ def get_smart_reframing_filter(
         if crop_w % 2 != 0:
             crop_w -= 1
 
-        if shot_crops and len(shot_crops) > 1:
+        if _is_dynamic_shots(shot_crops):
             crop_expr = build_dynamic_crop_expression(shot_crops)
             filter_graph = (
                 f"[0:v]crop={crop_w}:{height}:x='{crop_expr}':y=0,"
@@ -1592,7 +1981,7 @@ def get_smart_reframing_filter(
         # 1. Tenter la détection dynamique multi-plans avec tracking des visages
         # Podcasts also need per-shot tracking, never a clip-wide average.
         shot_crops = detect_camera_cuts_and_crops(video_path, start_time, end_time, width, height, mode="speaker_square")
-        if shot_crops and len(shot_crops) > 1:
+        if _is_dynamic_shots(shot_crops):
             crop_expr = build_dynamic_crop_expression(shot_crops)
             return get_rounded_card_filter(width, height, crop_x_expr=crop_expr, card_y=card_y), "rounded_card_dynamic_multishot"
         elif shot_crops and len(shot_crops) == 1:
@@ -1623,7 +2012,7 @@ def get_smart_reframing_filter(
     # 1. Tenter la détection multi-plans
     if not is_podcast:
         shot_crops = detect_camera_cuts_and_crops(video_path, start_time, end_time, width, height)
-        if shot_crops and len(shot_crops) > 1:
+        if _is_dynamic_shots(shot_crops):
             crop_expr = build_dynamic_crop_expression(shot_crops)
             if is_square_native:
                 filter_graph = (

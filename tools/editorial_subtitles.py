@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-import imageio_ffmpeg
+from tools.ffmpeg import get_ffmpeg_exe
 
 # Chemins des polices officielles
 # Liste des mots de liaison / stop words bannis du rôle de Mot Héros
@@ -128,19 +128,40 @@ class EditorialSubtitleRenderer:
             "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
         ]
         self.font_cache: Dict[Tuple[str, int], ImageFont.FreeTypeFont] = {}
-        self.ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        self.ffmpeg_exe = get_ffmpeg_exe()
 
     def get_font(self, font_path: str, size: float) -> ImageFont.FreeTypeFont:
-        """Récupère une police FreeType vectorielle avec cache."""
+        """Récupère une police FreeType vectorielle avec cache et repli sécurisé si une police locale manque."""
         size_int = max(8, int(round(size)))
         key = (font_path, size_int)
         if key not in self.font_cache:
-            if not os.path.exists(font_path):
-                # Fallback sécurisé si chemin relatif
-                alt_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), font_path)
-                if os.path.exists(alt_path):
-                    font_path = alt_path
-            self.font_cache[key] = ImageFont.truetype(font_path, size_int)
+            root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            candidates = [
+                font_path,
+                os.path.join(root_dir, font_path),
+            ]
+            # Repli uniquement si la police locale demandée n'existe pas sur cette machine
+            lower_p = str(font_path).lower()
+            if any(k in lower_p for k in ("melodrame", "dubellay", "caveat", "yellowtail")):
+                fallback_names = ["Caveat-Bold.ttf", "InstrumentSerif-Italic.ttf", "PlayfairDisplay.ttf", "Inter-Bold.ttf"]
+            elif any(k in lower_p for k in ("stix", "serif", "belgiano", "times", "playfair")):
+                fallback_names = ["PlayfairDisplay.ttf", "InstrumentSerif-Regular.ttf", "times.ttf", "Inter-Bold.ttf"]
+            else:
+                fallback_names = ["Inter-Bold.ttf", "Helvetica-Bold.ttf", "GoogleSans-Bold.ttf", "Montserrat-ExtraBold.ttf"]
+            for fb in fallback_names:
+                candidates.append(os.path.join(root_dir, "assets", "fonts", fb))
+
+            loaded = None
+            for cand in candidates:
+                if cand and os.path.exists(cand):
+                    try:
+                        loaded = ImageFont.truetype(cand, size_int)
+                        break
+                    except OSError:
+                        continue
+            if loaded is None:
+                loaded = ImageFont.load_default()
+            self.font_cache[key] = loaded
         return self.font_cache[key]
 
     def measure_text_width(self, font: ImageFont.FreeTypeFont, text: str, letter_spacing: float = 0) -> int:
@@ -903,7 +924,7 @@ class EditorialPlanner:
     Le générateur déterministe reste uniquement un brouillon d'essai explicite.
     """
 
-    def __init__(self, api_key: Optional[str] = None, use_api: bool = True):
+    def __init__(self, api_key: Optional[str] = None, use_api: bool = False):
         self.SYSTEM_PROMPT = build_editorial_prompt()
         if use_api and not api_key:
             env_path = Path(__file__).resolve().parents[1] / ".env"
@@ -924,10 +945,9 @@ class EditorialPlanner:
 
                 client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(timeout=60000))
                 models_to_try = [
-                    "gemini-3.1-flash-lite",
-                    "gemini-3.5-flash-lite",
+                    "gemini-2.5-flash-lite",
+                    "gemini-2.5-flash",
                     "gemini-flash-latest",
-                    "gemini-3.8-flash",
                 ]
 
                 user_prompt = f"Analyse ces mots avec timestamps Whisper et génère le plan éditorial JSON optimal :\n{json.dumps(words)}"
@@ -1221,7 +1241,7 @@ class EditorialPlanner:
                         "text": w_str,
                         "start": w_obj["start"],
                         "end": w_obj["end"],
-                         "font": "sf_pro",
+                        "font": "roboto",
                         "blend_mode": "normal",
                         "animation": "none"
                     })
@@ -1249,7 +1269,7 @@ def render_editorial_clip(
     api_key: Optional[str] = None,
     save_plan_path: Optional[str] = None,
     layout_mode: str = "card",
-    use_api: bool = True
+    use_api: bool = False
 ) -> bool:
     """
     Fonction tout-en-un pour générer une vidéo aux sous-titres éditoriaux.

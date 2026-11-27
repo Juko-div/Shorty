@@ -18,13 +18,49 @@ from tools.bleeper import (
     find_profanities_in_words,
     build_bleep_intervals,
     build_audio_bleep_filter,
-    resolve_bleep_sound
+    resolve_bleep_sound,
+    is_profanity,
+    mask_profane_word
 )
 from tools.money_sfx import (
     find_money_occurrences,
     build_money_sfx_filter
 )
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT, SUBTITLE_TEMPLATES
+
+
+def _mask_plan_profanities(plan: dict, lang: Optional[str] = None) -> dict:
+    """Masque récursivement les grossièretés dans un plan éditorial/kinetic/motion sans altérer l'original."""
+    import copy
+    cleaned = copy.deepcopy(plan)
+
+    def _mask_text(txt: str) -> str:
+        if not isinstance(txt, str) or not txt.strip():
+            return txt
+        tokens = txt.split(" ")
+        return " ".join(mask_profane_word(tok) if is_profanity(tok, lang=lang) else tok for tok in tokens)
+
+    for scene in cleaned.get("scenes", []):
+        if isinstance(scene.get("hero"), dict) and "text" in scene["hero"]:
+            scene["hero"]["text"] = _mask_text(scene["hero"]["text"])
+        for w in scene.get("amorce", []) or []:
+            if isinstance(w, dict) and "text" in w:
+                w["text"] = _mask_text(w["text"])
+        res = scene.get("resolution")
+        if isinstance(res, dict):
+            for w in res.get("words", []) or []:
+                if isinstance(w, dict) and "text" in w:
+                    w["text"] = _mask_text(w["text"])
+        for w in scene.get("words", []) or []:
+            if isinstance(w, dict) and "text" in w:
+                w["text"] = _mask_text(w["text"])
+        for line in scene.get("lines", []) or []:
+            if isinstance(line, dict):
+                for w in line.get("words", []) or []:
+                    if isinstance(w, dict) and "text" in w:
+                        w["text"] = _mask_text(w["text"])
+    return cleaned
+
 
 def cut_and_reframe(
     video_path: str | Path,
@@ -55,7 +91,9 @@ def cut_and_reframe(
     video_filter: Optional[str] = None,
     square_bg: str = "blur",
     editorial_plan: Optional[dict] = None,
-    title_font: Optional[str | Path] = None
+    title_font: Optional[str | Path] = None,
+    end_cta: Optional[str | Path | dict] = None,
+    loudnorm: bool = True
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -151,11 +189,18 @@ def cut_and_reframe(
     canvas_w = 1080
     canvas_h = 1080 if is_square else CANVAS_HEIGHT
 
-    # En mode plein écran (full), un titre flottant Advercase permanent ou temporaire est incrusté en haut.
-    # En mode Tri-Zone (smart), Card / Rounded ou Square 1:1, le titre est permanent par défaut.
-    if mode.lower() in [
+    # Séparation stricte des 2 versions de Card :
+    # - card / rounded / crop_card_1to1 : bandes noires strictement vierges (ZÉRO titre).
+    # - crop_card_title / card_title / card_with_title : titre permanent en en-tête supérieur.
+    mode_lower = mode.lower()
+    if mode_lower in [
+        "card", "rounded", "rounded_corners", "podcast_card",
+        "crop_card_1to1", "card_1to1", "rounded_card_1to1"
+    ]:
+        enable_title = False
+        title_duration = None
+    elif mode_lower in [
         "tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars",
-        "card", "rounded", "rounded_corners", "crop_card_1to1", "card_1to1", "rounded_card_1to1",
         "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
     ]:
         title_duration = None  # Permanent tout au long de la vidéo
@@ -213,6 +258,32 @@ def cut_and_reframe(
         last_stream = "[with_wm]"
         input_index += 1
 
+    # 2c. Carton / Overlay CTA de fin de campagne (ex: "Full Show on YouTube @...")
+    if end_cta:
+        cta_cfg = end_cta if isinstance(end_cta, dict) else {"file": str(end_cta)}
+        cta_file = cta_cfg.get("file")
+        if cta_file and os.path.exists(str(cta_file)):
+            cta_path = Path(cta_file).resolve()
+            cta_dur = float(cta_cfg.get("duration", 3.0))
+            cta_start = max(0.0, duration - cta_dur)
+            cta_scale_w = int(cta_cfg.get("scale_width", 760))
+            cta_margin_y = int(cta_cfg.get("margin_y", 230))
+            cta_pos = cta_cfg.get("position", "bottom_center")
+            if cta_pos == "center":
+                cta_ov = "(W-w)/2:(H-h)/2"
+            elif cta_pos == "top_center":
+                cta_ov = f"(W-w)/2:{cta_margin_y}"
+            else:
+                cta_ov = f"(W-w)/2:H-h-{cta_margin_y}"
+            ffmpeg_inputs.extend(["-loop", "1", "-i", str(cta_path)])
+            filter_chain += (
+                f";[{input_index}:v]scale={cta_scale_w}:-1[cta];"
+                f"{last_stream}[cta]overlay={cta_ov}:enable='gte(t,{cta_start:.2f})':shortest=1[with_cta]"
+            )
+            last_stream = "[with_cta]"
+            input_index += 1
+            print(f"[Shorty Cutter] 📣 End CTA actif : {cta_path.name} (de {cta_start:.2f}s à {duration:.2f}s)")
+
     # 3. Sous-titres dynamiques (ASS, Éditoriaux, Kinetic ou Motion B-Roll)
     ass_path = None
     is_editorial_mode = enable_subtitles and sub_template in ["editorial", "editorial_hybrid", "editorial_cinema"]
@@ -259,9 +330,9 @@ def cut_and_reframe(
                 f"[vid][subs]blend=all_mode=difference,format=yuv420p[v]"
             )
         else:
-            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg}[v]"
+            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg},format=yuv420p[v]"
     else:
-        filter_chain += f";{last_stream}null[v]"
+        filter_chain += f";{last_stream}format=yuv420p[v]"
 
     # 3b. Normalisation stricte des timestamps audio (zéro décalage avec la vidéo)
     filter_chain += ";[0:a]asetpts=PTS-STARTPTS[a_clean]"
@@ -308,21 +379,45 @@ def cut_and_reframe(
         else:
             print("[Shorty Cutter] 🎰 Sound Design Argent : Aucun montant détecté dans cet extrait.")
 
+    # 3d. Normalisation audio Broadcast (-14 LUFS, idéal TikTok/Reels/Shorts Content Rewards)
+    if loudnorm:
+        filter_chain += f";{last_audio_stream}highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]"
+        audio_map = "[a_norm]"
+        last_audio_stream = "[a_norm]"
+
+    # 3e. Micro-fondus audio transparents en entrée/sortie (supprime 100 % des clics/pops aux coupes)
+    if duration >= 0.3:
+        fade_in_d = min(0.035, duration * 0.1)
+        fade_out_d = min(0.06, duration * 0.15)
+        fade_out_st = max(0.0, duration - fade_out_d)
+        filter_chain += (
+            f";{last_audio_stream}afade=t=in:st=0:d={fade_in_d:.3f},"
+            f"afade=t=out:st={fade_out_st:.3f}:d={fade_out_d:.3f}[a_final]"
+        )
+        audio_map = "[a_final]"
+        last_audio_stream = "[a_final]"
+
     # 4. Détection de l'encodeur optimal
-    encoder_name, encoder_flags = get_optimal_encoder(encoder)
+    # Pour un fichier intermédiaire destiné au moteur Pillow (editorial/kinetic/motion),
+    # utiliser un encodage quasi sans perte (CRF 14 ultrafast) évite la double compression lossy.
+    if is_editorial_mode or is_kinetic_mode or is_motion_mode:
+        encoder_name, encoder_flags = "libx264", ["-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p"]
+    else:
+        encoder_name, encoder_flags = get_optimal_encoder(encoder)
     print(f"[Shorty Cutter] ⚡ Encodeur sélectionné : {encoder_name}")
 
     def _build_ffmpeg_cmd(enc_name: str, enc_flags: list) -> list:
         cmd = [
             "-y",
-            "-ss", str(start_time),
-            "-to", str(end_time)
+            "-ss", f"{start_time:.3f}",
+            "-t", f"{duration:.3f}"
         ]
         cmd.extend(ffmpeg_inputs)
         cmd.extend([
             "-filter_complex", filter_chain,
             "-map", "[v]",
             "-map", audio_map,
+            "-t", f"{duration:.3f}",
             "-c:v", enc_name
         ])
         cmd.extend(enc_flags)
@@ -334,6 +429,31 @@ def cut_and_reframe(
             str(intermediate_output.resolve())
         ])
         return cmd
+
+    def _prepare_clip_words() -> tuple[list, Optional[str]]:
+        t_lang_local = None
+        try:
+            import json as _json
+            with open(transcript_path, "r", encoding="utf-8") as _f:
+                t_lang_local = _json.load(_f).get("language")
+        except Exception:
+            pass
+        all_w = load_all_words(transcript_path)
+        prepared = []
+        for w in all_w:
+            if w["end"] >= start_time and w["start"] <= end_time:
+                rel_start = max(0.0, round(w["start"] - start_time, 3))
+                rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
+                raw_w = w.get("word", "")
+                if bleep and is_profanity(raw_w, lang=t_lang_local):
+                    raw_w = mask_profane_word(raw_w)
+                prepared.append({
+                    "word": raw_w,
+                    "start": rel_start,
+                    "end": rel_end,
+                    "score": w.get("score", 1.0)
+                })
+        return prepared, t_lang_local
 
     try:
         args = _build_ffmpeg_cmd(encoder_name, encoder_flags)
@@ -350,22 +470,11 @@ def cut_and_reframe(
         if is_editorial_mode and transcript_path and os.path.exists(str(transcript_path)):
             print(f"[Shorty Cutter] 🎨 Incrustation des sous-titres éditoriaux haute fidélité (editorial_hybrid)...", flush=True)
             from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
-            all_words = load_all_words(transcript_path)
-            clip_words = []
-            for w in all_words:
-                if w["end"] >= start_time and w["start"] <= end_time:
-                    rel_start = max(0.0, round(w["start"] - start_time, 3))
-                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
-                    clip_words.append({
-                        "word": w.get("word", ""),
-                        "start": rel_start,
-                        "end": rel_end,
-                        "score": w.get("score", 1.0)
-                    })
-            plan = editorial_plan
+            clip_words, t_lang_local = _prepare_clip_words()
+            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
             if plan is None:
-                planner = EditorialPlanner()
-                plan = planner.plan_from_words(clip_words)
+                planner = EditorialPlanner(use_api=False)
+                plan = planner.plan_from_words_deterministic(clip_words)
             renderer = EditorialSubtitleRenderer(layout_mode=mode)
             render_success = renderer.render_overlay(
                 input_video=str(temp_base_path.resolve()),
@@ -380,19 +489,8 @@ def cut_and_reframe(
         elif is_kinetic_mode and transcript_path and os.path.exists(str(transcript_path)):
             print(f"[Shorty Cutter] 🔥 Incrustation des sous-titres Kinetic Stack Néon ({sub_template})...", flush=True)
             from tools.kinetic_subtitles import KineticPlanner, KineticSubtitleRenderer
-            all_words = load_all_words(transcript_path)
-            clip_words = []
-            for w in all_words:
-                if w["end"] >= start_time and w["start"] <= end_time:
-                    rel_start = max(0.0, round(w["start"] - start_time, 3))
-                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
-                    clip_words.append({
-                        "word": w.get("word", ""),
-                        "start": rel_start,
-                        "end": rel_end,
-                        "score": w.get("score", 1.0)
-                    })
-            plan = editorial_plan
+            clip_words, t_lang_local = _prepare_clip_words()
+            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
             if plan is None:
                 planner = KineticPlanner()
                 plan = planner.plan_from_words(clip_words)
@@ -409,19 +507,8 @@ def cut_and_reframe(
         elif is_motion_mode and transcript_path and os.path.exists(str(transcript_path)):
             print(f"[Shorty Cutter] 🎬 Incrustation des sous-titres & B-Roll Typography-in-Motion ({sub_template})...", flush=True)
             from tools.motion_subtitles import MotionPlanner, MotionSubtitleRenderer
-            all_words = load_all_words(transcript_path)
-            clip_words = []
-            for w in all_words:
-                if w["end"] >= start_time and w["start"] <= end_time:
-                    rel_start = max(0.0, round(w["start"] - start_time, 3))
-                    rel_end = max(rel_start + 0.05, round(w["end"] - start_time, 3))
-                    clip_words.append({
-                        "word": w.get("word", ""),
-                        "start": rel_start,
-                        "end": rel_end,
-                        "score": w.get("score", 1.0)
-                    })
-            plan = editorial_plan
+            clip_words, t_lang_local = _prepare_clip_words()
+            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
             if plan is None:
                 planner = MotionPlanner()
                 plan = planner.plan_from_words(clip_words)

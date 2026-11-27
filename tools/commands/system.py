@@ -39,6 +39,9 @@ def cmd_info(args):
     vt_ok = test_encoder_support("h264_videotoolbox")
     enc_name, enc_opts = get_optimal_encoder("auto")
 
+    from tools.vision_models import get_local_models_status
+    models_status = get_local_models_status()
+
     if getattr(args, "json", False):
         info_data = {
             "version": VERSION,
@@ -51,20 +54,27 @@ def cmd_info(args):
             },
             "active_encoder": enc_name,
             "encoder_options": enc_opts,
+            "local_ai_models": models_status,
         }
         print(json.dumps(info_data, indent=2, ensure_ascii=False))
         return
 
-    print("\n" + "=" * 50)
+    print("\n" + "=" * 56)
     print(f"ℹ️  SHORTY AI v{VERSION} - DIAGNOSTIC SYSTÈME")
-    print("=" * 50)
+    print("=" * 56)
     print(f"Python          : {sys.version.split()[0]}")
     print(f"FFmpeg          : {ffmpeg_exe}")
     print(f"Intel QuickSync : {'✅ DISPONIBLE' if qsv_ok else '❌ Non supporté'}")
     print(f"Nvidia NVENC    : {'✅ DISPONIBLE' if nvenc_ok else '❌ Non supporté'}")
     print(f"Apple VT        : {'✅ DISPONIBLE' if vt_ok else '❌ Non supporté'}")
     print(f"Encodeur actif  : 🚀 {enc_name} ({' '.join(enc_opts)})")
-    print("=" * 50 + "\n")
+    print("-" * 56)
+    print("🧠 PETITS MODÈLES IA LOCAUX (100 % CPU / Laptop-friendly) :")
+    for m_key, m_info in models_status["models"].items():
+        badge = "✅ ACTIF" if m_info["active"] else "⚪ Optionnel (repli algo actif)"
+        print(f"  • {m_key:<19} : {badge}")
+        print(f"    ↳ {m_info['role']}")
+    print("=" * 56 + "\n")
 
 
 def cmd_clean(args):

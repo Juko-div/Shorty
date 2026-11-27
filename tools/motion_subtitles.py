@@ -34,7 +34,7 @@ import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps, ImageEnhance, ImageChops
-import imageio_ffmpeg
+from tools.ffmpeg import get_ffmpeg_exe
 
 MOTION_STYLE_PATH = Path(__file__).resolve().parents[1] / "styles" / "motion.json"
 _MOTION_STYLE_CACHE: Optional[Dict[str, Any]] = None
@@ -848,10 +848,27 @@ class MotionSubtitleRenderer:
         path = FONT_MOTION_GROTESQUE if grotesque else FONT_MOTION_SANS
         key = (path, size)
         if key not in self._font_cache:
-            for candidate in (path, FONT_MOTION_SANS, FONT_MOTION_GROTESQUE, FONT_MOTION_FALLBACK):
+            root_dir = Path(__file__).resolve().parents[1]
+            candidates = [
+                path,
+                str(root_dir / path),
+                FONT_MOTION_SANS,
+                str(root_dir / FONT_MOTION_SANS),
+                FONT_MOTION_GROTESQUE,
+                str(root_dir / FONT_MOTION_GROTESQUE),
+                FONT_MOTION_FALLBACK,
+                str(root_dir / FONT_MOTION_FALLBACK),
+                str(root_dir / "assets" / "fonts" / "Inter-Bold.ttf"),
+                str(root_dir / "assets" / "fonts" / "GoogleSans-Bold.ttf"),
+                str(root_dir / "assets" / "fonts" / "Montserrat-ExtraBold.ttf"),
+            ]
+            for candidate in candidates:
                 if os.path.exists(candidate):
-                    self._font_cache[key] = ImageFont.truetype(candidate, size)
-                    break
+                    try:
+                        self._font_cache[key] = ImageFont.truetype(candidate, size)
+                        break
+                    except OSError:
+                        continue
             else:
                 self._font_cache[key] = ImageFont.load_default()
         return self._font_cache[key]
@@ -1845,7 +1862,7 @@ class MotionSubtitleRenderer:
             self._gobo_tile = None
             self._punct_cache.clear()
 
-        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        ffmpeg_exe = get_ffmpeg_exe()
         enc_name, enc_flags = get_optimal_encoder("auto")
 
         def _run_encode(encoder: str, flags: List[str]) -> Tuple[int, str]:

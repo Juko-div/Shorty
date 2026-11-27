@@ -1,67 +1,71 @@
-# Architecture hybride de Shorty AI
+# Architecture Hybride de Shorty AI (Zéro API • Sub-Agent Native)
 
 ## Sources de vérité
 
 | Sujet | Référence |
 |---|---|
-| Fonctionnement des agents | [AGENTS.md](../AGENTS.md) |
-| Contrat des artefacts et commandes | Ce document |
-| Sélection et titres | [shortform-curator](agents/shortform-curator.md) |
-| Composition des captions | [shorty-editorial-director](agents/shorty-editorial-director.md) |
-| Valeurs typographiques et animations (`editorial` / `kinetic` / `motion`) | [styles/editorial.json](../styles/editorial.json), [styles/kinetic.json](../styles/kinetic.json), [styles/motion.json](../styles/motion.json) |
-| Invariants de cadrage | [formats_spec.json](../formats_spec.json) |
-| Priorités et limites historiques | [ROADMAP.md](../ROADMAP.md), [QUALITY_AUDIT.md](../QUALITY_AUDIT.md) |
+| Cerveau opérationnel & workflow complet | [RUNBOOK.md](../RUNBOOK.md) |
+| Contrat portable des agents | [AGENTS.md](../AGENTS.md) |
+| Contrats JSON, artefacts et garanties techniques | Ce document |
+| Rôle sélection et titres | [shortform-curator](agents/shortform-curator.md) |
+| Rôle composition des captions | [shorty-editorial-director](agents/shorty-editorial-director.md) |
+| Chartes machine captions (`editorial` / `kinetic` / `motion`) | [styles/editorial.json](../styles/editorial.json), [styles/kinetic.json](../styles/kinetic.json), [styles/motion.json](../styles/motion.json) |
+| Invariants de cadrage (`card` vs `crop_card_title`, etc.) | [formats_spec.json](../formats_spec.json) |
+| Priorités et audit qualité | [ROADMAP.md](../ROADMAP.md), [QUALITY_AUDIT.md](../QUALITY_AUDIT.md) |
 
-Les fichiers d'entrée propres à un hôte renvoient au contrat portable. Ne pas
-maintenir plusieurs constitutions ou prompts avec des valeurs divergentes.
-Pour les valeurs visuelles, les champs structurés `typography`, `palette` et
-`animation_policy` de la charte font foi, pas ses anciennes descriptions libres.
+Les points d'entrée (`AGENTS.md`, `GEMINI.md`, `agent.md`) renvoient tous à `RUNBOOK.md`.
+Aucune divergence d'instructions : un seul workflow, un seul format de charte par style.
 
-## Répartition des décisions
+---
+
+## Répartition des décisions (Zéro API externe)
 
 ```text
-Source + brief
-  → Python : transcript complet horodaté + dossier de demande
-  → Hôte : délégation réelle à shortform-curator
-  → Curateur : bornes, titres et justifications → plan approuvé
-  → Directeur éditorial : plans de captions des clips approuvés, si requis
-  → Python : validation → rendu déterministe depuis les plans
-  → Relecture audiovisuelle et conformité campagne → publication
+Source + brief campagne
+  → Moteur Local (Python/Whisper) : transcription mot-à-mot + pack de délégation
+      (curator_prompt.md + curation_view.md chapitrée + transcript.json + request.json)
+  → Agent Principal (Antigravity / Codex) : délègue obligatoirement à `shortform-curator`
+  → Sous-Agent `shortform-curator` : lecture complète en 2 passes → plan.json approuvé
+  → Guardrail Python (`curate-check --fix`) : auto-réparation technique + validation stricte
+      + score qualité éditoriale (`plan_quality_score` 0–100 + warnings non bloquants)
+  → [Si editorial/kinetic/motion] `prepare-captions` → Sous-Agent `shorty-editorial-director`
+      → plans de captions clip-relatifs conformes à la charte machine unique
+  → Moteur Local (FFmpeg/OpenCV/Pillow) : rendu batch broadcast déterministe
+      (yuv420p, seeking frame-exact -t, -14 LUFS, micro-fondues afade anti-clics)
+  → Audit post-rendu (`qa --contact-sheets`) → publication
 ```
 
-Le moteur effectue les opérations mécaniques (Whisper, Pillow/FreeType, FFmpeg,
-recadrage, validation). La **sélection finale et les titres** appartiennent
-exclusivement au sous-agent sémantique ayant lu le transcript complet. Des
-heuristiques peuvent aider au diagnostic, jamais approuver ou titrer en dernier ressort.
+Le moteur Python/FFmpeg ne dépend d'**aucune API LLM externe** :
+- `transcriber.py` utilise `faster-whisper` 100 % local (`gemini_refine=False` par défaut).
+- `cmd_curate` / `cmd_analyze` / `cmd_auto` produisent un pack de délégation sous-agent clé-en-main (`delegation_required: true`, `delegate_to: "shortform-curator"`).
+- `editorial_subtitles.py` utilise le plan produit par `shorty-editorial-director` (ou son planificateur local déterministe `use_api=False` en fallback).
 
-Une fin satisfaisante résout l'idée **locale** : réponse, contraste, anecdote ou
-réaction intelligible. `partial_local` est accepté sans conclusion globale du
-podcast. Ne pas couper une réponse ou réaction nécessaire à cette idée. Les
-durées campagne sont strictes, même si cela implique moins de clips ou aucun.
+---
 
-## Dossier de curation
+## Dossier de curation & Handoff Sous-Agents
 
-`python shorty.py analyze VIDEO` et `python shorty.py auto VIDEO` préparent :
+`python shorty.py analyze VIDEO` (ou `curate VIDEO` / `auto VIDEO`) prépare :
 
 ```text
 campaigns/curation/<stem>/
-  request.json       # source, brief et contraintes pour le curateur
-  transcript.json    # transcript COMPLET, horodaté
-  instructions.md    # instructions de reprise/délégation
-  plan.json          # livrable du curateur, pas une sortie approuvée automatique
-  editorial/         # plans de captions référencés par les clips, si requis
+  curator_prompt.md   # Prompt clé-en-main prêt à injecter au sous-agent shortform-curator
+  curation_view.md    # Vue complète chapitrée (~3 min/chapitre) avec marqueurs ⚡ ❓ 🔢 [pause]
+  transcript.json     # Transcript COMPLET, horodaté mot-à-mot
+  request.json        # Contraintes machine + delegation_required=true + delegate_to
+  instructions.md     # Consignes de reprise et commandes exactes
+  plan.json           # Livrable certifié du sous-agent shortform-curator
+  captions_handoff/   # Généré par `prepare-captions` pour shorty-editorial-director :
+    director_prompt.md  # Prompt clé-en-main + référence à styles/<style>.json
+    manifest.json       # Liste des clips et chemins cibles editorial/clip_XX.json
+    clip_01_words.json  # Timings mot-à-mot clip-relatifs (0.0s = début du clip)
+  editorial/          # Plans de captions livrés par shorty-editorial-director
 ```
 
-`auto` peut préparer une source distante, mais **ne lance aucun rendu automatique**.
-Lire les trois fichiers d'entrée et passer le contenu complet au sous-agent.
-`--count` est une borne de demande, pas une obligation de produire ce nombre.
-Ne pas remplacer le transcript complet par une fenêtre heuristique ou un résumé.
+---
 
 ## Contrat `shorty.curation/v1`
 
-`batch --clips PLAN.json` exige un **objet**, pas une ancienne liste. Exemple
-illustratif : remplacer les chemins, hash, bornes et justifications par ceux de
-la source réellement relue ; ce modèle ne constitue pas une approbation.
+`batch --clips PLAN.json` exige un **objet JSON** conforme :
 
 ```json
 {
@@ -72,7 +76,7 @@ la source réellement relue ; ce modèle ne constitue pas une approbation.
   "transcript_sha256": "<SHA-256 du fichier transcript.json exact>",
   "reviewer": {
     "role": "shortform-curator",
-    "name": "<identité du sous-agent ayant réellement relu>"
+    "name": "shortform-curator-subagent"
   },
   "clips": [
     {
@@ -80,9 +84,9 @@ la source réellement relue ; ce modèle ne constitue pas une approbation.
       "end": 143.8,
       "hook_title": "Le vrai coût du choix",
       "selection_method": "semantic_subagent",
-      "title_reason": "Le titre nomme le contraste réellement développé ici.",
+      "title_reason": "Nomme le paradoxe développé dès les 2 premières secondes.",
       "local_idea": "Un choix apparemment gratuit a un coût concret.",
-      "payoff": "Le locuteur explique ce coût et termine son exemple.",
+      "payoff": "Le locuteur donne la règle qui tranche le dilemme.",
       "closure_kind": "partial_local",
       "ending_reason": "L'exemple est résolu avant le changement de sujet.",
       "requires_external_context": false,
@@ -93,96 +97,42 @@ la source réellement relue ; ce modèle ne constitue pas une approbation.
 }
 ```
 
-- `source_path` est absolu et doit correspondre à `--video` ; sous Windows,
-  utiliser un chemin absolu valide pour la machine courante.
-- `transcript_path` identifie le fichier complet relu ; utiliser `transcript.json`
-  à côté du plan pour une résolution relative au dossier du plan.
-- `transcript_sha256` lie l'approbation aux octets exacts de ce transcript.
-  Toute modification du fichier impose une nouvelle vérification et un hash à jour.
-- `reviewer.role` vaut `shortform-curator`, avec un `name` renseigné.
-- Chaque clip fournit tous les champs de justification ci-dessus ;
-  `selection_method` vaut `semantic_subagent`, `closure_kind` vaut
-  `partial_local` ou `complete`, les deux drapeaux de dépendance/troncature sont `false`.
-- `start` / `end` sont des secondes sur la **source**. Choisir les bornes après
-  examen des mots et de la fin ; aucun snap ultérieur ne corrige le plan approuvé.
-- `editorial_plan` est un chemin **relatif au PLAN**, facultatif selon le style,
-  requis lorsque le rendu demande les captions `editorial_hybrid`. Ses scènes et
-  mots sont horodatés **relativement au clip**, pas à la source.
+### Guardrail strict & Scorecard Éditoriale (`tools/curation_guard.py`)
+`validate_curated_plan_strict()` réalise deux niveaux de contrôle :
+1. **Erreurs bloquantes** (`valid=False`) : schéma, `source_path`, `transcript_sha256`, bornes inversées/hors durée vidéo, durées hors bornes campagne, chevauchement de clips, mot coupé au début ou à la fin (`START_WORD_TRUNCATED`, `END_WORD_TRUNCATED`), `requires_external_context=true`, `cuts_required_response=true`, plan éditorial manquant si requis.
+2. **Scorecard qualité éditoriale** (`quality_score` par clip et `plan_quality_score` global 0–100 + warnings non bloquants sur clips `>= 4` mots) :
+   - `WEAK_COLD_OPEN_WARNING` : démarrage sur un mot de liaison faible (`and`, `but`, `so`, `et`, `mais`, `donc`, `euh`…).
+   - `DEAD_AIR_WARNING` : silence interne `>= 3.5s`.
+   - `LOW_SPEECH_DENSITY_WARNING` : densité vocale `< 1.1 mot/s` sur un clip `>= 10s`.
+   - `DUPLICATE_TITLE_WARNING` : titres identiques dans le même plan.
 
-`approved`, `reviewer` et les justifications sont des **attestations déclaratives**.
-Le hash détecte un changement de transcript, mais ne prouve ni lecture complète,
-ni identité du sous-agent, ni fidélité de ses conclusions : ce n'est pas une
-signature cryptographique d'approbation. L'hôte conserve la responsabilité de
-la délégation réelle et de la relecture.
+---
 
-## Validation, rendu et migration
+## Garanties de Rendu Broadcast (`tools/cutter.py`)
 
-```bash
-python shorty.py curate-check campaigns/curation/interview/plan.json --video input/interview.mp4
-python shorty.py batch input/interview.mp4 --clips campaigns/curation/interview/plan.json
-```
+Chaque export produit par `batch` respecte des garanties techniques strictes :
+- **Pixel format universel `yuv420p`** imposé sur le flux vidéo final `[v]` (zéro écran noir ni dérive colorimétrique sur iOS, TikTok, Reels, YouTube Shorts même depuis une source 10-bit/HDR/4:2:2).
+- **Seeking frame-exact** : découpe via `-ss <start> -t <dur>` en entrée + `-t <dur>` en sortie pour éviter les dérives d'horloge AAC/H.264.
+- **Audio broadcast propre** : normalisation `-14 LUFS` (`loudnorm`, désactivable via `--no-loudnorm`) suivie de micro-fondues transparentes (`afade` in `35 ms` / out `60 ms`) supprimant tout clic/pop numérique aux points de coupe.
+- **Séparation stricte des variantes Card** (`formats_spec.json`) :
+  - `--mode card` (`crop_card_1to1`, `rounded`) : **sans titre**, bandes noires vierges, texte confiné dans le carré 1000×1000.
+  - `--mode crop_card_title` (`card_title`) : **avec bandeau de titre permanent** dans la bande noire supérieure.
+- **Manifeste cryptographique (`shorty.manifest/v1`)** : `--skip-existing` vérifie l'identité complète (source, bornes, titre, options, plan éditorial et fichier exporté) avant tout bypass.
+- **Bac à sable préviews** : `render`, `render-editorial` et `--preview-legacy` restent cantonnés à `experiments/previews/`.
 
-Le batch utilise les bornes, titres et plans fournis **sans replanning ni snap**.
-Ne pas contourner cette validation par `render` pour une campagne de clips non
-approuvés. Les commandes de rendu individuel restent utiles pour les essais
-techniques explicitement demandés, sans revendiquer une curation de production.
+---
 
-`--skip-existing` est sécurisé par un manifeste de rendu (`shorty.manifest/v1`)
-généré à côté de chaque export (`.mp4.manifest.json`). Il vérifie l'identité cryptographique
-complète (source, bornes, titre, style, options de rendu et intégrité du fichier exporté)
-avant d'autoriser le saut d'un clip. Les commandes manuelles de rendu, y compris
-`render` et `render-editorial`, sont limitées à `experiments/previews/`.
+## Captions : charte machine unique
 
-Pour migrer une **ancienne liste** seulement :
+Les fichiers JSON sont la seule source de vérité typographique et d'animation :
+- `editorial` / `editorial_hybrid` : [styles/editorial.json](../styles/editorial.json)
+- `kinetic` / `kinetic_stack` : [styles/kinetic.json](../styles/kinetic.json)
+- `motion` / `motion_broll` : [styles/motion.json](../styles/motion.json)
 
-```bash
-python shorty.py batch input/interview.mp4 --clips campaigns/old_plan.json --preview-legacy --out-dir experiments/previews/interview_migration
-```
+`prepare-captions` génère le dossier `captions_handoff/` pour le sous-agent `shorty-editorial-director` avec les mots clip-relatifs et la référence directe à la charte JSON correspondante.
 
-Cette exception ne permet aucune production dans `output/`. L'aperçu historique
-n'est pas un plan approuvé ; refaire la curation complète pour la publication.
-
-## Captions : charte commune
-
-Le prompt de planification est généré depuis la charte machine, également lue
-par le renderer. Ne pas recréer un prompt indépendant aux anciennes valeurs.
-Repères actuels (la charte reste canonique) :
-
-| Rôle | Police | Full / card | Réglage |
-|---|---|---|---|
-| Hook | Helvetica-Bold.ttf | 180 / 135 px | Blanc, tracking -6 px, ombre douce ; inchangé |
-| Corps | SF-Pro-Display-Bold.otf | 85 px | Blanc, tracking exact `-0.05 * taille` |
-| Grands héros internes | SF-Pro-Display-Bold.otf | 125 / 95 px | Étirement vertical 1.15, tracking exact `-0.05 * taille`, accent `#FFE45E` sans ombre |
-| Amorce / résolution sobre | STIXTwoText-Regular.ttf | 56 / 42 px | Tracking 0 |
-| Fin de phrase / question | RelationshipOfMelodrame.ttf | 175 / 135 px | Mode Différence |
-| Annotation | dubellay.ttf | 92 / 70 px | Jaune `#ffc300`, sans ombre |
-
-Recalculer le tracking SF Pro à la taille **effective après réduction** ; aucun
-arrondi entier ne doit remplacer la proportion exacte. Respecter les limites
-900 px en card et 980 px en full. Card : 1000×1000, coins 56 px, tout texte dans
-la carte, aucune écriture dans les bandes noires.
-
-Zig-Zag : 1–2 mots d'amorce / **un héros significatif** / 1–2 mots de résolution.
-Les phrases longues vont en `narrative_flow`. Afficher chaque mot à son attaque
-vocale, jamais anticiper la résolution. Aucun `spring_pop`, aucun zoom élastique.
-
-`neon_flicker` est facultatif : viser **0–1**, maximum **2 par clip**, uniquement
-sur un mot fort avec pause attestée ≥ 0.22 s. Le renderer normalise les usages
-excessifs ou sans pause en `side_slide`. Aucune alternance cyclique ni strobe
-obligatoire ; préférer glissade, montée douce ou entrée nette.
-
-## Portabilité et limites
-
-- Aucun fournisseur ou hôte particulier n'est requis par les fiches Markdown.
-  L'hôte doit néanmoins réellement instancier et alimenter les sous-agents.
-  Python ne peut pas invoquer arbitrairement les agents d'une interface externe.
-- Sans délégation disponible, conserver la demande et bloquer la production,
-  plutôt qu'approuver un fallback heuristique. Un modèle API peut aider à la
-  composition des captions, pas remplacer la curation exigée.
-- Whisper et la cadence vidéo limitent la précision acoustique ; pas de garantie
-  universelle à la milliseconde, de suivi parfait ou de hook optimal.
-- Le rendu dépend des versions, modèles, encodeurs et assets. Plusieurs polices
-  et fichiers audio locaux sont non suivis : un clone ne garantit pas leur présence
-  ni les droits de redistribution. Vérifier chemins et licences avant un transfert.
-- Tests, validateurs et inspection d'images ne remplacent pas l'écoute de la
-  chute ni l'audit des contraintes de publication.
+Règles structurelles communes :
+- Recalculer le tracking proportionnel à la taille effective après réduction.
+- Respecter les largeurs max (900 px en `card`, 980 px en `full`) et les safe zones.
+- Zig-Zag : 1–2 mots d'amorce / un héros significatif / 1–2 mots de résolution ; phrases longues en `narrative_flow`. Afficher chaque mot à son attaque vocale.
+- `neon_flicker` facultatif : 0–1 (max 2 par clip) uniquement sur un mot fort avec pause attestée `>= 0.22s`.

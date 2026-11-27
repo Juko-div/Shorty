@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-import imageio_ffmpeg
+from tools.ffmpeg import get_ffmpeg_exe
 
 KINETIC_STYLE_PATH = Path(__file__).resolve().parents[1] / "styles" / "kinetic.json"
 _KINETIC_STYLE_CACHE: Optional[Dict[str, Any]] = None
@@ -130,24 +130,38 @@ class KineticSubtitleRenderer:
             "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
         ]
         self.font_cache: Dict[Tuple[str, int], ImageFont.FreeTypeFont] = {}
-        self.ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        self.ffmpeg_exe = get_ffmpeg_exe()
         self.root_dir = Path(__file__).resolve().parents[1]
 
-    def _resolve_font_path(self, font_path: str) -> str:
+    def _resolve_font_path(self, font_path: str) -> Optional[str]:
         if os.path.exists(font_path):
             return font_path
         alt = self.root_dir / font_path
         if alt.exists():
             return str(alt)
-        fallback = self.root_dir / "assets/fonts/Roboto-Bold.ttf"
-        return str(fallback) if fallback.exists() else font_path
+        lower_p = str(font_path).lower()
+        if "yellowtail" in lower_p or "script" in lower_p:
+            fallbacks = ["Caveat-Bold.ttf", "InstrumentSerif-Italic.ttf", "Inter-Bold.ttf"]
+        else:
+            fallbacks = ["Roboto-Bold.ttf", "Inter-Bold.ttf", "Helvetica-Bold.ttf", "GoogleSans-Bold.ttf"]
+        for fb in fallbacks:
+            cand = self.root_dir / "assets" / "fonts" / fb
+            if cand.exists():
+                return str(cand)
+        return None
 
     def get_font(self, font_path: str, size: float) -> ImageFont.FreeTypeFont:
         size_int = max(10, int(round(size)))
         key = (font_path, size_int)
         if key not in self.font_cache:
             resolved = self._resolve_font_path(font_path)
-            self.font_cache[key] = ImageFont.truetype(resolved, size_int)
+            if resolved:
+                try:
+                    self.font_cache[key] = ImageFont.truetype(resolved, size_int)
+                except OSError:
+                    self.font_cache[key] = ImageFont.load_default()
+            else:
+                self.font_cache[key] = ImageFont.load_default()
         return self.font_cache[key]
 
     def measure_text_width(self, font: ImageFont.FreeTypeFont, text: str, letter_spacing: float = 0.0) -> int:

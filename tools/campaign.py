@@ -97,11 +97,11 @@ def apply_campaign_and_layout_defaults(
     if campaign_data:
         if not is_json:
             print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
-        if "min_duration" in campaign_data and getattr(args, "min_duration", None) in (15.0, 30.0):
+        if "min_duration" in campaign_data and getattr(args, "min_duration", None) in (None, 15.0, 30.0):
             args.min_duration = campaign_data["min_duration"]
-        if "max_duration" in campaign_data and getattr(args, "max_duration", None) == 60.0:
+        if "max_duration" in campaign_data and getattr(args, "max_duration", None) in (None, 60.0):
             args.max_duration = campaign_data["max_duration"]
-        if "sub_template" in campaign_data and getattr(args, "sub_template", "karaoke") == "karaoke":
+        if "sub_template" in campaign_data and getattr(args, "sub_template", "karaoke") in (None, "karaoke"):
             args.sub_template = campaign_data["sub_template"]
         if getattr(args, "duo_mode", None) is None and "duo_mode" in campaign_data:
             args.duo_mode = campaign_data["duo_mode"]
@@ -109,13 +109,13 @@ def apply_campaign_and_layout_defaults(
             args.no_title = True
         if campaign_data.get("bleep"):
             args.bleep = True
-        if campaign_data.get("bleep_sound"):
+        if campaign_data.get("bleep_sound") and getattr(args, "bleep_sound", "duck") in (None, "duck"):
             args.bleep_sound = campaign_data.get("bleep_sound")
         if campaign_data.get("money_sfx"):
             args.money_sfx = True
         if campaign_data.get("initial_prompt") and not getattr(args, "prompt", None):
             args.prompt = campaign_data.get("initial_prompt")
-        if campaign_data.get("genre") and getattr(args, "genre", "auto") == "auto":
+        if campaign_data.get("genre") and getattr(args, "genre", "auto") in (None, "auto"):
             args.genre = campaign_data.get("genre")
 
     if getattr(args, "mode", None) is None:
@@ -130,7 +130,7 @@ def apply_campaign_and_layout_defaults(
     if t_dur is None and campaign_data:
         t_dur = campaign_data.get("title_duration")
 
-    fmt_mode, fmt_duo, _, args.title_duration, fmt_warnings = validate_and_sanitize_layout_options(
+    fmt_mode, fmt_duo, fmt_enable_title, args.title_duration, fmt_warnings = validate_and_sanitize_layout_options(
         mode=args.mode,
         duo_mode=getattr(args, "duo_mode", "speaker"),
         enable_title=not getattr(args, "no_title", False),
@@ -141,6 +141,8 @@ def apply_campaign_and_layout_defaults(
             print(f"⚠️ [Shorty Formats] {w}")
     args.mode = fmt_mode
     args.duo_mode = fmt_duo
+    if not fmt_enable_title:
+        args.no_title = True
 
     watermark_path = getattr(args, "watermark", None)
     watermark_config = None
@@ -152,16 +154,28 @@ def apply_campaign_and_layout_defaults(
         elif isinstance(wm_info, str):
             watermark_path = watermark_path or wm_info
 
+    end_cta = getattr(args, "end_cta", None)
+    if end_cta is None and campaign_data:
+        end_cta = campaign_data.get("end_cta")
+
     guest_name = getattr(args, "guest_name", None)
     if guest_name is None and campaign_data:
         guest_name = campaign_data.get("guest_name")
 
+    permanent_title_modes = {
+        "tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars",
+        "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
+    }
+    resolved_title_duration = None if args.mode.lower() in permanent_title_modes else args.title_duration
+
     return {
         "mode": args.mode,
         "duo_mode": args.duo_mode,
-        "title_duration": None if args.mode.lower() in ["tri-zone", "smart", "1:1", "square"] else args.title_duration,
+        "enable_title": fmt_enable_title,
+        "title_duration": resolved_title_duration,
         "watermark_path": watermark_path,
         "watermark_config": watermark_config,
+        "end_cta": end_cta,
         "guest_name": guest_name,
         "exposure": getattr(args, "exposure", None) if getattr(args, "exposure", None) is not None else (campaign_data.get("exposure") if campaign_data else None),
         "sharpen": getattr(args, "sharpen", False) or (campaign_data.get("sharpen", False) if campaign_data else False),

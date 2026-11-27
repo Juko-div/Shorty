@@ -434,22 +434,6 @@ def create_title_overlay(
         img.save(str(out_path.resolve()), "PNG")
         return str(out_path.resolve())
 
-        space_w = draw.textlength(" ", font=font_main)
-        for h_line in headline_lines:
-            words_in_line = h_line.split()
-            cur_wx = float(left_x)
-            for w_idx, w in enumerate(words_in_line):
-                if w_idx > 0:
-                    cur_wx += space_w
-                clean_w = re.sub(r"[^\w]", "", w).upper()
-                w_col = accent_color if clean_w in kw_tokens else white_col
-                draw.text((cur_wx, cur_y), w, font=font_main, fill=w_col)
-                cur_wx += draw.textlength(w, font=font_main)
-            cur_y += line_h_main
-
-        img.save(str(out_path.resolve()), "PNG")
-        return str(out_path.resolve())
-
     # Découpage intelligent en tokens (mots et émojis Apple)
     tokens = split_title_tokens(clean_text)
     if not tokens:

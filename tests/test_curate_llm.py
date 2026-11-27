@@ -106,7 +106,8 @@ class TestCurateLLM(unittest.TestCase):
             self.assertEqual(saved_plan["status"], "approved")
 
     def test_cli_curate_json_command(self):
-        """Vérifie que la commande 'curate --json' émet un JSON pur pour les agents hôtes."""
+        """Vérifie que la commande 'curate --json' prépare la délégation sous-agent zéro-API en JSON pur."""
+        import os
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp = Path(tmp_dir)
             video = tmp / "video.mp4"
@@ -115,20 +116,28 @@ class TestCurateLLM(unittest.TestCase):
             transcript.write_text(json.dumps({"duration": 30.0, "segments": []}), encoding="utf-8")
 
             captured = io.StringIO()
-            with patch("sys.stdout", captured), \
-                 patch("tools.cli.resolve_video_path", return_value=str(video)), \
-                 patch("tools.curate_llm.get_gemini_api_key", return_value=None):
-                args = self.parser.parse_args([
-                    "curate", str(video),
-                    "--transcript", str(transcript),
-                    "--json"
-                ])
-                args.func(args)
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                with patch("sys.stdout", captured), \
+                     patch("tools.cli.resolve_video_path", return_value=str(video)):
+                    args = self.parser.parse_args([
+                        "curate", str(video),
+                        "--transcript", str(transcript),
+                        "--json"
+                    ])
+                    args.func(args)
+            finally:
+                os.chdir(old_cwd)
 
             output = captured.getvalue().strip()
             data = json.loads(output)
-            self.assertIn("status", data)
-            self.assertEqual(data["status"], "api_unavailable")
+            self.assertEqual(data["status"], "delegation_required")
+            self.assertTrue(data["delegation_required"])
+            self.assertEqual(data["delegate_to"], "shortform-curator")
+            self.assertTrue(Path(data["curator_prompt_path"]).exists())
+            self.assertTrue(Path(data["curation_view_path"]).exists())
+            self.assertTrue(Path(data["request_path"]).exists())
 
 
 if __name__ == "__main__":

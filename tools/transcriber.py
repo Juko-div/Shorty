@@ -13,7 +13,6 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from typing import Dict, Any, Optional, Union
-import numpy as np
 
 if sys.platform == "win32":
     try:
@@ -25,12 +24,13 @@ if sys.platform == "win32":
 from tools.ffmpeg import run_ffmpeg, get_ffmpeg_exe
 from config import DEFAULT_TEMP_DIR, DEFAULT_WHISPER_MODEL, DEFAULT_WHISPER_BEAM_SIZE, DEFAULT_GEMINI_MODEL
 
-def extract_audio_waveform(video_path: str | Path) -> np.ndarray:
+def extract_audio_waveform(video_path: str | Path) -> Any:
     """
     Extrait la piste audio d'une vidéo directement en mémoire vive (RAM)
     sous forme d'un tableau NumPy float32 normalisé [-1.0, 1.0] à 16 kHz Mono.
     Élimine 100% des I/O disque (zéro fichier WAV écrit sur le SSD).
     """
+    import numpy as np
     v_path = Path(video_path)
     if not v_path.exists():
         raise FileNotFoundError(f"Vidéo introuvable : {v_path}")
@@ -124,7 +124,7 @@ def refine_transcript_with_gemini(
     transcript_data: Dict[str, Any],
     api_key: Optional[str] = None,
     model_name: str = DEFAULT_GEMINI_MODEL,
-    batch_size: int = 4
+    batch_size: int = 25
 ) -> Dict[str, Any]:
     """
     Supervision sémantique Gemini Flash (Chantier Transcription Hybride).
@@ -144,6 +144,9 @@ def refine_transcript_with_gemini(
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
 
     total_corrections = 0
+    succeeded_batches = 0
+    failed_batches = 0
+    last_error = None
     # Traitement par blocs de segments pour optimiser la latence réseau
     for b_start in range(0, len(segments), batch_size):
         b_segments = segments[b_start : b_start + batch_size]
@@ -187,10 +190,11 @@ def refine_transcript_with_gemini(
                 headers={"Content-Type": "application/json"},
                 method="POST"
             )
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 resp_json = json.loads(resp.read().decode("utf-8"))
                 out_text = resp_json["candidates"][0]["content"]["parts"][0]["text"]
                 out_data = json.loads(out_text)
+                succeeded_batches += 1
 
                 for s_res in out_data.get("segments", []):
                     target_idx = s_res.get("seg_idx")
@@ -204,18 +208,31 @@ def refine_transcript_with_gemini(
                                     orig_words[i]["word"] = corr_words[i]
                                     total_corrections += 1
                             seg["text"] = " ".join(corr_words)
-        except Exception:
-            pass
+        except Exception as err:
+            failed_batches += 1
+            last_error = str(err)
+            # Arrêt rapide sur erreur critique de modèle / authentification pour éviter N timeouts
+            if any(code in last_error for code in ("404", "401", "403", "API_KEY_INVALID")):
+                print(f"[Shorty Gemini Refiner] ⚠️ API Gemini indisponible ({last_error}). Supervision ignorée, transcript Whisper conservé.")
+                break
 
-    if total_corrections > 0:
-        print(f"[Shorty Gemini Refiner] ✨ {total_corrections} mots corrigés et confirmés par Gemini Flash (timestamps 100% préservés) !")
+    if succeeded_batches == 0 and failed_batches > 0:
+        print(f"[Shorty Gemini Refiner] ⚠️ Aucun bloc audité ({failed_batches} échec(s) : {last_error}). Transcript Whisper conservé tel quel.")
+    elif total_corrections > 0:
+        warn_suffix = f" ({failed_batches} bloc(s) ignoré(s))" if failed_batches > 0 else ""
+        print(f"[Shorty Gemini Refiner] ✨ {total_corrections} mots corrigés par {model_name}{warn_suffix} (timestamps 100% préservés) !")
     else:
-        print(f"[Shorty Gemini Refiner] ✅ Transcript audité par Gemini Flash : exactitude confirmée à 100%.")
+        warn_suffix = f" ({failed_batches} bloc(s) ignoré(s))" if failed_batches > 0 else ""
+        print(f"[Shorty Gemini Refiner] ✅ Transcript audité par {model_name}{warn_suffix} : aucune correction requise.")
 
     return transcript_data
 
 
-def parse_youtube_json3(json3_path: Union[str, Path], duration: Optional[float] = None) -> Dict[str, Any]:
+def parse_youtube_json3(
+    json3_path: Union[str, Path],
+    duration: Optional[float] = None,
+    language: Optional[str] = None
+) -> Dict[str, Any]:
     """
     Parse le format de sous-titres YouTube json3 en dictionnaire de transcription
     compatible à 100% avec le format Shorty AI (mot-à-mot et segments).
@@ -284,8 +301,18 @@ def parse_youtube_json3(json3_path: Union[str, Path], duration: Optional[float] 
 
     max_dur = duration if duration else (segments[-1]["end"] if segments else 0.0)
 
+    # Inférence légère de la langue depuis le nom de fichier (ex: video.fr.json3) si non fournie
+    resolved_lang = language
+    if not resolved_lang:
+        stem_parts = Path(json3_path).name.split(".")
+        if len(stem_parts) >= 3 and 2 <= len(stem_parts[-2]) <= 5:
+            cand_lang = stem_parts[-2].lower().split("-")[0]
+            if cand_lang.isalpha():
+                resolved_lang = cand_lang
+    resolved_lang = resolved_lang or "en"
+
     return {
-        "language": "en",
+        "language": resolved_lang,
         "language_probability": 1.0,
         "duration": round(max_dur, 2),
         "source": "youtube_captions",
@@ -295,13 +322,13 @@ def parse_youtube_json3(json3_path: Union[str, Path], duration: Optional[float] 
 
 
 def transcribe_audio(
-    audio_source: Union[str, Path, np.ndarray],
+    audio_source: Union[str, Path, Any],
     model_size: str = DEFAULT_WHISPER_MODEL,
     language: Optional[str] = None,
     output_json_path: Optional[str | Path] = None,
     beam_size: int = DEFAULT_WHISPER_BEAM_SIZE,
     initial_prompt: Optional[str] = None,
-    gemini_refine: bool = True
+    gemini_refine: bool = False
 ) -> Dict[str, Any]:
     """
     Transcrit un fichier audio ou un tableau NumPy en mémoire avec faster-whisper.
@@ -309,7 +336,7 @@ def transcribe_audio(
     """
     from faster_whisper import WhisperModel
 
-    if isinstance(audio_source, np.ndarray):
+    if not isinstance(audio_source, (str, Path)):
         audio_input = audio_source
         source_name = f"Buffer RAM ({len(audio_source)/16000:.1f}s)"
     else:
@@ -413,12 +440,15 @@ def process_video_to_transcript(
     force_recompute: bool = False,
     beam_size: int = DEFAULT_WHISPER_BEAM_SIZE,
     initial_prompt: Optional[str] = None,
-    gemini_refine: bool = True
+    gemini_refine: bool = False,
+    use_youtube_subs: bool = False
 ) -> Dict[str, Any]:
     """
     Pipeline complet haute performance : Vidéo -> Décodage Audio RAM -> Transcription Whisper -> Supervision Gemini -> JSON.
     Élimine les fichiers WAV intermédiaires sur le disque avec repli automatique si nécessaire.
     Gère la mise en cache pour ne pas recalculer inutilement.
+    Les sous-titres YouTube .json3 ne court-circuitent plus Whisper par défaut (opt-in via use_youtube_subs=True)
+    afin de garantir une ponctuation fiable et des timestamps mot-à-mot précis.
     """
     v_path = Path(video_path)
     if output_json is None:
@@ -437,29 +467,30 @@ def process_video_to_transcript(
         except Exception:
             pass
 
-    # 2. Priorité 1 : Sous-titres natifs YouTube (json3 instantanés propres à cette vidéo)
-    yt_candidates = (
-        list(v_path.parent.glob(f"{v_path.stem}*.json3")) +
-        list(DEFAULT_TEMP_DIR.glob(f"{v_path.stem}*.json3"))
-    )
-    if yt_candidates:
-        cand = yt_candidates[0]
-        try:
-            from tools.ffmpeg import get_video_metadata
-            v_meta = get_video_metadata(str(v_path))
-            parsed = parse_youtube_json3(cand, duration=v_meta.get("duration"))
-            max_w_end = max((w.get("end", 0.0) for w in parsed.get("words", [])), default=0.0)
-            v_dur = float(v_meta.get("duration") or 0.0)
-            if v_dur <= 0 or abs(max_w_end - v_dur) <= max(15.0, v_dur * 0.15):
-                print(f"[Shorty Transcriber] 🎯 Priorité 1 (YouTube) : Sous-titres natifs détectés ({cand.name})...")
-                if gemini_refine:
-                    parsed = refine_transcript_with_gemini(parsed)
-                with open(target_json, "w", encoding="utf-8") as f:
-                    json.dump(parsed, f, ensure_ascii=False, indent=2)
-                print(f"[Shorty Transcriber] ⚡ Transcription instantanée finalisée ({len(parsed['words'])} mots) dans {target_json.name} !")
-                return parsed
-        except Exception as e:
-            print(f"[Shorty Transcriber] ⚠️ Erreur conversion sous-titres YouTube : {e}")
+    # 2. Optionnel (opt-in) : Sous-titres natifs YouTube (json3)
+    if use_youtube_subs:
+        yt_candidates = (
+            list(v_path.parent.glob(f"{v_path.stem}*.json3")) +
+            list(DEFAULT_TEMP_DIR.glob(f"{v_path.stem}*.json3"))
+        )
+        if yt_candidates:
+            cand = yt_candidates[0]
+            try:
+                from tools.ffmpeg import get_video_metadata
+                v_meta = get_video_metadata(str(v_path))
+                parsed = parse_youtube_json3(cand, duration=v_meta.get("duration"), language=language)
+                max_w_end = max((w.get("end", 0.0) for w in parsed.get("words", [])), default=0.0)
+                v_dur = float(v_meta.get("duration") or 0.0)
+                if v_dur <= 0 or abs(max_w_end - v_dur) <= max(15.0, v_dur * 0.15):
+                    print(f"[Shorty Transcriber] 🎯 Mode YouTube JSON3 activé ({cand.name})...")
+                    if gemini_refine:
+                        parsed = refine_transcript_with_gemini(parsed)
+                    with open(target_json, "w", encoding="utf-8") as f:
+                        json.dump(parsed, f, ensure_ascii=False, indent=2)
+                    print(f"[Shorty Transcriber] ⚡ Transcription JSON3 finalisée ({len(parsed['words'])} mots) dans {target_json.name} !")
+                    return parsed
+            except Exception as e:
+                print(f"[Shorty Transcriber] ⚠️ Erreur conversion sous-titres YouTube : {e}")
 
     # 3. Priorité 2 & 3 : Décodage audio et transcription Whisper local / API
     try:

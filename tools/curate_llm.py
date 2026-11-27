@@ -23,14 +23,18 @@ from tools.curation_guard import validate_curated_plan_strict
 
 
 CURATOR_PROMPT_TEMPLATE = """You are the shortform-curator expert agent for Shorty AI.
-Your exclusive mission is to review the complete word-by-word transcript and select the highest retention video clips for vertical Shorts/Reels/TikToks.
+Your exclusive mission is to review the complete transcript and select the highest retention video clips for vertical Shorts/Reels/TikToks (Content Rewards quality).
+
+CAMPAIGN & EDITORIAL CONTEXT:
+{campaign_context}
 
 MANDATORY RULES:
-1. SELECTION & RETENTION:
-   - Identify distinct, self-contained local moments with a strong, immediate hook.
+1. SELECTION & RETENTION (2-STEP MENTAL FILTER):
+   - First scan the full transcript to identify strong candidate moments (immediate hook in 0-3s, tension/contrast/humor/truth bomb, strong local payoff).
+   - Keep ONLY the highest quality candidates; never pad to reach the target count with weak or truncated passages.
    - Each clip must have a local resolution or payoff ('partial_local' or 'complete').
    - NEVER cut in the middle of a sentence, a thought, or an ongoing answer to a question.
-   - Respect duration bounds: each clip must be between {min_duration:.1f}s and {max_duration:.1f}s.
+   - Respect duration bounds strictly: each clip must be between {min_duration:.1f}s and {max_duration:.1f}s.
 2. TITLE CONSTRAINTS:
    - Write a compelling hook_title for each clip.
    - Title MUST be between 2 and 6 words, and MAXIMUM 42 characters.
@@ -39,7 +43,7 @@ MANDATORY RULES:
    - Set requires_external_context: false and cuts_required_response: false.
    - Explain your concrete reasoning in 'title_reason', 'local_idea', 'payoff', and 'ending_reason'.
 4. TARGET COUNT:
-   - Select up to {count} clips that satisfy all rules. If fewer segments meet high quality standards, return only the truly viable ones. Quality over quantity.
+   - Select up to {count} clips that satisfy all rules. Quality over quantity.
 
 OUTPUT FORMAT:
 Return strict valid JSON matching this schema:
@@ -65,20 +69,59 @@ FULL TRANSCRIPT WITH TIMESTAMPS:
 """
 
 
-def _format_transcript_for_prompt(transcript_data: Dict[str, Any], max_chars: int = 120000) -> str:
-    """Met en forme les segments et mots horodatés pour le prompt LLM."""
+def _build_campaign_context(campaign_data: Optional[Dict[str, Any]], genre: str = "auto") -> str:
+    """Construit le bloc de contexte éditorial et règles de campagne pour le LLM."""
+    parts = [f"- Editorial genre: {genre}"]
+    if not campaign_data:
+        parts.append("- No specific sponsor campaign attached (standard viral short-form rules).")
+        return "\n".join(parts)
+
+    parts.append(f"- Campaign: {campaign_data.get('name') or campaign_data.get('id', 'custom')}")
+    if campaign_data.get("sponsor"):
+        parts.append(f"- Sponsor / Show: {campaign_data['sponsor']}")
+    if campaign_data.get("mentions"):
+        parts.append(f"- Mandatory mentions: {' '.join(campaign_data['mentions'])}")
+    rules = campaign_data.get("rules")
+    if isinstance(rules, dict) and rules:
+        if rules.get("preferred_styles"):
+            parts.append(f"- Preferred clip styles: {', '.join(map(str, rules['preferred_styles']))}")
+        for key in ("no_b_roll_irrelevant", "no_ad_style", "first_line_mention_mandatory", "platforms"):
+            if key in rules:
+                parts.append(f"- Rule {key}: {rules[key]}")
+    elif isinstance(rules, list) and rules:
+        for rule_item in rules:
+            parts.append(f"- Campaign rule: {rule_item}")
+    return "\n".join(parts)
+
+
+def _format_transcript_for_prompt(transcript_data: Dict[str, Any], max_chars: int = 240000) -> str:
+    """Met en forme les segments horodatés de façon compacte avec marqueurs de pauses pour couvrir même les longs podcasts."""
     lines = []
     segments = transcript_data.get("segments", [])
+    prev_end = None
     for seg in segments:
-        st = seg.get("start", 0.0)
-        et = seg.get("end", 0.0)
-        text = seg.get("text", "").strip()
-        lines.append(f"[{st:06.2f}s -> {et:06.2f}s] {text}")
+        st = float(seg.get("start", 0.0))
+        et = float(seg.get("end", st))
+        text = str(seg.get("text", "")).strip()
+        if not text:
+            continue
+        if prev_end is not None and (st - prev_end) >= 1.2:
+            lines.append(f"[pause {st - prev_end:.1f}s]")
+        lines.append(f"[{st:.2f}-{et:.2f}] {text}")
+        prev_end = et
 
     full_text = "\n".join(lines)
     if len(full_text) > max_chars:
-        # En cas de vidéo exceptionnellement longue (> 2h), échantillonner les timestamps
-        full_text = full_text[:max_chars] + "\n... [Transcript truncated for size]"
+        # Couverture équilibrée début + milieu + fin plutôt que troncature brutale de la 2e moitié
+        slice_size = max_chars // 3
+        mid_start = max(slice_size, (len(full_text) - slice_size) // 2)
+        full_text = (
+            full_text[:slice_size]
+            + "\n... [middle excerpt] ...\n"
+            + full_text[mid_start : mid_start + slice_size]
+            + "\n... [ending excerpt] ...\n"
+            + full_text[-slice_size:]
+        )
     return full_text
 
 
@@ -160,9 +203,11 @@ def curate_transcript_with_llm(
             "clips": []
         }
 
-    # Appel de l'API Gemini Flash
+    # Appel de l'API Gemini Flash avec contexte complet de campagne et genre
     formatted_transcript = _format_transcript_for_prompt(t_data)
+    campaign_context = _build_campaign_context(camp_data, genre)
     prompt = CURATOR_PROMPT_TEMPLATE.format(
+        campaign_context=campaign_context,
         min_duration=min_duration,
         max_duration=max_duration,
         count=count,
@@ -243,7 +288,7 @@ def curate_transcript_with_llm(
     plan_file = destination_folder / "plan.json"
     plan_file.write_text(json.dumps(plan_data, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    report = validate_curated_plan_strict(plan_file, v_path)
+    report = validate_curated_plan_strict(plan_file, v_path, min_duration=min_duration, max_duration=max_duration)
 
     # Si le guardrail signale des corrections suggérées (ex: mot coupé à la frame près), les appliquer
     if not report["valid"] and report.get("diagnostics"):
@@ -264,7 +309,7 @@ def curate_transcript_with_llm(
 
         if corrected:
             plan_file.write_text(json.dumps(plan_data, indent=2, ensure_ascii=False), encoding="utf-8")
-            report = validate_curated_plan_strict(plan_file, v_path)
+            report = validate_curated_plan_strict(plan_file, v_path, min_duration=min_duration, max_duration=max_duration)
 
     return {
         "status": "success" if report["valid"] else "needs_review",

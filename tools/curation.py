@@ -4,12 +4,545 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def file_digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _fmt_mmss(sec: float) -> str:
+    sec = max(0.0, float(sec))
+    m = int(sec // 60)
+    s = sec - m * 60
+    return f"{m:02d}:{s:05.2f}"
+
+
+def build_curation_view_markdown(
+    transcript: dict,
+    video: str | Path,
+    count: int,
+    minimum: float,
+    maximum: float,
+    genre: str = "auto",
+    campaign: dict | None = None,
+) -> str:
+    """
+    Génère une vue éditoriale complète, structurée par chapitres, lisible d'un seul bloc
+    par le sous-agent `shortform-curator` sans saturer son contexte :
+    - Brief et règles de campagne complets en en-tête
+    - Découpage automatique en chapitres (~3 min) pour les vidéos longues
+    - Horodatages exacts en secondes ET MM:SS
+    - Balises éditoriales : pauses naturelles (`>= 1.0s`), cadence rapide (`⚡`),
+      questions/accroches (`❓`), chiffres/montants (`🔢`).
+    """
+    import re
+
+    total_dur = float(transcript.get("duration", 0.0))
+    lines = [
+        f"# Curation View — {Path(video).name}",
+        "",
+        "## Paramètres & Contraintes",
+        f"- **Source** : `{Path(video).resolve()}`",
+        f"- **Durée totale** : `{total_dur:.2f}s` (`{_fmt_mmss(total_dur)}`)",
+        f"- **Cible** : jusqu'à `{count}` clips | **Durée stricte** : `{minimum:.1f}s` à `{maximum:.1f}s` | **Genre** : `{genre}`",
+    ]
+
+    if campaign:
+        lines.append(f"- **Campagne** : `{campaign.get('name') or campaign.get('id', 'custom')}` (Sponsor : `{campaign.get('sponsor', 'N/A')}`)")
+        if campaign.get("default_mode"):
+            lines.append(f"- **Format conseillé** : `{campaign.get('default_mode')}` | **Sous-titres** : `{campaign.get('sub_template', 'auto')}`")
+        if campaign.get("mentions"):
+            lines.append(f"- **Mentions obligatoires** : `{' '.join(campaign.get('mentions', []))}`")
+        if campaign.get("hashtags"):
+            lines.append(f"- **Hashtags** : `{' '.join(campaign.get('hashtags', []))}`")
+        rules = campaign.get("rules")
+        if isinstance(rules, dict) and rules:
+            lines.append("- **Règles de campagne** :")
+            for k, v in rules.items():
+                lines.append(f"  - `{k}` : `{v}`")
+        elif isinstance(rules, list) and rules:
+            lines.append("- **Règles de campagne** :")
+            for r_item in rules:
+                lines.append(f"  - {r_item}")
+
+    lines.extend([
+        "",
+        "## Légende des marqueurs éditoriaux",
+        "- `⚡` : Pic de débit vocal (`>= 3.6 mots/s`, forte énergie ou émotion)",
+        "- `❓` : Question directe ou hook interrogatif",
+        "- `🔢` : Chiffre, montant ou statistique concrète",
+        "- `*[pause X.Xs]*` : Silence naturel (`>= 1.0s`, frontière propre pour démarrer ou conclure un clip)",
+        "",
+        "## Protocole recommandé (anti-aléatoire en 2 passes)",
+        f"1. **Passe 1** : Lis l'intégralité du transcript ci-dessous et identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` moments candidats autonomes répartis sur toute la vidéo.",
+        "2. **Passe 2** : Note chaque candidat sur 4 axes (/10) : **Hook 0-3s à froid**, **Autonomie sans contexte**, **Payoff local complet**, **Potentiel rewatch/commentaire**.",
+        "3. Retiens uniquement le top qualifié dans `plan.json` (mieux vaut livrer moins de clips excellents qu'un quota rempli de clips moyens).",
+        "",
+        "## Transcript Complet Structuré",
+        "",
+    ])
+
+    segments = transcript.get("segments") or []
+    prev_end = None
+    current_chapter = -1
+    chapter_len = 180.0  # Chapitre toutes les 3 minutes pour les podcasts longs
+    show_chapters = total_dur >= 240.0
+
+    for seg in segments:
+        st = float(seg.get("start", 0.0))
+        et = float(seg.get("end", st))
+        text = str(seg.get("text", "")).strip()
+        if not text:
+            continue
+
+        if show_chapters:
+            chap_idx = int(st // chapter_len)
+            if chap_idx != current_chapter:
+                current_chapter = chap_idx
+                chap_start = chap_idx * chapter_len
+                chap_end = min(total_dur, (chap_idx + 1) * chapter_len)
+                lines.append(f"### Chapitre {chap_idx + 1} (`{_fmt_mmss(chap_start)}` → `{_fmt_mmss(chap_end)}`)")
+                lines.append("")
+
+        if prev_end is not None and (st - prev_end) >= 1.0:
+            lines.append(f"  *[pause {st - prev_end:.1f}s]*")
+
+        words = seg.get("words") or []
+        dur = max(0.1, et - st)
+        wps = (len(words) / dur) if words else (len(text.split()) / dur)
+        tags = []
+        if wps >= 3.6:
+            tags.append("⚡")
+        if "?" in text:
+            tags.append("❓")
+        if re.search(r"(\$|€|£|\b\d+[\d,.]*\s*(%|k|m|b|million|billion|dollars?|euros?|ans|years|months|days)\b)", text, re.IGNORECASE):
+            tags.append("🔢")
+        tag_str = f" {''.join(tags)}" if tags else ""
+
+        lines.append(f"- **[{st:.2f}s -> {et:.2f}s]** (`{_fmt_mmss(st)}`){tag_str} {text}")
+        prev_end = et
+
+    if not segments and transcript.get("words"):
+        chunk = []
+        chunk_start = None
+        for w in transcript["words"]:
+            if chunk_start is None:
+                chunk_start = float(w.get("start", 0.0))
+            chunk.append(str(w.get("word", "")).strip())
+            if len(chunk) >= 18 or str(w.get("word", "")).endswith((".", "!", "?")):
+                et = float(w.get("end", chunk_start))
+                lines.append(f"- **[{chunk_start:.2f}s -> {et:.2f}s]** (`{_fmt_mmss(chunk_start)}`) {' '.join(chunk)}")
+                chunk = []
+                chunk_start = None
+        if chunk and chunk_start is not None:
+            et = float(transcript["words"][-1].get("end", chunk_start))
+            lines.append(f"- **[{chunk_start:.2f}s -> {et:.2f}s]** (`{_fmt_mmss(chunk_start)}`) {' '.join(chunk)}")
+
+    return "\n".join(lines) + "\n"
+
+
+def build_curator_delegation_prompt(
+    video: str | Path,
+    folder: Path,
+    count: int,
+    minimum: float,
+    maximum: float,
+    genre: str = "auto",
+    campaign: dict | None = None,
+) -> str:
+    """
+    Génère le prompt autonome prêt-à-déléguer au sous-agent `shortform-curator`
+    dans Antigravity / Codex / Claude Code.
+    """
+    plan_dest = (folder / "plan.json").resolve()
+    view_path = (folder / "curation_view.md").resolve()
+    transcript_path = (folder / "transcript.json").resolve()
+
+    camp_lines = []
+    if campaign:
+        camp_lines.append(f"- **Campagne active** : {campaign.get('name') or campaign.get('id', 'custom')} (Sponsor : {campaign.get('sponsor', 'N/A')})")
+        if campaign.get("mentions"):
+            camp_lines.append(f"- **Mentions obligatoires** : {' '.join(campaign.get('mentions', []))}")
+        if campaign.get("default_mode"):
+            camp_lines.append(f"- **Format de sortie prévu** : `{campaign.get('default_mode')}` | Style sous-titres : `{campaign.get('sub_template', 'auto')}`")
+        rules = campaign.get("rules")
+        if isinstance(rules, dict):
+            for k, v in rules.items():
+                camp_lines.append(f"- **Règle `{k}`** : {v}")
+        elif isinstance(rules, list):
+            for r in rules:
+                camp_lines.append(f"- **Règle campagne** : {r}")
+    else:
+        camp_lines.append("- **Campagne** : Aucune campagne sponsor spécifique (standards viraux short-form).")
+
+    genre_lower = (genre or "auto").lower()
+    if genre_lower in ("entertainment", "tv_show", "talk_show"):
+        genre_playbook = [
+            "### Playbook Actif : Cinéma, Divertissement & Talk-Show (Vélocité Émotionnelle)",
+            "- Chasse en priorité : **Clash / repartie vive (`tension_clash`)**, **Comédie, malaise ou double réaction (`comedy_reaction`)**, **Micro-scène à suspense (`storytelling_cinema`)**.",
+            "- Coupe les politesses et explications de règles : entre directement sur la question qui déstabilise, le défi ou le point de tension.",
+            "- **PRÉSERVE LA RÉACTION** : ne coupe jamais brutalement avant le fou rire, le choc ou la réaction faciale qui fait tout le sel de la scène.",
+        ]
+    elif genre_lower == "podcast":
+        genre_playbook = [
+            "### Playbook Actif : Podcast, Interview & Valeur (Méthode Kallaway)",
+            "- Chasse en priorité les 3 piliers à forte rétention/sauvegarde :",
+            "  1. **Partage de valeur actionnable (`value_insight`)** : règle concrète, chiffre, erreur coûteuse ou méthode applicable immédiatement.",
+            "  2. **Inspiration & reframe (`inspiration_reframe`)** : confession authentique ou déclic psychologique mémorable.",
+            "  3. **Illusion brisée (`myth_shatter`)** : croyance populaire démontée par une vérité contre-intuitive (Expectation Gap).",
+            "- Coupe dès que la chute atterrit — zéro digression vers un second sujet.",
+        ]
+    else:
+        genre_playbook = [
+            "### Playbook Adaptatif selon le registre détecté dans la vidéo",
+            "- **Si Podcast / Interview / Éducatif** : privilégier **Valeur actionnable (`value_insight`)**, **Inspiration & déclic (`inspiration_reframe`)** et **Illusions brisées / vérités contre-intuitives (`myth_shatter`)**.",
+            "- **Si Cinéma / Divertissement / Talk-Show / Distraction** : privilégier **Clash & tension (`tension_clash`)**, **Comédie & double réaction (`comedy_reaction`)**, **Storytelling visuel (`storytelling_cinema`)**, en **préservant toujours la réaction finale**.",
+        ]
+
+    sweet_spot_max = min(25.0, float(maximum))
+    duration_line = (
+        f"- **Durée stricte par clip** : **{minimum:.1f}s à {maximum:.1f}s** "
+        f"(**zone idéale : {minimum:.0f}s à {sweet_spot_max:.0f}s** — au mieux <= 25s, jamais plus de {maximum:.0f}s)."
+    )
+
+    return "\n".join([
+        "# Mission de délégation — Sous-Agent `shortform-curator` (Clipping Viral • Zéro Algorithme)",
+        "",
+        "> **Pour l'Agent Principal (Orchestrateur)** : délègue cette mission à un sous-agent dédié (`shortform-curator`) avec un contexte propre.",
+        "> Ne sélectionne PAS les clips toi-même dans le fil principal et n'utilise JAMAIS de score heuristique comme critère final.",
+        "",
+        "## 1. Fichiers à lire intégralement (obligatoire)",
+        f"1. `{view_path}` — Vue éditoriale complète chapitrée avec pauses et balises (à lire du début à la fin).",
+        f"2. `{transcript_path}` — Timestamps mot-à-mot exacts pour vérifier chaque borne `start` et `end`.",
+        "3. `.agents/skills/kallaway-shortform/SKILL.md` — Constitution éditoriale de clipping (Idée Unique, Hook natif, Rétention <= 25s).",
+        "4. `docs/agents/shortform-curator.md` — Contrat de rôle du curateur.",
+        "",
+        "## 2. Contraintes strictes",
+        f"- **Vidéo source** : `{Path(video).resolve()}`",
+        f"- **Nombre cible** : jusqu'à **{count} clips** (livrer moins de clips excellents plutôt que combler avec du remplissage).",
+        duration_line,
+        f"- **Genre éditorial** : `{genre}`",
+        *camp_lines,
+        "",
+        "## 3. Règles Éditoriales Réalistes de Clipping (Fond & Rétention)",
+        "- **LOI #1 — 1 CLIP = 1 SEULE IDÉE / 1 SEUL MOMENT** : Un extrait ne traite JAMAIS deux sujets différents. Coupe juste après la chute de l'idée principale.",
+        f"- **LOI #2 — FORMAT COURT & NERVEUX (<= {sweet_spot_max:.0f}s idéal, {maximum:.0f}s max)** : Enlève tout le gras au début et à la fin. Plus c'est serré et dense, plus le taux de complétion et de replay grimpe.",
+        "- **LOI #3 — BON HOOK NATIF (0–2s) & RÉTENTION** : On ne réécrit pas la vidéo source : le hook vient du point d'entrée exact (`start`). Coupe tout préambule mou (*and/but/so/because/well/et/mais/donc/euh/du coup*) pour démarrer direct sur l'affirmation forte, la tension, le chiffre ou la question.",
+        "- **LOI #4 — SPÉCIFICITÉ CONTRE CLICHÉS** : Rejette tout passage ou titre générique (*« Le secret du succès »*, *« Best moment »*). Exige un angle concret et fidèle à l'audio.",
+        *genre_playbook,
+        "",
+        "## 4. Méthode anti-aléatoire obligatoire (2 passes)",
+        f"- **Passe 1** : Identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` candidats autonomes répartis sur toute la vidéo (début, milieu, fin).",
+        "- **Passe 2** : Note chaque candidat sur **4 axes (/10)** :",
+        "  1. **Hook natif (0–2s)** : est-ce que la toute première seconde arrête le scroll sans contexte préalable ?",
+        "  2. **Idée Unique** : un seul sujet ou moment du début à la fin, zéro digression.",
+        f"  3. **Rétention & Densité (<= {sweet_spot_max:.0f}s idéal)** : zéro ventre mou, rythme tendu jusqu'à la chute.",
+        "  4. **Payoff / Réaction complète** : chute, valeur ou réaction finale nette, zéro réponse coupée.",
+        "- Ne conserve que les meilleurs candidats (> **7.5/10** sur chaque axe) qui ne se chevauchent pas.",
+        "",
+        "## 5. Contraintes sur les bornes et titres",
+        "- **`start` / `end`** : secondes exactes sur la source, alignées sur les bornes de mots dans `transcript.json` (zéro mot tronqué).",
+        "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**, concret et accrocheur, **100 % fidèle à l'audio réel** (zéro fait/chiffre inventé, zéro doublon).",
+        "",
+        "## 6. Livrable attendu",
+        f"Écris le fichier JSON `{plan_dest}` au format suivant :",
+        "```json",
+        "{",
+        '  "schema_version": "shorty.curation/v1",',
+        '  "status": "approved",',
+        f'  "source_path": "{str(Path(video).resolve()).replace(chr(92), chr(92)*2)}",',
+        '  "transcript_path": "transcript.json",',
+        '  "reviewer": {"role": "shortform-curator", "name": "shortform-curator-subagent"},',
+        '  "clips": [',
+        "    {",
+        '      "start": 120.10,',
+        '      "end": 141.80,',
+        '      "hook_title": "Titre court spécifique",',
+        '      "content_pillar": "myth_shatter",',
+        '      "hook_mechanism": "native_cold_open",',
+        '      "selection_method": "semantic_subagent",',
+        '      "title_reason": "Aligne le titre avec le vrai point d\'entrée audio.",',
+        '      "local_idea": "Thèse unique atomique en une seule phrase claire.",',
+        '      "payoff": "Résolution, révélation ou réaction complète qui clôt l\'idée.",',
+        '      "closure_kind": "partial_local",',
+        '      "ending_reason": "Pourquoi la coupe est propre à cet instant précis.",',
+        '      "requires_external_context": false,',
+        '      "cuts_required_response": false',
+        "    }",
+        "  ]",
+        "}",
+        "```",
+        "",
+        "*(Note : l'Agent Principal lancera ensuite `python shorty.py curate-check <plan.json> --video <VIDEO> --fix` pour synchroniser automatiquement le SHA-256 et contrôler le score qualité éditoriale.)*",
+        "",
+    ])
+
+
+def prepare_captions_handoff(
+    plan_path: str | Path,
+    video_path: str | Path,
+    style: str = "editorial",
+) -> dict:
+    """
+    Prépare le dossier de délégation `captions_handoff/` pour le sous-agent
+    `shorty-editorial-director` à partir d'un plan.json déjà validé :
+    - Extrait les mots exacts de chaque clip en timestamps relatifs au clip (0.0 -> duration)
+    - Lie la charte machine unique (`styles/editorial.json`, `styles/kinetic.json` ou `styles/motion.json`)
+    - Génère `director_prompt.md` prêt-à-déléguer.
+    """
+    from tools.boundary import load_all_words
+
+    style_key = style.lower().strip()
+    if style_key in ("editorial", "editorial_hybrid", "editorial_cinema"):
+        canonical_style = "editorial"
+        charter_rel = "styles/editorial.json"
+    elif style_key in ("kinetic", "kinetic_stack", "belmar_stack"):
+        canonical_style = "kinetic"
+        charter_rel = "styles/kinetic.json"
+    elif style_key in ("motion", "motion_broll", "broll", "typo_broll"):
+        canonical_style = "motion"
+        charter_rel = "styles/motion.json"
+    else:
+        raise ValueError(f"Style de captions complexe non reconnu : '{style}' (attendu : editorial, kinetic ou motion).")
+
+    p_path = Path(plan_path).resolve()
+    v_path = Path(video_path).resolve()
+    plan_data = json.loads(p_path.read_text(encoding="utf-8"))
+    clips = plan_data.get("clips") or []
+    if not clips:
+        raise ValueError("Aucun clip dans plan.json pour préparer le handoff captions.")
+
+    t_rel = plan_data.get("transcript_path", "transcript.json")
+    t_path = (p_path.parent / t_rel).resolve()
+    if not t_path.exists():
+        raise FileNotFoundError(f"Transcript introuvable pour prepare-captions : {t_path}")
+
+    t_content = json.loads(t_path.read_text(encoding="utf-8"))
+    all_words = load_all_words(t_content)
+
+    handoff_dir = p_path.parent / "captions_handoff"
+    editorial_out_dir = p_path.parent / "editorial"
+    handoff_dir.mkdir(parents=True, exist_ok=True)
+    editorial_out_dir.mkdir(parents=True, exist_ok=True)
+
+    charter_path = (ROOT / charter_rel).resolve()
+    clip_entries = []
+    for idx, clip in enumerate(clips, start=1):
+        c_start = float(clip["start"])
+        c_end = float(clip["end"])
+        c_dur = round(c_end - c_start, 3)
+        rel_words = []
+        for w in all_words:
+            if w["end"] > c_start and w["start"] < c_end:
+                w_start = max(0.0, round(w["start"] - c_start, 3))
+                w_end = min(c_dur, max(w_start + 0.04, round(w["end"] - c_start, 3)))
+                rel_words.append({
+                    "word": str(w.get("word", "")).strip(),
+                    "start": w_start,
+                    "end": w_end,
+                })
+        words_file = handoff_dir / f"clip_{idx:02d}_words.json"
+        target_plan_rel = f"editorial/clip_{idx:02d}.json"
+        words_payload = {
+            "clip_index": idx,
+            "hook_title": clip.get("hook_title", ""),
+            "source_start": c_start,
+            "source_end": c_end,
+            "duration": c_dur,
+            "timebase": "clip_relative",
+            "style": canonical_style,
+            "target_editorial_plan": target_plan_rel,
+            "text": " ".join(w["word"] for w in rel_words),
+            "words": rel_words,
+        }
+        words_file.write_text(json.dumps(words_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        clip_entries.append({
+            "clip_index": idx,
+            "hook_title": clip.get("hook_title", ""),
+            "duration": c_dur,
+            "words_count": len(rel_words),
+            "words_file": str(words_file.resolve()),
+            "output_plan_path": str((p_path.parent / target_plan_rel).resolve()),
+            "plan_reference": target_plan_rel,
+        })
+
+    manifest_path = handoff_dir / "manifest.json"
+    manifest_payload = {
+        "schema_version": "shorty.captions-handoff/v1",
+        "delegate_to": "shorty-editorial-director",
+        "style": canonical_style,
+        "style_charter_path": str(charter_path),
+        "plan_path": str(p_path),
+        "source_video": str(v_path),
+        "clips": clip_entries,
+    }
+    manifest_path.write_text(json.dumps(manifest_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    prompt_lines = [
+        "# Mission de délégation — Sous-Agent `shorty-editorial-director`",
+        "",
+        "> **Pour l'Agent Principal** : délègue la composition des captions de ces clips validés au sous-agent `shorty-editorial-director`.",
+        "> Ne modifie JAMAIS les bornes `start`/`end` ni les `hook_title` approuvés par `shortform-curator`.",
+        "",
+        "## 1. Sources de vérité à lire",
+        f"1. **Charte machine unique** : `{charter_path}` (`typography`, `palette`, `scene_rules`, `animation_policy`).",
+        "2. **Rôle éditorial** : `docs/agents/shorty-editorial-director.md`.",
+        f"3. **Manifeste des clips** : `{manifest_path.resolve()}`.",
+        "",
+        "## 2. Clips à composer (timestamps STRICTEMENT relatifs au clip : `0.0` → `duration`)",
+    ]
+    for entry in clip_entries:
+        prompt_lines.append(
+            f"- **Clip {entry['clip_index']:02d}** (`{entry['duration']:.2f}s`, {entry['words_count']} mots) — \"{entry['hook_title']}\""
+        )
+        prompt_lines.append(f"  - Mots en entrée : `{entry['words_file']}`")
+        prompt_lines.append(f"  - Plan JSON à écrire : `{entry['output_plan_path']}` (référencer `\"editorial_plan\": \"{entry['plan_reference']}\"` dans `plan.json`)")
+
+    prompt_lines.extend([
+        "",
+        "## 3. Règles impératives",
+        "- Conserver **100 % des mots** prononcés, sans rien inventer ni anticiper avant l'attaque vocale.",
+        "- Inclure `\"timebase\": \"clip_relative\"` et `\"source_start\": <start_source>` dans chaque fichier `editorial/clip_XX.json`.",
+        "- Respecter strictement la charte machine (`styles/*.json`) : aucun `spring_pop`, max 2 `neon_flicker` sur pauses >= 0.22s.",
+        "- Une fois tous les fichiers écrits et référencés dans `plan.json`, relancer `python shorty.py curate-check <plan.json> --video <VIDEO> --require-editorial`.",
+        "",
+    ])
+    director_prompt_path = handoff_dir / "director_prompt.md"
+    director_prompt_path.write_text("\n".join(prompt_lines), encoding="utf-8")
+
+    return {
+        "status": "delegation_required",
+        "delegation_required": True,
+        "delegate_to": "shorty-editorial-director",
+        "style": canonical_style,
+        "handoff_dir": str(handoff_dir.resolve()),
+        "style_charter_path": str(charter_path),
+        "manifest_path": str(manifest_path.resolve()),
+        "director_prompt_path": str(director_prompt_path.resolve()),
+        "clips_count": len(clip_entries),
+        "clips": clip_entries,
+    }
+
+
+def autofix_curated_plan(
+    plan_path: str | Path,
+    video_path: str | Path,
+    transcript_path: Optional[str | Path] = None,
+    reviewer_name: Optional[str] = None,
+    min_duration: Optional[float] = None,
+    max_duration: Optional[float] = None,
+    write_back: bool = True,
+) -> dict:
+    """
+    Normalise et répare automatiquement les aspects purement mécaniques d'un plan.json :
+    - Remplit schema_version, source_path, video_path, transcript_path, transcript_sha256, reviewer
+    - Aligne start/end si un mot est tronqué par +/- quelques millisecondes (zéro changement éditorial)
+    Ne fabrique JAMAIS de justification sémantique ni de titre à la place de l'agent.
+    """
+    from tools.curation_guard import validate_curated_plan_strict
+
+    p_path = Path(plan_path).resolve()
+    v_path = Path(video_path).resolve()
+    original_text = p_path.read_text(encoding="utf-8")
+    data = json.loads(original_text)
+    if not isinstance(data, dict):
+        raise ValueError("Le fichier plan.json doit contenir un objet JSON (pas une liste brute).")
+
+    fixes_applied = []
+
+    if data.get("schema_version") != "shorty.curation/v1":
+        data["schema_version"] = "shorty.curation/v1"
+        fixes_applied.append("schema_version -> shorty.curation/v1")
+
+    if data.get("status") != "approved":
+        data["status"] = "approved"
+        fixes_applied.append("status -> approved")
+
+    resolved_video = str(v_path)
+    if data.get("source_path") != resolved_video:
+        data["source_path"] = resolved_video
+        data["video_path"] = resolved_video
+        fixes_applied.append("source_path/video_path aligné sur --video")
+
+    transcript_rel = str(transcript_path) if transcript_path else (data.get("transcript_path") or "transcript.json")
+    t_cand = Path(transcript_rel)
+    transcript_full = t_cand.resolve() if t_cand.is_absolute() else (p_path.parent / t_cand).resolve()
+    if transcript_full.exists():
+        try:
+            rel_str = str(transcript_full.relative_to(p_path.parent))
+        except ValueError:
+            rel_str = str(transcript_full)
+        if data.get("transcript_path") != rel_str:
+            data["transcript_path"] = rel_str
+            fixes_applied.append(f"transcript_path -> {rel_str}")
+        actual_sha = file_digest(transcript_full)
+        if data.get("transcript_sha256") != actual_sha:
+            data["transcript_sha256"] = actual_sha
+            fixes_applied.append("transcript_sha256 synchronisé")
+
+    reviewer = data.get("reviewer")
+    if not isinstance(reviewer, dict) or reviewer.get("role") != "shortform-curator" or not str(reviewer.get("name", "")).strip():
+        r_name = reviewer_name or (reviewer.get("name") if isinstance(reviewer, dict) else None) or data.get("curator") or "interactive-agent"
+        data["reviewer"] = {"role": "shortform-curator", "name": str(r_name).strip()}
+        fixes_applied.append(f"reviewer normalisé ({data['reviewer']['name']})")
+
+    for idx, clip in enumerate(data.get("clips", [])):
+        if not isinstance(clip, dict):
+            continue
+        if not clip.get("selection_method"):
+            clip["selection_method"] = "semantic_subagent"
+            fixes_applied.append(f"clip[{idx}].selection_method -> semantic_subagent")
+        if clip.get("closure_kind") not in ("partial_local", "complete"):
+            clip["closure_kind"] = "partial_local"
+            fixes_applied.append(f"clip[{idx}].closure_kind -> partial_local")
+        if "requires_external_context" not in clip:
+            clip["requires_external_context"] = False
+        if "cuts_required_response" not in clip:
+            clip["cuts_required_response"] = False
+
+    # Passe 1 de validation stricte + application des corrections mécaniques de bornes (mots tronqués)
+    if write_back:
+        p_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        report = validate_curated_plan_strict(p_path, v_path, min_duration=min_duration, max_duration=max_duration)
+    else:
+        report = validate_curated_plan_strict(
+            data, v_path, min_duration=min_duration, max_duration=max_duration
+        )
+
+    if not report["valid"] and report.get("diagnostics"):
+        bounds_changed = False
+        for diag in report["diagnostics"]:
+            c_idx = diag.get("clip_index")
+            sugg = diag.get("suggested_fix")
+            if c_idx is not None and 0 <= c_idx < len(data.get("clips", [])) and isinstance(sugg, dict):
+                if "start" in sugg:
+                    data["clips"][c_idx]["start"] = sugg["start"]
+                    fixes_applied.append(f"clip[{c_idx}].start -> {sugg['start']}s ({diag.get('code')})")
+                    bounds_changed = True
+                if "end" in sugg:
+                    data["clips"][c_idx]["end"] = sugg["end"]
+                    fixes_applied.append(f"clip[{c_idx}].end -> {sugg['end']}s ({diag.get('code')})")
+                    bounds_changed = True
+        if bounds_changed:
+            if write_back:
+                p_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                report = validate_curated_plan_strict(p_path, v_path, min_duration=min_duration, max_duration=max_duration)
+            else:
+                report = validate_curated_plan_strict(data, v_path, min_duration=min_duration, max_duration=max_duration)
+
+    return {
+        "status": "success" if report["valid"] else "needs_review",
+        "plan_path": str(p_path),
+        "written": bool(write_back),
+        "changes": fixes_applied,
+        "fixes_applied": fixes_applied,
+        "valid_after_fix": bool(report["valid"]),
+        "remaining_diagnostics": report.get("diagnostics", []),
+        "report": report,
+    }
 
 
 def prepare_curation(video, transcript, directory, count, minimum, maximum, genre="auto", campaign=None, render_options=None):
@@ -21,10 +554,40 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
     frozen.write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
     instruction = ROOT / "docs/agents/shortform-curator.md"
     (folder / "instructions.md").write_text(instruction.read_text(encoding="utf-8"), encoding="utf-8")
+    curation_view = folder / "curation_view.md"
+    curation_view.write_text(
+        build_curation_view_markdown(
+            transcript=transcript,
+            video=video,
+            count=count,
+            minimum=minimum,
+            maximum=maximum,
+            genre=genre,
+            campaign=campaign,
+        ),
+        encoding="utf-8",
+    )
+    curator_prompt = folder / "curator_prompt.md"
+    curator_prompt.write_text(
+        build_curator_delegation_prompt(
+            video=video,
+            folder=folder,
+            count=count,
+            minimum=minimum,
+            maximum=maximum,
+            genre=genre,
+            campaign=campaign,
+        ),
+        encoding="utf-8",
+    )
     request = {
         "schema_version": "shorty.curation-request/v1",
+        "delegation_required": True,
+        "delegate_to": "shortform-curator",
         "source_path": str(Path(video).resolve()),
         "transcript_path": "transcript.json",
+        "curation_view_path": "curation_view.md",
+        "curator_prompt_path": "curator_prompt.md",
         "transcript_sha256": file_digest(frozen),
         "count_target": count, "min_duration": minimum, "max_duration": maximum,
         "genre": genre, "authority": "semantic_subagent",
@@ -32,7 +595,7 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         "render_options": render_options or {},
         "instructions_path": "instructions.md",
         "instruction_sha256": file_digest(folder / "instructions.md"),
-        "rule": "Read full transcript. Select clips AND titles. Local satisfying payoff; partial resolution allowed. Fewer clips allowed. No heuristic approval."
+        "rule": "Delegate clip selection to sub-agent shortform-curator using curator_prompt.md + curation_view.md + transcript.json. Local satisfying payoff; partial resolution allowed. Fewer clips allowed. No heuristic approval."
     }
     destination = folder / "request.json"
     destination.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")

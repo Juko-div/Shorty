@@ -8,3 +8,7 @@ pillow>=10.0.0
 yt-dlp>=2024.0.0
 numpy>=1.24.0
 scipy>=1.11.0
+
+# Optionnel (recommandé pour PC portable CPU type ThinkPad E580 — zéro GPU requis) :
+# mediapipe>=0.10.14      # Ouverture géométrique des lèvres (FaceMesh MAR, anti-hochement de tête)
+# onnxruntime>=1.17.0     # Silero VAD (~2 Mo) & WeSpeaker/ECAPA speaker embedding (~6-15 Mo) en local CPU

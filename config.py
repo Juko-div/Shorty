@@ -34,10 +34,21 @@ MELODRAME_FONT = FONTS_DIR / "RelationshipOfMelodrame.ttf"
 # Modèles IA locaux & distants
 DEFAULT_WHISPER_MODEL = "large-v3-turbo"
 DEFAULT_WHISPER_BEAM_SIZE = 5  # 5 = Beam search haute précision, 1 = Greedy search
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
-DEFAULT_YUNET_MODEL = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+MODELS_DIR = Path(__file__).parent / "models"
+DEFAULT_YUNET_MODEL = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
 if not DEFAULT_YUNET_MODEL.exists():
     DEFAULT_YUNET_MODEL = Path(__file__).parent / "src" / "models" / "face_detection_yunet_2023mar.onnx"
+
+# Petits modèles IA locaux optionnels (100 % CPU, pensés pour PC portable sans GPU CUDA)
+DEFAULT_SILERO_VAD_MODEL = MODELS_DIR / "silero_vad.onnx"
+DEFAULT_SPEAKER_EMBEDDING_MODEL = MODELS_DIR / "speaker_embedding.onnx"
+DEFAULT_SUBJECT_DETECTOR_MODEL = MODELS_DIR / "yolov8n.onnx"
+
+# Durées recommandées par défaut en clipping viral (sauf contrainte contraire d'une campagne)
+DEFAULT_CLIP_MIN_DURATION = 12.0
+DEFAULT_CLIP_TARGET_MAX_DURATION = 25.0
+DEFAULT_CLIP_MAX_DURATION = 30.0
 
 # Encoders vidéo ordonnés par préférence de performance
 SUPPORTED_ENCODERS = ["auto", "qsv", "nvenc", "videotoolbox", "cpu"]

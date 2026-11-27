@@ -58,6 +58,13 @@ _LAZY_EXPORTS = {
     "MotionPlanner": ("tools.motion_subtitles", "MotionPlanner"),
     "validate_motion_plan": ("tools.motion_subtitles", "validate_motion_plan"),
     "load_motion_style": ("tools.motion_subtitles", "load_motion_style"),
+    "micro_snap_approved_boundaries": ("tools.boundary", "micro_snap_approved_boundaries"),
+    "autofix_curated_plan": ("tools.curation", "autofix_curated_plan"),
+    "build_curation_view_markdown": ("tools.curation", "build_curation_view_markdown"),
+    "build_curator_delegation_prompt": ("tools.curation", "build_curator_delegation_prompt"),
+    "prepare_captions_handoff": ("tools.curation", "prepare_captions_handoff"),
+    "audit_export_clip": ("tools.qa", "audit_export_clip"),
+    "audit_exports_folder": ("tools.qa", "audit_exports_folder"),
 }
 
 __all__ = list(_LAZY_EXPORTS.keys())

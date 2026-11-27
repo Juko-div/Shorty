@@ -15,13 +15,11 @@ les bornes, le titre ou l'idée approuvés ; signaler une incohérence au curate
 - Charte machine actuelle. Les champs structurés `typography`, `palette` et
   `animation_policy` priment sur les anciennes formulations descriptives.
 
-Le prompt de planification doit être généré depuis cette même charte, lue aussi
-par le renderer. Ne pas utiliser une copie historique avec Inter pour le corps,
-un accent rouge/vert ou un strobe systématique. SF Pro sert au corps (85 px) et
-aux grands héros internes (125 full / 95 card, stretch 1.15), avec tracking exact
-`-0.05 * taille effective`, recalculé après réduction. Accent `#D62828` (rouge rubis équilibré) sans ombre.
-Hook Helvetica 180/135 inchangé ; STIX 56/42, Relationship 175/135, Du Bellay 92/70.
-Les autres détails visuels restent dans la charte, pas dans une constitution parallèle.
+Le prompt de planification doit être généré depuis [styles/editorial.json](../../styles/editorial.json),
+lue également par le renderer. Ne jamais recopier manuellement des noms de polices,
+tailles ou codes hexadécimaux divergents : les champs `typography`, `palette`,
+`scene_rules` et `animation_policy` de la charte JSON font strictement foi.
+(Pour `kinetic` et `motion`, consulter respectivement `styles/kinetic.json` et `styles/motion.json`.)
 
 ## Composition
 

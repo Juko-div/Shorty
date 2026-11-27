@@ -95,9 +95,17 @@ def validate_and_sanitize_layout_options(
     clean_title_duration = title_duration
 
     title_rules = rules.get("title", {})
+    title_allowed = title_rules.get("allowed", True)
     perm_allowed = title_rules.get("permanent_banner_allowed", True)
 
-    if clean_enable_title and not perm_allowed:
+    if clean_enable_title and not title_allowed:
+        clean_enable_title = False
+        clean_title_duration = None
+        warnings.append(
+            f"Format '{f_id}' : titre interdit (bandes noires strictement vierges). "
+            f"Titre désactivé automatiquement (utilisez --mode crop_card_title pour la version avec titre)."
+        )
+    elif clean_enable_title and not perm_allowed:
         if clean_title_duration is not None and clean_title_duration <= 0:
             # Durée <= 0 spécifiée explicitement : titre permanent autorisé sans bandeau opaque
             clean_title_duration = None

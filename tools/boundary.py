@@ -199,3 +199,68 @@ def snap_short_boundaries(
             return round(snapped_start, 2), round(snapped_end, 2)
 
     return round(snapped_start, 2), round(target_end, 2)
+
+
+def micro_snap_approved_boundaries(
+    all_words: List[Dict[str, Any]],
+    start_time: float,
+    end_time: float,
+    max_shift: float = 0.25,
+    min_duration: float = 0.0,
+    max_duration: float = float("inf"),
+    video_duration: Optional[float] = None
+) -> Tuple[float, float]:
+    """
+    Micro-calibrage acoustique borné pour les plans approuvés (--micro-snap).
+    Ne supprime JAMAIS de mots et ne modifie jamais le sens éditorial :
+    - Donne une petite marge de silence pré-attaque (40–80 ms) avant le premier mot inclus.
+    - Donne une retombée vocale (150–250 ms) après le dernier mot inclus, sans empiéter
+      sur le mot suivant (garde au moins 60 ms avant son attaque).
+    - Borne tout ajustement à ±max_shift et respecte strictement [min_duration, max_duration].
+    """
+    if not all_words or end_time <= start_time:
+        return round(start_time, 2), round(end_time, 2)
+
+    included = [w for w in all_words if w["start"] < end_time and w["end"] > start_time]
+    if not included:
+        return round(start_time, 2), round(end_time, 2)
+
+    first_w = included[0]
+    last_w = included[-1]
+    f_idx = first_w["index"]
+    l_idx = last_w["index"]
+
+    # 1. Marge pré-attaque (silence juste avant le premier mot)
+    prev_end = all_words[f_idx - 1]["end"] if f_idx > 0 else 0.0
+    pre_gap = max(0.0, first_w["start"] - prev_end)
+    desired_pre = min(0.08, max(0.03, pre_gap * 0.45)) if pre_gap > 0.03 else 0.0
+    cand_start = max(0.0, first_w["start"] - desired_pre)
+    # Borner le décalage par rapport à start_time
+    if abs(cand_start - start_time) > max_shift:
+        cand_start = start_time + max_shift if cand_start > start_time else start_time - max_shift
+    # Ne jamais couper le premier mot ni mordre sur le mot précédent
+    cand_start = min(cand_start, first_w["start"])
+    if f_idx > 0:
+        cand_start = max(cand_start, prev_end + min(0.02, pre_gap * 0.5))
+
+    # 2. Marge de retombée vocale après le dernier mot
+    next_start = all_words[l_idx + 1]["start"] if (l_idx + 1 < len(all_words)) else (video_duration or (last_w["end"] + 1.0))
+    post_gap = max(0.0, next_start - last_w["end"])
+    safe_post_cap = max(0.0, post_gap - 0.06)
+    desired_post = min(0.24, max(0.12, post_gap * 0.45), safe_post_cap)
+    cand_end = last_w["end"] + desired_post
+    if abs(cand_end - end_time) > max_shift:
+        cand_end = end_time + max_shift if cand_end > end_time else end_time - max_shift
+    # Ne jamais couper le dernier mot ni empiéter sur le mot suivant
+    cand_end = max(cand_end, last_w["end"])
+    if l_idx + 1 < len(all_words):
+        cand_end = min(cand_end, next_start - min(0.04, post_gap * 0.4))
+    if video_duration is not None and video_duration > 0:
+        cand_end = min(cand_end, video_duration)
+
+    cand_start = round(max(0.0, cand_start), 2)
+    cand_end = round(cand_end, 2)
+    new_dur = cand_end - cand_start
+    if new_dur <= 0.1 or new_dur < min_duration or new_dur > max_duration:
+        return round(start_time, 2), round(end_time, 2)
+    return cand_start, cand_end
