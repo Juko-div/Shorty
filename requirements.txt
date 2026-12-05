@@ -12,3 +12,7 @@ scipy>=1.11.0
 # Optionnel (recommandé pour PC portable CPU type ThinkPad E580 — zéro GPU requis) :
 # mediapipe>=0.10.14      # Ouverture géométrique des lèvres (FaceMesh MAR, anti-hochement de tête)
 # onnxruntime>=1.17.0     # Silero VAD (~2 Mo) & WeSpeaker/ECAPA speaker embedding (~6-15 Mo) en local CPU
+# pyannote.audio>=4,<5   # Diarisation locale avec les poids Community-1 et SHORTY_DIARIZATION_MODEL
+# sherpa-onnx>=2.0,<3    # Diarisation CPU avec segmentation.onnx et campplus.onnx dans models/podcast/
+# fastapi>=0.115
+# uvicorn>=0.30          # Banc local podcast-studio

@@ -10,6 +10,7 @@ import json
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Dict, Any, Tuple, Optional, Union
 
 from config import VERSION, CANVAS_WIDTH, CANVAS_HEIGHT
@@ -47,14 +48,33 @@ def get_cached_file_digest(file_path: Union[str, Path]) -> str:
     return digest
 
 
-def get_manifest_path(export_path: Union[str, Path]) -> Path:
+def render_library_digest() -> str:
+    """Fingerprint renderer code and the default assets resolved from the worktree."""
+    root = Path(__file__).resolve().parents[1]
+    paths = [root / "config.py", root / "formats_spec.json", *(root / "tools").rglob("*.py")]
+    for folder in ("styles", "assets/fonts", "assets/audio", "models/podcast"):
+        paths.extend(path for path in Path(folder).rglob("*") if path.is_file() and path.suffix != ".bz2")
+    paths.extend(path for path in Path("models").glob("*.onnx") if path.is_file())
+    configured_model = os.environ.get("SHORTY_DIARIZATION_MODEL")
+    if configured_model and Path(configured_model).is_dir():
+        paths.extend(path for path in Path(configured_model).rglob("*") if path.is_file())
+    digest = hashlib.sha256()
+    digest.update((configured_model or "").encode("utf-8"))
+    for path in sorted(paths):
+        digest.update(str(path).encode("utf-8"))
+        digest.update(get_cached_file_digest(path).encode("ascii"))
+    return digest.hexdigest()
+
+
+def get_manifest_path(export_path: Union[str, Path], *, create=True) -> Path:
     """Retourne le chemin canonique du fichier manifeste associé à un export."""
     p = Path(export_path).resolve()
     manifest_dir = p.parent / ".manifests"
     legacy_path = p.with_name(f"{p.name}.manifest.json")
     if legacy_path.exists() and not (manifest_dir / f"{p.name}.manifest.json").exists():
         return legacy_path
-    manifest_dir.mkdir(parents=True, exist_ok=True)
+    if create:
+        manifest_dir.mkdir(parents=True, exist_ok=True)
     return manifest_dir / f"{p.name}.manifest.json"
 
 
@@ -67,6 +87,7 @@ def build_clip_identity(
     editorial_plan: Optional[Dict[str, Any]] = None,
     style_guide_path: Optional[Union[str, Path]] = None,
     extra_assets: Optional[Dict[str, Union[str, Path]]] = None,
+    edit_plan: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Construit la structure d'identité complète d'un clip et calcule son identity_hash.
@@ -104,6 +125,16 @@ def build_clip_identity(
             if ap.is_file():
                 assets_hashes[k] = get_cached_file_digest(ap)
 
+    cta = render_params.get("end_cta")
+    configurable_assets = {
+        "title_font": render_params.get("title_font"),
+        "watermark": render_params.get("watermark_path"),
+        "end_cta": cta.get("file") if isinstance(cta, dict) else cta,
+    }
+    for name, filename in configurable_assets.items():
+        if filename and Path(filename).is_file():
+            assets_hashes[name] = get_cached_file_digest(filename)
+
     # Paramètres de rendu normalisés
     sanitized_params = {
         "mode": render_params.get("mode"),
@@ -117,11 +148,20 @@ def build_clip_identity(
         "bleep": bool(render_params.get("bleep", False)),
         "bleep_sound": render_params.get("bleep_sound"),
         "money_sfx": bool(render_params.get("money_sfx", False)),
+        "podcast_sfx": bool(render_params.get("podcast_sfx", False)),
         "encoder": render_params.get("encoder"),
         "exposure": render_params.get("exposure"),
         "sharpen": bool(render_params.get("sharpen", False)),
         "video_filter": render_params.get("video_filter"),
         "square_bg": render_params.get("square_bg", "blur"),
+        "end_cta": render_params.get("end_cta"),
+        "title_font": render_params.get("title_font"),
+        "loudnorm": render_params.get("loudnorm", True),
+        "title_keywords": render_params.get("title_keywords"),
+        "watermark_config": render_params.get("watermark_config"),
+        "transcript_sha256": render_params.get("transcript_sha256"),
+        "preparation": render_params.get("preparation"),
+        "render_library_sha256": render_params.get("render_library_sha256"),
         "canvas_size": [CANVAS_WIDTH, CANVAS_HEIGHT],
     }
 
@@ -143,6 +183,11 @@ def build_clip_identity(
             "extra_assets": assets_hashes,
         },
     }
+    if edit_plan:
+        identity_core["clip"]["edit_plan"] = edit_plan
+        for index, interval in enumerate(edit_plan["intervals"]):
+            if interval["frame"] == "broll":
+                assets_hashes[f"broll_{index}"] = get_cached_file_digest(interval["media"])
 
     # Calcul de l'identity_hash déterministe
     canonical_json = json.dumps(identity_core, sort_keys=True, ensure_ascii=False)
@@ -192,7 +237,14 @@ def write_export_manifest(
         manifest_data["metadata"] = extra_meta
 
     manifest_file = get_manifest_path(p)
-    manifest_file.write_text(json.dumps(manifest_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    with NamedTemporaryFile(mode="w", dir=manifest_file.parent, encoding="utf-8", delete=False) as stream:
+        staging = Path(stream.name)
+        try:
+            json.dump(manifest_data, stream, indent=2, ensure_ascii=False)
+            stream.close()
+            staging.replace(manifest_file)
+        finally:
+            staging.unlink(missing_ok=True)
     return manifest_file
 
 
@@ -236,9 +288,9 @@ def verify_export_manifest(
         if expected_size is not None and p.stat().st_size != expected_size:
             return False, f"Taille du fichier modifiée ({p.stat().st_size} octets vs {expected_size} au manifeste)"
         expected_digest = exp_meta.get("sha256")
-        if expected_digest:
-            actual_digest = compute_file_digest(p)
-            if actual_digest != expected_digest:
-                return False, "Fichier vidéo modifié après génération du manifeste"
+        if not expected_digest or expected_size is None:
+            return False, "Empreinte ou taille vidéo manquante au manifeste"
+        if compute_file_digest(p) != expected_digest:
+            return False, "Fichier vidéo modifié après génération du manifeste"
 
     return True, "Manifeste et export conformes"

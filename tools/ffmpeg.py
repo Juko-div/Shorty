@@ -10,6 +10,9 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
 
+# Keep missing audio samples on the video timeline instead of collapsing PTS gaps.
+SOURCE_AUDIO_FILTER = "aresample=async=1:first_pts=0"
+
 _CACHED_FFMPEG_EXE: Optional[str] = None
 _CACHED_ENCODER_INFO: Optional[Tuple[str, list]] = None
 
@@ -103,6 +106,7 @@ def run_ffmpeg(args: list, show_progress: bool = False) -> Tuple[str, str]:
 
     process = subprocess.Popen(
         full_cmd,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

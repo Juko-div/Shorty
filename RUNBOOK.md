@@ -1,212 +1,125 @@
-# 🧠 RUNBOOK OPÉRATIONNEL — CERVEAU UNIQUE SHORTY AI
+# Runbook Shorty AI
 
-Ce document est le **cerveau opérationnel unique** pour tout agent IA (Antigravity, Codex, Claude Code, Cursor) qui pilote Shorty AI.
-Les fichiers `AGENTS.md`, `GEMINI.md` et `agent.md` renvoient tous ici sans aucune règle concurrente.
+## Identifier la source et le brief
 
----
+Depuis la racine du dépôt, utilise `./.venv/Scripts/python.exe` sous PowerShell ou `./.venv/bin/python` sous Linux. Pour préparer l’environnement, suis le [README](README.md#démarrer-sous-windows). Lis la demande pour repérer les sources indiquées, la campagne, le nombre de clips et le livrable. Rassemble les indices dans le chat et le projet avant de demander une précision.
 
-## ⚡ 1. ARCHITECTURE & RÈGLES D'OR (ZÉRO API • DÉLÉGATION OBLIGATOIRE)
+| Ce que l’utilisateur fournit | Où chercher et quoi utiliser |
+|---|---|
+| Fichier joint, chemin ou nom de fichier | Vérifie le chemin exact. Pour un nom seul, cherche dans `input/` et `experiments/inputs/`. Le fichier demandé est la source. |
+| « J’ai mis la vidéo dans input » | Lance `shorty.py list --json`. Relis les noms, dates et durées. Une vidéo qui correspond clairement à la demande ou un dépôt récent unique permet de continuer. |
+| Dossier local | Liste les vidéos à l’intérieur, sous-dossiers compris. Si les documents locaux font partie du lot, lis leur brief. Traite toutes les vidéos si le lot est demandé. Pour une demande au singulier et plusieurs choix plausibles, présente les candidats utiles. |
+| Lien vers une vidéo web | Réutilise sa copie locale si elle est identifiée. Sinon, télécharge la vidéo avec la commande ci-dessous. |
+| Lien Drive, Google Doc ou brief | Lis le contenu, identifie les médias source et reporte les règles de campagne. Suis le parcours Drive ci-dessous. |
+| Nom d’une campagne ou « fais les clips » sans autre lien | Cherche le profil avec `campaign list --json`, les sources avec `list --json`, puis les packs et les plans existants pour cette campagne. Utilise un fichier clairement correspondant ou la source désignée par le profil. |
 
-> [!IMPORTANT]
-> **FONCTIONNEMENT 100 % LOCAL (ZÉRO CLÉ API) + SÉPARATION STRICTE DES RÔLES**
-> 1. **Zéro API externe** : Shorty AI n'appelle aucune API LLM externe (`GEMINI_API_KEY` inutile). La transcription (`faster-whisper`), la géométrie et le rendu (`FFmpeg`/OpenCV/Pillow) tournent 100 % localement.
-> 2. **Agent Principal = Orchestrateur** : Tu lances les commandes officielles `python shorty.py`, tu délègues les décisions créatives aux sous-agents dédiés, tu valides le score qualité et tu mènes **toujours** la mission jusqu'aux rendus finaux dans `output/` + audit `qa`.
-> 3. **Délégation obligatoire au sous-agent `shortform-curator`** : À chaque vidéo, tu **délègues systématiquement** la sélection des clips, des bornes exactes et des titres au sous-agent **`shortform-curator`** en lui passant `curator_prompt.md` + `curation_view.md` (dans un contexte propre, isolé des logs terminal). Ne sélectionne jamais des clips à la va-vite dans le fil principal.
-> 4. **Délégation obligatoire au sous-agent `shorty-editorial-director`** *(pour `editorial`, `kinetic`, `motion`)* : Quand un style de captions complexes est demandé, tu exécutes `prepare-captions` puis tu délègues la composition des scènes au sous-agent **`shorty-editorial-director`** avec `captions_handoff/director_prompt.md`.
-> 5. **Zéro script jetable** : Utilise exclusivement les commandes `python shorty.py`.
+`list --json` distingue `input/` et `experiments/inputs/` et fournit les chemins absolus, dates de modification et durées disponibles. `.json3`, `.srt`, `.vtt` et fichiers incomplets sont des annexes. Si plusieurs sources restent plausibles après vérification, demande seulement laquelle traiter en indiquant les noms utiles. Si la demande est de choisir les vidéos d’une chaîne ou d’une campagne, exerce ce choix dans le périmètre donné.
 
----
+### Lire un brief Drive et retrouver ses sources
 
-## 🚀 2. LE GOLDEN PATH EN 6 ÉTAPES (WORKFLOW COMPLET)
+1. Utilise le connecteur Google Drive si disponible. Pour un dossier, liste ses fichiers et les sous-dossiers pertinents, récupère les pages suivantes si nécessaire et repère les briefs, les vidéos et les visuels. Pour un Google Doc, lis le document et ses onglets avec Google Docs. Pour les autres fichiers, lis leur contenu avec l’outil adapté au type indiqué par les métadonnées. Pour une ressource publique, la lecture directe du lien est un repli possible.
+2. Relève les URL écrites en clair **et** les destinations des hyperliens. Dans un Google Doc, un lien peut être dans `textStyle.link.url` même lorsque le texte affiché dit seulement « ici ». Note le libellé ou la section qui donne le rôle du lien. Les médias bruts, vidéos désignées et chaînes autorisées servent à la curation. Les publications d’exemple, liens de bio, pages de concours et bibliothèques de référence éclairent le brief. Déduplique les URL qui désignent la même vidéo.
+3. Si le brief désigne une vidéo déjà présente dans `input/`, utilise ce fichier. Si la source désignée est une vidéo YouTube ou un autre lien média pris en charge, transmets cette URL à `download`. Si le brief indique seulement une chaîne et que le choix t’est confié, cherche une vidéo complète adaptée à la campagne sur cette chaîne et télécharge son lien vidéo. Si la vidéo brute est un fichier Drive, récupère le fichier via le connecteur et utilise le chemin local lorsqu’il peut le matérialiser. Une URL directe vers un fichier public peut aussi être essayée avec `download`. Pour un blocage d’accès ou de transfert persistant, précise quel fichier ou quel brief manque et continue avec les entrées déjà exploitables.
+4. Reporte les exigences dans un **profil local** `campaigns/<id>.json`. Reprends le profil existant s’il correspond à la même campagne. Mets à jour les champs confirmés par le brief fourni et garde les autres choix déjà établis. Ajoute le lien de provenance dans `brief_url` et la source autorisée dans `source_url`. Si plusieurs vidéos sont désignées, conserve leurs URL dans `source_urls`. N’invente ni chiffres ni contraintes.
+5. Vérifie le résultat avec `campaign show CHEMIN_DU_JSON --json`. Passe le même chemin ou identifiant à `analyze`, `curate-check`, `batch` et `qa`. Le pack de curation transmet au curateur les règles copiées. Pour une demande en lot, prépare un pack et un plan par vidéo et applique le profil commun.
 
-```mermaid
-flowchart TD
-    A["1. Préparation & Transcription locale<br/><code>python shorty.py analyze VIDEO --campaign NOM</code>"] --> B["2. Délégation Sous-Agent Curateur<br/>Spawne <b>shortform-curator</b> avec<br/><code>curator_prompt.md</code> + <code>curation_view.md</code>"]
-    B --> C["3. Auto-Fix & Guardrail Qualité<br/><code>python shorty.py curate-check PLAN --video VIDEO --campaign NOM --fix</code><br/>(Vérifier <code>plan_quality_score &gt;= 80</code>)"]
-    C --> D{"4. Captions complexes ?<br/>(editorial / kinetic / motion)"}
-    D -- "Oui" --> D1["<code>python shorty.py prepare-captions PLAN --style editorial</code><br/>Déléguer à <b>shorty-editorial-director</b><br/>puis re-vérifier <code>curate-check --require-editorial</code>"]
-    D -- "Non (karaoke, manson, etc.)" --> E["5. Rendu Batch Broadcast<br/><code>python shorty.py batch VIDEO --clips PLAN --campaign NOM</code>"]
-    D1 --> E
-    E --> F["6. Contrôle Qualité Post-Rendu (QA)<br/><code>python shorty.py qa output/DOSSIER --campaign NOM</code>"]
-```
+| Exigences du brief | Champs du profil |
+|---|---|
+| Identité et provenance | `id`, `name`, `sponsor`, `brief_url`, `source_url`, `source_urls` selon les informations disponibles |
+| Durée et format | `genre`, `min_duration` et `max_duration` en secondes, `default_mode`, `sub_template`, `no_title` et `title_duration` selon les règles et préférences |
+| Légende | `mentions`, `hashtags`, `caption_lines`, `caption_format` |
+| Overlay fourni | `watermark` avec son chemin local et ses paramètres. Conserve l’obligation dans `rules` si l’asset manque, et signale-la dans la livraison |
+| Sélection, plateformes et conditions éditoriales | `rules` pour les règles utiles qui n’ont pas de champ dédié, notamment sujets autorisés, angle, exemples et musique demandée |
 
----
+Utilise [le profil DannyGrubs](campaigns/danny_grubs.json) comme exemple de structure. Les règles de la campagne courante viennent de son propre brief.
 
-### Étape 1 : Ingestion, Transcription locale & Pack de Délégation
-Lance la préparation sur la vidéo source (fichier dans `input/` ou URL YouTube) :
-```bash
-python shorty.py analyze input/ma_video.mp4 --campaign <nom> --count 5 --json
-```
-*(Équivalent : `python shorty.py curate input/ma_video.mp4 --campaign <nom> --count 5 --json`.)*
+### Acquérir une vidéo à partir d’une URL
 
-**Options fréquentes :**
-- `--campaign <nom>` : charge automatiquement durées min/max, règles sponsor, mentions, hashtags, watermark, format et `end_cta` (voir `python shorty.py campaign list`).
-- `--genre <type>` : `auto`, `podcast`, `entertainment`, `tv_show`, `talk_show`.
-- `--count <N>` : cible indicative de clips (la qualité prime toujours sur le quota).
-- `--use-yt-subs` : réutilise un `.json3` YouTube si présent au lieu de Whisper.
+~~~powershell
+$shortyPython = '.\.venv\Scripts\python.exe'
+$shortyUrl = 'https://www.youtube.com/watch?v=ID'
+$shortyDownload = & $shortyPython shorty.py download $shortyUrl --quality 720 --json
+if ($LASTEXITCODE -ne 0) { throw ($shortyDownload -join "`n") }
+$shortySource = ($shortyDownload | ConvertFrom-Json).video_path
+~~~
 
-**Pack généré automatiquement dans `campaigns/curation/<stem>/` :**
-- `curator_prompt.md` : **Prompt clé-en-main** prêt à injecter dans le sous-agent `shortform-curator` (contraintes campagne, grille anti-aléatoire en 2 passes, schéma JSON strict).
-- `curation_view.md` : **Vue complète chapitrée** (~3 min/chapitre sur vidéos longues) avec signaux éditoriaux (`⚡` débit rapide, `❓` hook/question, `🔢` chiffres/montants, `*[pause X.Xs]*`).
-- `transcript.json` : Paroles complètes horodatées mot-à-mot (référence exacte des bornes).
-- `request.json` : Contrat machine (`delegation_required: true`, `delegate_to: "shortform-curator"`).
+Le téléchargement utilise yt-dlp, Node.js lorsque nécessaire et FFmpeg pour assembler les flux. Il écrit dans `input/`. Utilise le **chemin retourné** dans `video_path`, quel que soit le conteneur. Pour une source locale, affecte simplement son chemin exact à `$shortySource`. Utilise le [guide de dépannage](TROUBLESHOOTING.md#téléchargement-youtube) en cas d’échec de téléchargement.
 
----
+## Boucle de production
 
-### Étape 2 : Délégation au Sous-Agent `shortform-curator` (OBLIGATOIRE)
-Lance un **sous-agent dédié `shortform-curator`** (contexte propre) et fournis-lui :
-1. Le contenu de `campaigns/curation/<stem>/curator_prompt.md`
-2. Le contenu complet de `campaigns/curation/<stem>/curation_view.md`
-3. L'accès à `campaigns/curation/<stem>/transcript.json` pour caler les timestamps mot-à-mot
+### 1. Préparer le pack de curation
 
-**Exigences éditoriales appliquées par `shortform-curator` (`.agents/skills/kallaway-shortform/SKILL.md`) :**
-- **Zéro sélection algorithmique** : 100 % compréhension sémantique (aucune heuristique de mots-clés ni remplissage au quota).
-- **Loi #1 — 1 Clip = 1 Seule Idée / 1 Seul Moment** : jamais deux sujets collés dans le même extrait.
-- **Loi #2 — Format court & nerveux (`12s – 25s` idéal, `30s` max par défaut)** : couper le gras au début et à la fin pour maximiser la complétion et le replay (sauf contrainte de durée explicite dans la campagne).
-- **Loi #3 — Bon hook natif (0–2s) & Rétention** : démarrer directement sur la phrase ou la tension forte (jamais d'amorce molle `et`, `mais`, `donc`, `euh`, `and`, `but`, `so`, `um`).
-- **Playbook adaptatif au genre** :
-  - *Podcast / Valeur* : Valeur actionnable, Inspiration/Déclic ou Illusion brisée (`myth_shatter`).
-  - *Cinéma / Divertissement / Distraction* : Tension/Clash, Comédie/Réaction ou Micro-scène cinématique (toujours préserver la réaction finale).
-- **Sélection en 2 passes + Titres honnêtes** : `2 × count` candidats notés sur 4 axes, titres de 2–6 mots (`<= 42` caractères) concrets et fidèles à l'audio réel (zéro titre vague ni dupliqué).
+Utilise la source retenue et le profil préparé à l’étape précédente. En l’absence de campagne, omets `--campaign`.
 
-Enregistre la sortie JSON du sous-agent dans `campaigns/curation/<stem>/plan.json`.
+~~~powershell
+$shortyPython = '.\.venv\Scripts\python.exe'
+$shortyCampaignArgs = @()  # Exemple avec profil : @('--campaign', 'danny_grubs')
+$shortyCount = 3            # Remplacer si l’utilisateur a demandé un autre nombre
+$shortyAnalysis = & $shortyPython shorty.py analyze $shortySource --count $shortyCount @shortyCampaignArgs --json
+if ($LASTEXITCODE -ne 0) { throw ($shortyAnalysis -join "`n") }
+$shortyPack = $shortyAnalysis | ConvertFrom-Json
+$shortyPlan = $shortyPack.plan_destination
+~~~
 
----
+- La réponse donne `request_path`, `curator_prompt_path`, `curation_view_path`, `transcript_path` et `plan_destination`. `curation_requested` signifie que le pack est prêt pour le curateur. La vidéo finale vient après `batch`.
+- Avec une campagne, reprends son genre ou passe `--genre podcast`, `entertainment`, `tv_show` ou `talk_show` si le contenu le justifie. `auto` convient si le registre varie. Le plafond par défaut est de 30 s en podcast et de 60 s en divertissement, TV, talk-show et auto. Les bornes du profil et `--min-duration` / `--max-duration` déterminent la requête effective.
+- Whisper transcrit localement sur la chronologie source. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
+- Si un plan approuvé existe déjà pour cette source et ces contraintes, valide-le et saute directement au rendu ou à la reprise du clip demandé. Conserve le plan et son transcript ensemble. Utilise `curate VIDEO --transcript TRANSCRIPT` pour préparer un pack à partir d’une transcription locale choisie. `auto VIDEO` prépare également un pack.
 
-### Étape 3 : Auto-Réparation & Guardrail Qualité (`plan_quality_score`)
-Répare automatiquement la plomberie technique (SHA-256, `source_path`, métadonnées, mots tronqués aux bords) puis audite le plan :
-```bash
-python shorty.py curate-check campaigns/curation/<stem>/plan.json --video input/ma_video.mp4 --campaign <nom> --fix
-```
-*(Ou avec `--json` pour parser le rapport structuré.)*
+### 2. Déléguer la sélection éditoriale
 
-**Contrôle qualité éditoriale automatique :**
-Le guardrail vérifie les erreurs bloquantes (bornes, durées campagne, SHA-256, mots coupés, dépendances) **et calcule un `plan_quality_score` (0–100)** avec alertes éditoriales :
-- `WEAK_COLD_OPEN_WARNING` : le clip démarre par un mot de liaison mou (`so`, `and`, `donc`, `euh`…).
-- `DEAD_AIR_WARNING` : trou de silence `>= 3.5s` au milieu du clip.
-- `LOW_SPEECH_DENSITY_WARNING` : débit vocal trop faible (`< 1.1 mot/s`).
-- `DUPLICATE_TITLE_WARNING` : titres identiques ou trop proches entre deux clips.
-- `VAGUE_TITLE_WARNING` : titre générique/flou sans angle concret.
-- `MULTI_IDEA_RISK_WARNING` : risque de multi-idées dans un même clip (connecteurs de changement de sujet détectés).
-- `OVER_TARGET_DURATION_WARNING` : clip au-dessus de la zone idéale (`> 25s`, sous plafond `30s`) — vérifier s'il reste du gras à couper.
+Confie au [sous-agent shortform-curator](docs/agents/shortform-curator.md) le prompt, la vue complète, le transcript, la requête et le [skill Kallaway](.agents/skills/kallaway-shortform/SKILL.md). Sol en effort moyen convient à une sélection ordinaire. L’agent lit la source dans l’ordre, vérifie les finalistes à l’image et à l’écoute, puis livre `plan.json` à la destination prévue. Le nombre est une cible. Garde les extraits qui ont une entrée autonome et une chute entière.
 
-> **Règle d'orchestration** : Si `valid` est `false` OU si `plan_quality_score < 80`, renvoie les diagnostics précis au sous-agent `shortform-curator` pour corriger le `plan.json` avant de passer au rendu.
+Pour le divertissement et les scènes où l’image donne le sens, prépare les planches avec `curation-frames REQUEST`. La commande retourne le chemin de `context.md` et les images sont dans le même dossier. Demande à Luna en effort faible de décrire les actions horodatées. Enregistre ses observations dans `observations.md` à côté du contexte. Pour chaque finaliste, relance `curation-frames REQUEST --start SECONDES --end SECONDES` et vérifie l’action et la parole avant et après les coupes. Le curateur décide du passage et du titre à partir de ces indices. Une scène développée tient souvent en 30 à 50 s, ou jusqu’à 60 s si elle continue de progresser vers le résultat. `title_duration` permet de retirer un titre temporaire au moment choisi.
 
----
+### 3. Valider et corriger le plan
 
-### Étape 4 : (Optionnel) Délégation Captions Complexes (`shorty-editorial-director`)
-Uniquement si le rendu utilise un style de captions composées (`editorial`, `kinetic` ou `motion`) :
-```bash
-python shorty.py prepare-captions campaigns/curation/<stem>/plan.json --video input/ma_video.mp4 --style editorial
-```
-Cette commande crée `campaigns/curation/<stem>/captions_handoff/` contenant :
-- `director_prompt.md` : prompt prêt à déléguer à `shorty-editorial-director` (pointant sur la charte machine unique `styles/editorial.json`, `styles/kinetic.json` ou `styles/motion.json`).
-- `clip_XX_words.json` : mots horodatés **relativement à chaque clip (`0.0s` = début du clip)**.
-- `manifest.json` : correspondance exacte entre chaque clip et son chemin `editorial/clip_XX.json`.
+~~~powershell
+& $shortyPython shorty.py curate-check $shortyPlan --video $shortySource @shortyCampaignArgs --fix
+~~~
 
-Délègue au sous-agent **`shorty-editorial-director`**, lie chaque fichier dans `plan.json` (`"editorial_plan": "editorial/clip_01.json"`), puis re-valide :
-```bash
-python shorty.py curate-check campaigns/curation/<stem>/plan.json --video input/ma_video.mp4 --campaign <nom> --require-editorial
-```
+`--fix` règle les métadonnées et les ajustements de mots pris en charge. Si le plan est refusé ou si le score est inférieur à 80, transmets les diagnostics précis au curateur, puis valide sa correction. Utilise `--json` pour lire les codes. Le score signale des passages à revoir. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
 
----
+### 4. Préparer les sous-titres si le style le demande
 
-### Étape 5 : Rendu Batch Broadcast
-Exécute le rendu de tous les clips approuvés en une passe (normalisation audio `-14 LUFS`, micro-fondues `afade` anti-clics aux coupes, pixel format universel `yuv420p` compatible iOS/TikTok/Reels, seeking frame-exact `-t`) :
-```bash
-python shorty.py batch input/ma_video.mp4 --clips campaigns/curation/<stem>/plan.json --campaign <nom>
-```
-*(Ou en reprise directe : `python shorty.py curate input/ma_video.mp4 --plan campaigns/curation/<stem>/plan.json --campaign <nom> --fix --render`.)*
+- Avec un style simple, le rendu génère les sous-titres à partir des mots horodatés. `templates` liste les styles et `formats` les modes. Sans profil, les réglages du moteur sont accessibles avec `batch --help`.
+- Pour une composition contrôlée en Editorial, Cinétique ou Motion, exécute `prepare-captions PLAN --style editorial|kinetic|motion` en choisissant une seule valeur. Le pack `captions_handoff/` contient le prompt, la charte et les mots en temps relatif au clip. Délègue au [sous-agent shorty-editorial-director](docs/agents/shorty-editorial-director.md), ajoute la référence `editorial_plan` à chaque clip concerné et valide avec `curate-check ... --require-editorial`. Si la coupe change, régénère le plan de sous-titres correspondant.
+- `--source-captions complement` complète les passages sans incrustation détectée. C’est le mode par défaut, sauf préférence du profil. `preserve` conserve les incrustations détectées sur l’extrait. `detect-subs VIDEO` aide au diagnostic. Utilise `--no-subs` sur demande et `--force-subs` uniquement après avoir vérifié l’image.
 
-**Options clés :**
-- `--mode card` (`crop_card_1to1`) : carré 1:1 dans 9:16 **SANS titre** (bandes noires strictement vierges).
-- `--mode crop_card_title` (`card_title`) : carré 1:1 dans 9:16 **AVEC titre permanent** dans la bande noire supérieure.
-- `--mode full` / `--mode smart` / `--mode split` : formats plein écran ou duo (avec suivi actif multimodal Speech-Lip Synchrony, auto-calibrage spectral en plan large, caméraman virtuel fluide et anti-vide B-roll).
-- `--duo-mode smart` / `split` / `speaker` : en `--mode full`, `smart`/`split` bascule dynamiquement entre Solo centré sur le vrai locuteur actif et Split-Screen vertical calibré sur la règle des tiers.
-- `--sub-template <style>` : `karaoke`, `manson`, `hormozi`, `devin`, `editorial`, `kinetic`, `motion`, `none`…
-- `--micro-snap` : micro-ajustement acoustique borné (`<= 0.25s`) aux attaques/fins sans jamais couper un mot (hors plans éditoriaux).
-- `--skip-existing` : évite de ré-encoder les clips déjà conformes (vérification cryptographique `shorty.manifest/v1`).
+### 5. Rendre les clips dans un dossier identifié
 
-**Livrables produits :**
-- `output/<dossier>/*.mp4` : exports finaux 1080×1920 prêts à publier.
-- `output/<dossier>/POSTS.md` : légendes, mentions et hashtags prêts à copier-coller.
+~~~powershell
+$shortyOutput = Join-Path 'output' ([IO.Path]::GetFileNameWithoutExtension($shortySource))
+& $shortyPython shorty.py batch $shortySource --clips $shortyPlan @shortyCampaignArgs --out-dir $shortyOutput --skip-existing
+if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du lot.' }
+~~~
 
----
+- Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` et `render-editorial` servent aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
+- `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
+- En podcast, le moteur suit le locuteur et garde un cadre à deux quand l’échange le justifie. Le profil peut activer `preserve_illustrations`. Les plans approuvés gardent leurs repères. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
+- `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
 
-### Étape 6 : Audit Qualité Post-Rendu (QA)
-Contrôle systématiquement les exports avant de clore la mission :
-```bash
-python shorty.py qa output/<dossier> --campaign <nom> --contact-sheets
-```
-Vérifie automatiquement : intégrité fichier, résolution 9:16, durée conforme à la campagne, niveau audio (`mean_volume`), absence de frames noires/gelées, présence des mentions obligatoires (`first_line_mention_mandatory`) et hashtags dans `POSTS.md`, + planches contact dans `.qa_sheets/` pour inspection visuelle rapide.
+### 6. Auditer, reprendre et livrer
 
----
+~~~powershell
+& $shortyPython shorty.py qa $shortyOutput @shortyCampaignArgs --contact-sheets
+~~~
 
-## 🗺️ 3. INDEX GÉNÉRAL : « OÙ TROUVER QUOI ? »
+Contrôle l’intégrité et la présence des MP4, leurs dimensions, l’audio, les légendes et les exigences campagne. Écoute un export et utilise les planches pour vérifier le début, la chute, le cadrage et la lisibilité. Si le défaut est local, rejoue `batch --clip-index` pour le clip touché, puis relance `qa`. Si le défaut vient de la sélection, retourne au curateur. Pour un lot long, enchaîne les étapes selon leurs codes de retour et consulte le journal à la fin ou sur erreur.
 
-| Besoin | Source de vérité | Commande CLI |
-|---|---|---|
-| **Formats & Safe Zones** (`card` vs `crop_card_title`, `full`, `split`) | [formats_spec.json](formats_spec.json) / [tools/layout_specs.py](tools/layout_specs.py) | `python shorty.py formats` |
-| **Templates de sous-titres** (`karaoke`, `manson`, `hormozi`, etc.) | [tools/subtitles.py](tools/subtitles.py) / [config.py](config.py) | `python shorty.py templates` |
-| **Chartes Captions Complexes** (`editorial`, `kinetic`, `motion`) | [styles/editorial.json](styles/editorial.json), [styles/kinetic.json](styles/kinetic.json), [styles/motion.json](styles/motion.json) | `python shorty.py prepare-captions PLAN` |
-| **Profils de Campagnes & Sponsors** | [campaigns/](campaigns/) / [tools/campaign.py](tools/campaign.py) | `python shorty.py campaign list` |
-| **Méthode Kallaway (1 Clip = 1 Idée, Podcast & Cinéma)** | [.agents/skills/kallaway-shortform/SKILL.md](.agents/skills/kallaway-shortform/SKILL.md) | Injectée dans `curator_prompt.md` |
-| **Rôle `shortform-curator`** | [docs/agents/shortform-curator.md](docs/agents/shortform-curator.md) | `python shorty.py analyze VIDEO` |
-| **Rôle `shorty-editorial-director`** | [docs/agents/shorty-editorial-director.md](docs/agents/shorty-editorial-director.md) | `python shorty.py prepare-captions PLAN` |
-| **Architecture & Contrats JSON** | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | — |
-| **Censure & Bleep Sonore** | [tools/bleeper.py](tools/bleeper.py) | `python shorty.py bleep VIDEO` |
-| **Détection sous-titres incrustés** | [tools/subtitles_detector.py](tools/subtitles_detector.py) | `python shorty.py detect-subs VIDEO` |
-| **Contrôle Qualité (QA)** | [tools/qa.py](tools/qa.py) | `python shorty.py qa output/DOSSIER` |
-| **Active Speaker & Petits Modèles IA Locaux (CPU)** | [tools/vision_models.py](tools/vision_models.py) / [tools/diarization.py](tools/diarization.py) / [tools/reframer.py](tools/reframer.py) | `python shorty.py info` · `--duo-mode smart` |
-| **Diagnostic Matériel & Encodeurs** | [tools/ffmpeg.py](tools/ffmpeg.py) / [config.py](config.py) | `python shorty.py info` |
-| **Dépannage & Historique Audit** | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) / [QUALITY_AUDIT.md](QUALITY_AUDIT.md) | `python -m unittest discover -s tests` |
+Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `POSTS.md` si les légendes sont utiles. Indique les clips écartés ou les éléments de campagne encore manquants. La demande de clips couvre la préparation locale. La programmation et la publication se font sur demande distincte.
 
----
+## Trouver l’outil adapté
 
-## 🚫 4. LES 6 INVARIANTS NON NÉGOCIABLES
+| Besoin | Commande ou emplacement |
+|---|---|
+| Vérifier Python, FFmpeg, l’accélération et les modèles locaux | `shorty.py info` et [README](README.md) |
+| Retrouver des fichiers ou une campagne | `shorty.py list --json`, `campaign list`, `campaign show ID` |
+| Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
+| Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
+| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, [styles/](styles/) et `formats_spec.json` |
+| Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
+| Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |
+| Lire les contrats et résoudre un blocage | [Architecture](docs/ARCHITECTURE.md) et [Dépannage](TROUBLESHOOTING.md) |
 
-1. **Toujours déléguer la sélection** : L'agent principal ne choisit pas les clips en direct ; il délègue toujours au sous-agent `shortform-curator` via `curator_prompt.md` + `curation_view.md`.
-2. **Séparation stricte des deux variantes Card** :
-   - `--mode card` (`crop_card_1to1`) : **SANS titre**, bandes noires strictement vierges, texte confiné dans le carré 1000×1000 (`y=460..1460`).
-   - `--mode crop_card_title` (`card_title`) : **AVEC titre permanent** dans la bande noire supérieure.
-3. **`render` = bac à sable uniquement** : `python shorty.py render` est limité à `experiments/previews/`. La production dans `output/` passe exclusivement par `python shorty.py batch --clips PLAN.json`.
-4. **Intégrité des bornes et de la parole** : Jamais de mot coupé ni de réponse tronquée (`cuts_required_response: false`). En batch approuvé, aucun replanning silencieux.
-5. **Fidélité factuelle des titres** : Aucun chiffre, nom ou promesse absent de l'audio réel.
-6. **Contrôle QA obligatoire** : Terminer chaque lot par `python shorty.py qa` et vérifier visuellement au moins une planche contact avant publication.
-
----
-
-## 🧰 5. AIDE-MÉMOIRE CLI RAPIDE
-
-```bash
-# Diagnostic système et encodeurs (QSV / NVENC / CPU)
-python shorty.py info
-
-# Lister vidéos et campagnes
-python shorty.py list
-python shorty.py campaign list
-
-# Télécharger une vidéo YouTube en 1080p
-python shorty.py download "https://www.youtube.com/watch?v=XXXXX"
-
-# 1. Préparer la curation (transcription locale + curator_prompt.md + curation_view.md)
-python shorty.py analyze input/video.mp4 --campaign <nom> --count 5 --json
-
-# 2. (Déléguer à shortform-curator -> écrire campaigns/curation/<stem>/plan.json)
-
-# 3. Auto-réparer + valider contrat & score qualité
-python shorty.py curate-check campaigns/curation/<stem>/plan.json --video input/video.mp4 --campaign <nom> --fix
-
-# 4. (Optionnel si editorial/kinetic/motion) Préparer la délégation captions
-python shorty.py prepare-captions campaigns/curation/<stem>/plan.json --video input/video.mp4 --style editorial
-
-# 5. Rendre le lot final
-python shorty.py batch input/video.mp4 --clips campaigns/curation/<stem>/plan.json --campaign <nom>
-
-# 6. Auditer les exports avant publication
-python shorty.py qa output/<dossier> --campaign <nom> --contact-sheets
-
-# Nettoyer le cache temporaire / Lancer les tests
-python shorty.py clean
-python -m unittest discover -s tests
-```
+Consulte `shorty.py --help` pour l’inventaire et `shorty.py COMMANDE --help` pour les options. Les MP4 de production sont dans `output/`, les essais dans `experiments/previews/` et les plans dans `campaigns/curation/`. Les polices, sons et visuels résident dans `assets/`. Les modèles locaux sont dans `models/`.

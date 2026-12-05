@@ -6,7 +6,7 @@ Utilise yt-dlp avec fusion audio/vidéo optimale et assainissement des noms.
 import os
 import re
 from pathlib import Path
-from typing import Optional
+
 import yt_dlp
 
 from tools.ffmpeg import get_ffmpeg_exe
@@ -51,6 +51,7 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
     }
 
     extract_opts = {
+        "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "extract_flat": False,
@@ -71,12 +72,12 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
         safe_title = f"video_{info.get('id', 'yt')}"
 
     output_template = str(out_dir / f"{safe_title}.%(ext)s")
-    final_mp4 = str(out_dir / f"{safe_title}.mp4")
 
     print(f"[Shorty Downloader] 🎬 Titre : {video_title}")
     print(f"[Shorty Downloader] 👤 Chaîne : {uploader} | Durée : {duration / 60.0:.1f} min ({duration}s)")
 
     ydl_opts = {
+        "noplaylist": True,
         "format": f"bestvideo[height<={max_height}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best",
         "outtmpl": output_template,
         "merge_output_format": "mp4",
@@ -97,16 +98,12 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         ydl.download([url])
 
-    if os.path.exists(final_mp4):
-        file_size_mb = os.path.getsize(final_mp4) / (1024 * 1024)
-        print(f"[Shorty Downloader] ✅ Téléchargement terminé : {final_mp4} ({file_size_mb:.1f} Mo)")
-        return os.path.abspath(final_mp4)
-
-    # Recherche si l'extension a varié
-    candidates = list(out_dir.glob(f"{safe_title}.*"))
-    if candidates:
-        found = str(candidates[0].resolve())
-        print(f"[Shorty Downloader] ✅ Fichier téléchargé : {found}")
-        return found
+    # yt-dlp peut conserver le conteneur original. Écarter les captions et fichiers partiels.
+    for suffix in (".mp4", ".webm", ".mkv", ".mov"):
+        candidate = out_dir / f"{safe_title}{suffix}"
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            size_mb = candidate.stat().st_size / (1024 * 1024)
+            print(f"[Shorty Downloader] ✅ Téléchargement terminé : {candidate} ({size_mb:.1f} Mo)")
+            return str(candidate.resolve())
 
     raise FileNotFoundError(f"Échec de localisation de la vidéo téléchargée pour : {safe_title}")

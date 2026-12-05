@@ -110,6 +110,36 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
 _VISION_SUBS_CACHE: Dict[Tuple[str, int, int, int, float], Dict[str, Any]] = {}
 
 
+def detect_caption_intervals(video_path, start, end, step=0.2):
+    """Return clip-relative intervals with persistent subtitle-like lines."""
+    cap = cv2.VideoCapture(str(Path(video_path).resolve()))
+    if not cap.isOpened():
+        cap.release()
+        raise ValueError(f"Lecture impossible pour la détection de sous-titres : {video_path}")
+    duration = end - start
+    intervals = []
+    run_start = None
+    count = 0
+    try:
+        for rel in np.arange(0, duration + step / 2, step):
+            pos = min(float(rel), max(0, duration - 0.035))
+            cap.set(cv2.CAP_PROP_POS_MSEC, (start + pos) * 1000)
+            ok, frame = cap.read()
+            if ok and count_subtitle_characters_in_frame(frame) >= 2:
+                if run_start is None:
+                    run_start = pos
+                count += 1
+            else:
+                if count >= 2:
+                    intervals.append((max(0, run_start - step / 2), pos))
+                run_start, count = None, 0
+        if count >= 2:
+            intervals.append((max(0, run_start - step / 2), duration))
+    finally:
+        cap.release()
+    return tuple((round(left, 3), round(right, 3)) for left, right in intervals if right > left)
+
+
 def detect_burned_in_subtitles(
     video_path: Union[str, Path],
     num_samples: int = 12,

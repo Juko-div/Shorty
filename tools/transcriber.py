@@ -8,6 +8,9 @@ Prend en charge le décodage direct en mémoire RAM (Zero-Disk I/O) pour une vit
 import os
 import sys
 import json
+import tempfile
+import wave
+from inspect import signature
 import subprocess
 import urllib.request
 import urllib.error
@@ -21,7 +24,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from tools.ffmpeg import run_ffmpeg, get_ffmpeg_exe
+from tools.ffmpeg import SOURCE_AUDIO_FILTER, run_ffmpeg, get_ffmpeg_exe
 from config import DEFAULT_TEMP_DIR, DEFAULT_WHISPER_MODEL, DEFAULT_WHISPER_BEAM_SIZE, DEFAULT_GEMINI_MODEL
 
 def extract_audio_waveform(video_path: str | Path) -> Any:
@@ -42,6 +45,7 @@ def extract_audio_waveform(video_path: str | Path) -> Any:
         "-v", "error",
         "-i", str(v_path.resolve()),
         "-vn",
+        "-af", SOURCE_AUDIO_FILTER,
         "-f", "s16le",
         "-ar", "16000",
         "-ac", "1",
@@ -70,7 +74,7 @@ def extract_audio(video_path: str | Path, output_wav_path: Optional[str | Path] 
         raise FileNotFoundError(f"Vidéo introuvable : {v_path}")
 
     if output_wav_path is None:
-        out_wav = DEFAULT_TEMP_DIR / f"{v_path.stem}_audio.wav"
+        out_wav = DEFAULT_TEMP_DIR / f"{v_path.stem}_audio_source_v3.wav"
     else:
         out_wav = Path(output_wav_path)
 
@@ -84,6 +88,7 @@ def extract_audio(video_path: str | Path, output_wav_path: Optional[str | Path] 
         "-y",
         "-i", str(v_path.resolve()),
         "-vn",
+        "-af", SOURCE_AUDIO_FILTER,
         "-acodec", "pcm_s16le",
         "-ar", "16000",
         "-ac", "1",
@@ -321,6 +326,69 @@ def parse_youtube_json3(
     }
 
 
+def _pcm_windows(path):
+    """Read two minutes at a time, with context across window boundaries."""
+    import numpy as np
+
+    with wave.open(str(path), "rb") as audio:
+        rate = audio.getframerate()
+        frames = audio.getnframes()
+        step = 120 * rate
+        for start in range(0, frames, step):
+            end = min(start + step, frames)
+            left = max(0, start - 2 * rate)
+            audio.setpos(left)
+            pcm = audio.readframes(min(frames, end + 2 * rate) - left)
+            yield np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768, left/rate, start/rate, end/rate, frames/rate
+
+
+def _decode_windows(model, audio_input, options, bounded):
+    result = {"language": options.get("language"), "language_probability": 0.0, "duration": 0.0, "segments": []}
+    windows = _pcm_windows(audio_input) if bounded else [(audio_input, 0, 0, float("inf"), 0)]
+    for audio, offset, start, end, duration in windows:
+        segments, info = model.transcribe(audio, **options)
+        review = None
+        result["duration"] = round(duration if bounded else info.duration, 3)
+        if result["language"] is None or info.language_probability > result["language_probability"]:
+            result["language"] = info.language
+            result["language_probability"] = round(info.language_probability, 3)
+        for segment in segments:
+            original = segment.words or []
+            retained = [w for w in original if start <= offset + (w.start + w.end) / 2 < end]
+            if not retained and (original or not start <= offset + segment.start < end):
+                continue
+            trimmed = len(retained) != len(original)
+            words = []
+            for word in retained:
+                left = max(0.0, round(offset + word.start, 3))
+                right = min(result["duration"], round(offset + word.end, 3))
+                if left < right:
+                    words.append({"word": word.word.strip(), "start": left, "end": right,
+                                  "probability": round(word.probability, 3)})
+            result["segments"].append({
+                "id": len(result["segments"]),
+                "start": words[0]["start"] if trimmed and words else round(offset + segment.start, 3),
+                "end": words[-1]["end"] if trimmed and words else round(offset + segment.end, 3),
+                "text": "".join(w.word for w in retained).strip() if trimmed else segment.text.strip(),
+                "words": words,
+            })
+            doubtful = any(w["probability"] < 0.45 for w in words)
+            if bounded and review is None and doubtful and 0 < segment.end - segment.start <= 12:
+                review = (segment.start, segment.end, result["segments"][-1])
+        if review:
+            left, right, segment = review
+            # Alternate listening preserves the original timestamps and exposes disagreement to the agent.
+            left = max(0, left - 0.35)
+            snippet = audio[int(left * 16000):int((right + 0.35) * 16000)]
+            alternate, _ = model.transcribe(snippet, **{
+                **options, "vad_filter": False, "condition_on_previous_text": False,
+            })
+            text = " ".join(part.text.strip() for part in alternate).strip()
+            if text and text.casefold() != segment["text"].casefold():
+                segment["alternate_text"] = text
+    return result
+
+
 def transcribe_audio(
     audio_source: Union[str, Path, Any],
     model_size: str = DEFAULT_WHISPER_MODEL,
@@ -328,7 +396,9 @@ def transcribe_audio(
     output_json_path: Optional[str | Path] = None,
     beam_size: int = DEFAULT_WHISPER_BEAM_SIZE,
     initial_prompt: Optional[str] = None,
-    gemini_refine: bool = False
+    gemini_refine: bool = False,
+    *,
+    bounded_pcm: bool = False,
 ) -> Dict[str, Any]:
     """
     Transcrit un fichier audio ou un tableau NumPy en mémoire avec faster-whisper.
@@ -358,8 +428,7 @@ def transcribe_audio(
         pass
 
     print(f"[Shorty Transcriber] 🧠 Modèle Whisper '{model_size}' sur {device.upper()} ({compute_type}, beam={beam_size})...")
-    threads = min(8, os.cpu_count() or 4)
-    model = WhisperModel(model_size, device=device, compute_type=compute_type, cpu_threads=threads)
+    threads = min(4, os.cpu_count() or 4)
 
     print(f"[Shorty Transcriber] 🎙️ Transcription mot-à-mot en cours : {source_name} ...")
     transcribe_kwargs = {
@@ -373,51 +442,25 @@ def transcribe_audio(
     if initial_prompt:
         transcribe_kwargs["initial_prompt"] = initial_prompt
 
-    try:
-        segments_raw, info = model.transcribe(audio_input, **transcribe_kwargs)
-    except Exception as mem_err:
-        if "MemoryError" in type(mem_err).__name__ or "allocate" in str(mem_err).lower():
-            print(f"[Shorty Transcriber] ⚠️ Mémoire saturée avec {model_size} ({mem_err}), repli sécurisé sur 'small.en'...")
-            fallback_model = "small.en" if (language == "en" or not language) else "small"
-            model = WhisperModel(fallback_model, device=device, compute_type=compute_type, cpu_threads=threads)
-            segments_raw, info = model.transcribe(audio_input, **transcribe_kwargs)
+    if language is None and "multilingual" in signature(WhisperModel.transcribe).parameters:
+        transcribe_kwargs["multilingual"] = True
+
+    for selected in dict.fromkeys((model_size, "small")):
+        model = None
+        try:
+            model = WhisperModel(selected, device=device, compute_type=compute_type, cpu_threads=threads)
+            transcript_data = _decode_windows(model, audio_input, transcribe_kwargs, bounded_pcm)
+        except (MemoryError, RuntimeError) as exc:
+            if selected == "small" or not (
+                isinstance(exc, MemoryError) or any(term in str(exc).lower() for term in ("allocate", "out of memory"))
+            ):
+                raise
+            print("[Shorty Transcriber] Reprise avec small multilingue après saturation mémoire.")
         else:
-            raise
-
-    transcript_data = {
-        "language": info.language,
-        "language_probability": round(info.language_probability, 3),
-        "duration": round(info.duration, 2),
-        "segments": []
-    }
-
-    print(f"[Shorty Transcriber] 🌍 Langue : {info.language} ({info.language_probability:.1%}) | Durée : {info.duration:.1f}s")
-
-    last_pct = -1
-    for seg_idx, segment in enumerate(segments_raw):
-        if info.duration > 0:
-            pct = int((segment.end / info.duration) * 100)
-            if pct != last_pct and pct % 10 == 0:
-                print(f"  ⏳ Progression: {pct}% ({segment.end:.0f}s / {info.duration:.0f}s)")
-                last_pct = pct
-
-        words_list = []
-        if segment.words:
-            for w in segment.words:
-                words_list.append({
-                    "word": w.word.strip(),
-                    "start": round(w.start, 3),
-                    "end": round(w.end, 3),
-                    "probability": round(w.probability, 3)
-                })
-
-        transcript_data["segments"].append({
-            "id": seg_idx,
-            "start": round(segment.start, 3),
-            "end": round(segment.end, 3),
-            "text": segment.text.strip(),
-            "words": words_list
-        })
+            transcript_data["model"] = selected
+            break
+        finally:
+            del model
 
     # 4. Supervision et raffinement sémantique Gemini Flash (Chantier Transcription)
     if gemini_refine:
@@ -445,8 +488,8 @@ def process_video_to_transcript(
 ) -> Dict[str, Any]:
     """
     Pipeline complet haute performance : Vidéo -> Décodage Audio RAM -> Transcription Whisper -> Supervision Gemini -> JSON.
-    Élimine les fichiers WAV intermédiaires sur le disque avec repli automatique si nécessaire.
-    Gère la mise en cache pour ne pas recalculer inutilement.
+    Utilise un WAV temporaire pour borner la mémoire de transcription.
+    Réutilise la transcription lorsque la source et les paramètres correspondent.
     Les sous-titres YouTube .json3 ne court-circuitent plus Whisper par défaut (opt-in via use_youtube_subs=True)
     afin de garantir une ponctuation fiable et des timestamps mot-à-mot précis.
     """
@@ -456,16 +499,40 @@ def process_video_to_transcript(
     else:
         target_json = Path(output_json)
 
-    # 1. Vérification du cache principal (propre à cette vidéo)
-    if not force_recompute and target_json.exists() and target_json.stat().st_size > 100:
+    source_stat = v_path.stat()
+    cache_key = {
+        "version": 3, "source": str(v_path.resolve()), "size": source_stat.st_size,
+        "mtime_ns": source_stat.st_mtime_ns, "model": model_size, "language": language,
+        "beam_size": beam_size, "prompt": initial_prompt, "youtube_subs": use_youtube_subs,
+        "gemini_refine": gemini_refine,
+    }
+    if not force_recompute:
         try:
-            with open(target_json, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if "segments" in data and len(data["segments"]) > 0:
-                print(f"[Shorty Transcriber] ⚡ Cache trouvé : réutilisation de {target_json.name}")
-                return data
-        except Exception:
+            cached = json.loads(target_json.read_text(encoding="utf-8"))
+            if cached.get("cache_key") == cache_key and isinstance(cached.get("segments"), list):
+                return cached
+        except (OSError, ValueError):
             pass
+
+    def save(data):
+        data["cache_key"] = cache_key
+        data["timebase"] = "source_pts/v1"
+        target_json.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=target_json.parent, delete=False
+        ) as temp:
+            temp_path = Path(temp.name)
+            try:
+                json.dump(data, temp, ensure_ascii=False, indent=2)
+            except BaseException:
+                temp.close()
+                temp_path.unlink(missing_ok=True)
+                raise
+        try:
+            temp_path.replace(target_json)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        return data
 
     # 2. Optionnel (opt-in) : Sous-titres natifs YouTube (json3)
     if use_youtube_subs:
@@ -485,34 +552,21 @@ def process_video_to_transcript(
                     print(f"[Shorty Transcriber] 🎯 Mode YouTube JSON3 activé ({cand.name})...")
                     if gemini_refine:
                         parsed = refine_transcript_with_gemini(parsed)
-                    with open(target_json, "w", encoding="utf-8") as f:
-                        json.dump(parsed, f, ensure_ascii=False, indent=2)
-                    print(f"[Shorty Transcriber] ⚡ Transcription JSON3 finalisée ({len(parsed['words'])} mots) dans {target_json.name} !")
-                    return parsed
+                    return save(parsed)
             except Exception as e:
                 print(f"[Shorty Transcriber] ⚠️ Erreur conversion sous-titres YouTube : {e}")
 
-    # 3. Priorité 2 & 3 : Décodage audio et transcription Whisper local / API
-    try:
-        audio_waveform = extract_audio_waveform(v_path)
-        return transcribe_audio(
-            audio_waveform,
-            model_size=model_size,
-            language=language,
-            output_json_path=target_json,
-            beam_size=beam_size,
-            initial_prompt=initial_prompt,
-            gemini_refine=gemini_refine
-        )
-    except Exception as e:
-        print(f"[Shorty Transcriber] ⚠️ Décodage RAM échoué ({e}), repli sur extraction WAV disque...")
-        wav_file = extract_audio(v_path)
-        return transcribe_audio(
+    # Un WAV temporaire permet de ne charger qu'une fenêtre en mémoire.
+    target_json.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="shorty-audio-", dir=target_json.parent) as scratch:
+        wav_file = extract_audio(v_path, Path(scratch) / "source.wav")
+        data = transcribe_audio(
             wav_file,
             model_size=model_size,
             language=language,
-            output_json_path=target_json,
             beam_size=beam_size,
             initial_prompt=initial_prompt,
-            gemini_refine=gemini_refine
+            gemini_refine=gemini_refine,
+            bounded_pcm=True,
         )
+    return save(data)

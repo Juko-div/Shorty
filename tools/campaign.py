@@ -97,10 +97,6 @@ def apply_campaign_and_layout_defaults(
     if campaign_data:
         if not is_json:
             print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
-        if "min_duration" in campaign_data and getattr(args, "min_duration", None) in (None, 15.0, 30.0):
-            args.min_duration = campaign_data["min_duration"]
-        if "max_duration" in campaign_data and getattr(args, "max_duration", None) in (None, 60.0):
-            args.max_duration = campaign_data["max_duration"]
         if "sub_template" in campaign_data and getattr(args, "sub_template", "karaoke") in (None, "karaoke"):
             args.sub_template = campaign_data["sub_template"]
         if getattr(args, "duo_mode", None) is None and "duo_mode" in campaign_data:
@@ -167,12 +163,16 @@ def apply_campaign_and_layout_defaults(
         "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
     }
     resolved_title_duration = None if args.mode.lower() in permanent_title_modes else args.title_duration
+    caption_policy = getattr(args, "source_captions", None) or (campaign_data or {}).get("source_captions", "complement")
+    if caption_policy not in {"preserve", "complement"}:
+        raise ValueError("source_captions attend preserve ou complement")
 
     return {
         "mode": args.mode,
         "duo_mode": args.duo_mode,
         "enable_title": fmt_enable_title,
         "title_duration": resolved_title_duration,
+        "source_caption_policy": caption_policy,
         "watermark_path": watermark_path,
         "watermark_config": watermark_config,
         "end_cta": end_cta,

@@ -8,6 +8,7 @@
   "min_payout": 1.5,
   "min_duration": 15.0,
   "max_duration": 60.0,
+  "genre": "podcast",
   "default_mode": "full",
   "duo_mode": "split",
   "sub_template": "gadzhi_yellow",

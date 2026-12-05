@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
 
+from config import NARRATIVE_CLIP_GENRES
 from tools.boundary import load_all_words
 from tools.curation import file_digest
 
@@ -48,6 +49,19 @@ TRANSCRIPT_TOPIC_PIVOTS = (
     " pour changer de sujet ", " sur un autre sujet ", " d'ailleurs autre chose ",
 )
 
+
+TRANSCRIPT_REVIEW_CODES = {
+    "WEAK_COLD_OPEN_WARNING",
+    "DEAD_AIR_WARNING",
+    "LOW_SPEECH_DENSITY_WARNING",
+}
+WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
+    "SUSPICIOUS_DANGLING_ENDING",
+    "CLIP_OVERLAP_WARNING",
+    "DUPLICATE_TITLE_WARNING",
+    "VAGUE_TITLE_WARNING",
+    "MULTI_IDEA_RISK_WARNING",
+}
 
 
 def diagnose_clip(
@@ -156,18 +170,6 @@ def diagnose_clip(
             "limit": max_duration,
             "message": f"La durée du clip ({clip_dur:.1f}s) dépasse le maximum autorisé ({max_duration}s)."
         })
-    elif max_duration <= 30.5 and clip_dur > 25.0 + 0.5:
-        diagnostics.append({
-            "clip_index": clip_index,
-            "code": "OVER_TARGET_DURATION_WARNING",
-            "field": "duration",
-            "value": round(clip_dur, 2),
-            "target_limit": 25.0,
-            "message": (
-                f"Durée de {clip_dur:.1f}s au-dessus de la zone idéale (<= 25s, plafond {max_duration:.0f}s). "
-                "Vérifiez s'il reste du gras à couper pour maximiser la rétention."
-            ),
-        })
 
     # 4. Intégrité acoustique : détection chirurgicale des mots coupés
     if words:
@@ -234,10 +236,10 @@ def diagnose_clip(
                         "field": "start",
                         "value": start,
                         "opening_word": clean_first,
-                        "message": f"Ouverture à froid faible sur le mot de liaison '{clean_first}' (risque de scroll en 1s). Démarrez sur le sujet ou le hook direct.",
+                        "message": f"Mot de liaison en ouverture ('{clean_first}'). Vérifiez si l'action ou la phrase pose un enjeu immédiatement.",
                     })
 
-                # Temps mort interne excessif (>= 3.5s)
+                # Intervalle sans mots transcrits (>= 3.5s)
                 max_gap = 0.0
                 for w_i in range(len(included_words) - 1):
                     g = float(included_words[w_i + 1]["start"]) - float(included_words[w_i]["end"])
@@ -249,7 +251,7 @@ def diagnose_clip(
                         "code": "DEAD_AIR_WARNING",
                         "field": "start_end",
                         "value": round(max_gap, 2),
-                        "message": f"Temps mort interne de {max_gap:.1f}s détecté dans l'extrait (risque de perte de rétention).",
+                        "message": f"Intervalle de {max_gap:.1f}s sans mots transcrits. Vérifiez à l'image et à l'écoute ce qui s'y passe.",
                     })
 
                 # Densité vocale trop faible sur clip >= 10s
@@ -261,7 +263,7 @@ def diagnose_clip(
                             "code": "LOW_SPEECH_DENSITY_WARNING",
                             "field": "start_end",
                             "value": round(wps, 2),
-                            "message": f"Densité vocale faible ({wps:.2f} mots/s sur {clip_dur:.1f}s). Vérifiez qu'il ne s'agit pas d'un passage mou.",
+                            "message": f"Densité vocale faible ({wps:.2f} mots/s sur {clip_dur:.1f}s). Vérifiez la progression à l'image et à l'écoute.",
                         })
 
             # Contrôles Kallaway sur le titre (spécificité & longueur Triple-Lock <= 2 lignes)
@@ -397,6 +399,16 @@ def validate_curated_plan_strict(
         except Exception:
             pass
 
+    source = Path(video_path or plan_source) if video_path or plan_source else None
+    if data.get("source_sha256") and source and source.is_file():
+        from tools.manifest import get_cached_file_digest
+
+        if get_cached_file_digest(source) != data["source_sha256"]:
+            diagnostics.append({
+                "code": "SOURCE_HASH_MISMATCH",
+                "message": "La vidéo source a été modifiée depuis la curation."
+            })
+
     # Résolution et hash du transcript
     transcript_file = data.get("transcript_path", "transcript.json")
     transcript_path = (base_dir / transcript_file).resolve()
@@ -432,10 +444,12 @@ def validate_curated_plan_strict(
     # Contraintes de durée éventuelles depuis request.json et/ou campagne
     min_dur = float(min_duration) if min_duration is not None else 0.0
     max_dur = float(max_duration) if max_duration is not None else float("inf")
+    genre = ""
     request_file = base_dir / data.get("request_path", "request.json")
     if request_file.exists():
         try:
             req_data = json.loads(request_file.read_text(encoding="utf-8"))
+            genre = str(req_data.get("genre", "")).lower()
             if "min_duration" in req_data:
                 min_dur = max(min_dur, float(req_data["min_duration"]))
             if "max_duration" in req_data:
@@ -452,9 +466,18 @@ def validate_curated_plan_strict(
         })
 
     clips_summary = []
-    from tools.editorial_plan import validate_editorial_plan
+    from tools.editorial_plan import validate_caption_plan
     for idx, clip in enumerate(clips):
         clip_diags = diagnose_clip(clip, idx, words, duration, min_dur, max_dur)
+        if clip.get("edit_plan"):
+            from tools.edit_plan import load_edit_plan
+
+            try:
+                load_edit_plan(base_dir / str(clip["edit_plan"]), float(clip["start"]), float(clip["end"]))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                clip_diags.append({
+                    "clip_index": idx, "code": "INVALID_EDIT_PLAN", "field": "edit_plan", "message": str(exc),
+                })
         if require_editorial and not clip.get("editorial_plan"):
             clip_diags.append({
                 "clip_index": idx,
@@ -475,7 +498,7 @@ def validate_curated_plan_strict(
             else:
                 try:
                     ed_plan = json.loads(caption_path.read_text(encoding="utf-8"))
-                    validate_editorial_plan(ed_plan)
+                    validate_caption_plan(ed_plan)
                     if ed_plan.get("requires_editorial_review"):
                         clip_diags.append({
                             "clip_index": idx,
@@ -498,24 +521,16 @@ def validate_curated_plan_strict(
                         "field": "editorial_plan",
                         "message": f"Plan de captions invalide : {exc}"
                     })
-        warning_codes = {
-            "SUSPICIOUS_DANGLING_ENDING",
-            "CLIP_OVERLAP_WARNING",
-            "WEAK_COLD_OPEN_WARNING",
-            "DEAD_AIR_WARNING",
-            "LOW_SPEECH_DENSITY_WARNING",
-            "DUPLICATE_TITLE_WARNING",
-            "VAGUE_TITLE_WARNING",
-            "MULTI_IDEA_RISK_WARNING",
-        }
-        clip_errors = [d for d in clip_diags if d.get("code") not in warning_codes]
-        clip_warnings = [d for d in clip_diags if d.get("code") in warning_codes]
+        clip_errors = [d for d in clip_diags if d.get("code") not in WARNING_CODES]
+        clip_warnings = [d for d in clip_diags if d.get("code") in WARNING_CODES]
 
         # Score qualité déterministe 0–100 pour aider l'orchestrateur à exiger de bons extraits
         q_score = 100
         q_score -= len(clip_errors) * 35
         for wd in clip_warnings:
             w_code = wd.get("code")
+            if genre in ("auto", *NARRATIVE_CLIP_GENRES) and w_code in TRANSCRIPT_REVIEW_CODES:
+                continue
             if w_code == "SUSPICIOUS_DANGLING_ENDING":
                 q_score -= 20
             elif w_code == "WEAK_COLD_OPEN_WARNING":
@@ -573,19 +588,8 @@ def validate_curated_plan_strict(
             except (ValueError, TypeError):
                 pass
 
-    warning_codes = {
-        "SUSPICIOUS_DANGLING_ENDING",
-        "CLIP_OVERLAP_WARNING",
-        "WEAK_COLD_OPEN_WARNING",
-        "DEAD_AIR_WARNING",
-        "LOW_SPEECH_DENSITY_WARNING",
-        "DUPLICATE_TITLE_WARNING",
-        "VAGUE_TITLE_WARNING",
-        "MULTI_IDEA_RISK_WARNING",
-        "OVER_TARGET_DURATION_WARNING",
-    }
     for d in diagnostics:
-        d["severity"] = "warning" if d.get("code") in warning_codes else "error"
+        d["severity"] = "warning" if d.get("code") in WARNING_CODES else "error"
 
     errors = [d for d in diagnostics if d["severity"] == "error"]
     warnings = [d for d in diagnostics if d["severity"] == "warning"]

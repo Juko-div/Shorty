@@ -32,7 +32,7 @@ BELGIANO_FONT = FONTS_DIR / "BelgianoSerif-Regular.ttf"
 MELODRAME_FONT = FONTS_DIR / "RelationshipOfMelodrame.ttf"
 
 # Modèles IA locaux & distants
-DEFAULT_WHISPER_MODEL = "large-v3-turbo"
+DEFAULT_WHISPER_MODEL = "small"
 DEFAULT_WHISPER_BEAM_SIZE = 5  # 5 = Beam search haute précision, 1 = Greedy search
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 MODELS_DIR = Path(__file__).parent / "models"
@@ -49,6 +49,8 @@ DEFAULT_SUBJECT_DETECTOR_MODEL = MODELS_DIR / "yolov8n.onnx"
 DEFAULT_CLIP_MIN_DURATION = 12.0
 DEFAULT_CLIP_TARGET_MAX_DURATION = 25.0
 DEFAULT_CLIP_MAX_DURATION = 30.0
+DEFAULT_NARRATIVE_CLIP_MAX_DURATION = 60.0
+NARRATIVE_CLIP_GENRES = ("entertainment", "tv_show", "talk_show")
 
 # Encoders vidéo ordonnés par préférence de performance
 SUPPORTED_ENCODERS = ["auto", "qsv", "nvenc", "videotoolbox", "cpu"]

@@ -1,6 +1,6 @@
 ---
 name: kallaway-shortform
-description: Règles éditoriales de clipping short-form (inspirées de Kane Kallaway, adaptées au clipping réel) — 1 idée par clip, hook natif fort, rétention maximale, format court <= 25s (30s max).
+description: Règles éditoriales de clipping short-form (inspirées de Kane Kallaway, adaptées au clipping réel) — 1 idée par clip, hook natif fort, rétention maximale, format court et titres qui créent une curiosité fidèle au clip.
 ---
 
 # 🎬 Constitution Éditoriale de Clipping Short-Form (Shorty AI)
@@ -9,7 +9,7 @@ description: Règles éditoriales de clipping short-form (inspirées de Kane Kal
 > Ton rôle de curateur IA (`shortform-curator`) n'est pas d'inventer des artifices théoriques, mais de **trouver les vrais moments forts** et de **les tailler au scalpel** pour obtenir :
 > 1. **Un vrai bon hook dès la première seconde** (en coupant tout le préambule mou),
 > 2. **Une rétention tendue du début à la fin** (zéro gras, zéro digression),
-> 3. **Une durée courte et nerveuse : idéalement `<= 25 secondes`, jamais plus de `30 secondes`** (sauf si une campagne sponsor impose explicitement une durée supérieure).
+> 3. **Une durée qui suffit à tenir la promesse de l’ouverture**, selon le registre du clip et les bornes de `request.json`.
 
 ---
 
@@ -28,11 +28,11 @@ Un algorithme de mots-clés ne comprend ni l'ironie, ni une chute, ni une tensio
 
 ---
 
-## ⏱️ LOI #2 — Format Court & Nerveux (`12s – 25s` idéal, `30s` max)
+## ⏱️ LOI #2 — Adapter la durée au moment
 
-- **Zone optimale (Sweet Spot)** : **12 à 25 secondes**. C'est là que le taux de complétion (watch time > 100 % / replays) explose sur TikTok, Reels et Shorts.
-- **Plafond strict par défaut** : **30 secondes maximum** (sauf consigne explicite dans le profil de campagne).
-- **Chasse au gras** : coupe les amorces inutiles au début (`"et du coup…"`, `"attends laisse-moi t'expliquer…"`, `"so basically…"`) et coupe **net** dès que la chute, la valeur ou la réaction finale atterrit.
+- **Podcast, interview et valeur**. Vise **20 à 30 secondes** pour une idée autonome. Garde une version plus courte si l’idée est complète. Prolonge quand une démonstration ou une réponse essentielle le justifie.
+- **Divertissement, TV et talk-show**. Vise **30 à 50 secondes** pour une scène qui se développe. Un passage bref peut suffire pour une repartie ou un gag. Jusqu’à **60 secondes**, exige une progression continue et un résultat ou une réaction qui répond à l’attente créée au départ. Dans `ending_reason`, explique ce que la version courte ferait perdre.
+- Applique les bornes strictes de la requête. Un plafond autorise une durée. Chaque seconde conservée doit aider à comprendre, anticiper ou ressentir la chute. Dépasse une minute uniquement si une consigne de durée l’exige.
 
 ---
 
@@ -40,9 +40,21 @@ Un algorithme de mots-clés ne comprend ni l'ironie, ni une chute, ni une tensio
 
 Puisqu'on ne contrôle pas le tournage, le "hook" en clipping vient de **l'endroit exact où tu places le `start`** :
 - **Démarre dans l'action ou dans l'affirmation forte** : une vérité surprenante, un chiffre concret, une confession, une question tendue, un désaccord ou un défi.
-- **Jamais de démarrage mou** : pas de mot de liaison orphelin (`and`, `but`, `so`, `because`, `et`, `mais`, `donc`, `euh`) et jamais de contexte manquant qui rend les 3 premières secondes incompréhensibles (`requires_external_context: false`).
-- **Tension / curiosité continue** : chaque phrase fait avancer vers la chute (`payoff`). S'il y a un ventre mou de 5 secondes au milieu, ce n'est pas un bon clip.
-- **Titre court et honnête** (si le format affiche un titre) : 2 à 6 mots (`<= 42` caractères), concret et spécifique, 100 % fidèle à ce qui est dit dans le clip (zéro titre générique type *"Meilleur moment"* ou *"Le secret du succès"*).
+- **Une entrée autonome**. Coupe l’amorce si l’enjeu tarde à être clair. Un mot de liaison peut rester lorsque la phrase ou l’action qui le suit lance immédiatement la scène (`requires_external_context: false`).
+- **Une progression perceptible**. Chaque étape doit enrichir l’idée, modifier la situation ou faire monter l’attente. Une action silencieuse, un regard ou une pause peuvent servir la chute (`payoff`). Vérifie-les à l’image.
+---
+
+## Titre à l’écran
+
+Quand le format affiche un titre, traite-le comme une accroche que le spectateur lit avant de connaître l’histoire. Le titre indique un détail concret et laisse une question précise que le clip résout.
+
+1. Pars de la chute réelle. Repère la surprise, la contradiction, le risque ou le contraste que l’extrait permet de promettre.
+2. Compare deux ou trois formulations qui testent des angles distincts. Selon le passage, ouvre sur une croyance renversée, un détail inhabituel, un enjeu concret ou une question dont la réponse a de la valeur.
+3. Lis le titre à froid avec les deux premières secondes. Garde la version qui donne envie de connaître la suite, ajoute quelque chose à l’ouverture et tient sa promesse dans le clip. Refuse le résumé plat, la répétition de la première phrase et toute exagération. Une citation convient si elle crée à elle seule cette curiosité.
+
+Écris dans la langue du public de la campagne, en **2 à 6 mots et 42 caractères maximum** sauf règle plus stricte. Dans `title_reason`, nomme la curiosité créée et l’instant ou la réponse qui la satisfait. Si l’impact dépend d’un chiffre inventé, d’une généralisation ou d’une promesse que l’extrait ne tient pas, reprends l’angle avant de valider. Écarte les titres dupliqués dans le même lot. Vérifie le format et les réglages de rendu dans `request.json` pour savoir si le titre apparaît. Quand l’écran reste sans titre, `hook_title` garde son rôle de libellé interne.
+
+Dans *Two Birthday Texts*, les deux invitations conduisent à la réaction de Lily. **Which Birthday Text Gets Her Excited?** pose une question concrète que la scène résout. *Two Birthday Texts* identifie la scène et convient comme libellé interne.
 
 ---
 
@@ -60,8 +72,9 @@ Cherche les moments courts et autonomes qui créent de la **sauvegarde** ou du *
 Cherche la **vélocité émotionnelle** (rire, choc, gêne, clash, suspense) :
 1. **Tension & Clash (`tension_clash`)** : pique verbale, désaccord frontal, confrontation ou retournement de situation.
 2. **Comédie & Réaction (`comedy_reaction`)** : vanne qui surprend, malaise délicieux, réaction incontrôlable.
-3. **Micro-scène à suspense (`storytelling_cinema`)** : mini-scène autonome avec montée de tension et chute nette en moins de 25–30s.
-- **Règle d'or Divertissement** : **ne coupe jamais la réaction finale** (fou rire, regard choqué, silence gênant de 1s après une vanne) — c'est souvent elle qui déclenche le replay et les commentaires.
+3. **Scène avec résultat (`storytelling_cinema`)**. Un défi, une question ou une situation crée une attente. Les étapes utiles la font monter jusqu’à la révélation, au résultat visible ou à la réaction.
+- Compare une coupe compacte et une version qui garde la progression. Prends la plus courte qui permet de comprendre l’enjeu, de ressentir le contraste et de voir ou d’entendre le résultat promis.
+- Laisse à la réaction finale le temps d’être comprise quand elle donne son sens à la scène. Termine avant le prochain sujet.
 
 ---
 
@@ -69,6 +82,6 @@ Cherche la **vélocité émotionnelle** (rire, choc, gêne, clash, suspense) :
 
 1. **Hook (0–2s)** : Est-ce que la toute première seconde donne envie de rester sans connaître la vidéo complète ?
 2. **Idée unique** : Est-ce un seul sujet / un seul moment du début à la fin ?
-3. **Durée** : Tient-il idéalement en **<= 25s** (et **<= 30s** max) sans gras inutile ?
+3. **Durée**. Quelle est la coupe la plus courte qui conserve ce qui rend le passage intéressant jusqu’à la chute, dans les bornes de la requête ?
 4. **Rétention & Chute** : Est-ce que ça avance vite jusqu'à une vraie résolution / réaction finale ?
-5. **Propreté** : Aucun mot coupé aux bords, aucune réponse tronquée, titre concret et factuel ?
+5. **Propreté** : Aucun mot coupé aux bords, aucune réponse tronquée et, si le titre est affiché, une curiosité précise satisfaite par le clip ?

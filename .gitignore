@@ -22,3 +22,7 @@ env/
 
 # Modèles IA téléchargés
 src/models/
+models/podcast/
+
+# Plans, transcriptions et visuels generes localement
+campaigns/curation/

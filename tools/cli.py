@@ -11,7 +11,9 @@ import glob
 import argparse
 import threading
 import concurrent.futures
+from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Encodage UTF-8 pour Windows PowerShell
 if sys.platform == "win32":
@@ -31,11 +33,10 @@ from config import (
     DEFAULT_PREVIEWS_DIR,
     DEFAULT_WHISPER_MODEL,
     DEFAULT_WHISPER_BEAM_SIZE,
-    DEFAULT_CLIP_MIN_DURATION,
-    DEFAULT_CLIP_MAX_DURATION,
 )
 from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder, get_video_metadata, test_encoder_support
 from tools.downloader import download_youtube_video
+from tools.source_files import iter_local_videos
 from tools.cleanup import cleanup_temp_files, check_and_clean_on_video_switch, get_last_processed_video
 from tools.transcriber import process_video_to_transcript
 from tools.detector import detect_viral_segments
@@ -60,32 +61,33 @@ from tools.layout_specs import (
 
 def resolve_video_path(video_arg: str) -> str:
     """Résout le chemin d'une vidéo locale ou la télécharge si c'est une URL."""
-    if video_arg.startswith("http://") or video_arg.startswith("https://"):
-        print(f"\n[Shorty] 🌐 Détection d'un lien web. Téléchargement préalable...")
+    if video_arg.startswith(("http://", "https://")):
+        link = urlsplit(video_arg)
+        if link.hostname == "docs.google.com" or (
+            link.hostname == "drive.google.com" and "/folders/" in link.path
+        ):
+            raise ValueError(
+                "Ouvre le brief ou le dossier avec le connecteur Google Drive selon RUNBOOK.md. "
+                "Utilise ensuite le fichier vidéo ou l’URL source qu’il indique."
+            )
+        print("\n[Shorty] 🌐 Détection d'un lien web. Téléchargement préalable...")
         return download_youtube_video(video_arg, output_dir=DEFAULT_INPUT_DIR)
 
-    v_path = Path(video_arg)
-    if v_path.exists():
-        return str(v_path.resolve())
+    roots = (DEFAULT_INPUT_DIR, DEFAULT_EXPERIMENTS_INPUT_DIR)
+    for candidate in (Path(video_arg), *(root / video_arg for root in roots)):
+        if candidate.is_file():
+            return str(candidate.resolve())
 
-    # Recherche dans input/
-    candidate = DEFAULT_INPUT_DIR / video_arg
-    if candidate.exists():
-        return str(candidate.resolve())
-
-    matches = list(DEFAULT_INPUT_DIR.glob(f"*{video_arg}*"))
-    if matches:
-        return str(matches[0].resolve())
-
-    # Recherche dans experiments/inputs/ (Shorty Lab)
-    if DEFAULT_EXPERIMENTS_INPUT_DIR.exists():
-        exp_candidate = DEFAULT_EXPERIMENTS_INPUT_DIR / video_arg
-        if exp_candidate.exists():
-            return str(exp_candidate.resolve())
-
-        exp_matches = list(DEFAULT_EXPERIMENTS_INPUT_DIR.glob(f"*{video_arg}*"))
-        if exp_matches:
-            return str(exp_matches[0].resolve())
+    query = video_arg.casefold()
+    candidates = (path for root in roots for path in iter_local_videos(root))
+    matches = list(dict.fromkeys(path.resolve() for path in candidates if query in path.name.casefold()))
+    exact = [path for path in matches if query in (path.name.casefold(), path.stem.casefold())]
+    matches = exact or matches
+    if len(matches) == 1:
+        return str(matches[0])
+    if len(matches) > 1:
+        choices = ", ".join(str(path) for path in sorted(matches)[:8])
+        raise ValueError(f"Source ambiguë ({len(matches)} vidéos). Utilise un chemin précis parmi : {choices}")
 
     raise FileNotFoundError(
         f"Vidéo introuvable : '{video_arg}' (ni dans le répertoire courant, ni dans input/, ni dans experiments/inputs/)"
@@ -168,12 +170,7 @@ def cmd_render(args):
                 transcript_to_use = None
 
     enable_subs = not getattr(args, "no_subs", False) and args.sub_template != "none"
-    if enable_subs and not getattr(args, "force_subs", False):
-        sub_info = detect_burned_in_subtitles(video_path)
-        if sub_info.get("has_subtitles"):
-            enable_subs = False
-            if not is_json:
-                print(f"🔍 [Shorty Vision] Sous-titres incrustés détectés ({sub_info['positive_frames']}/{sub_info['total_sampled']} frames) : Désactivation automatique pour éviter les superpositions.")
+    caption_policy = None if getattr(args, 'force_subs', False) else resolved_opts['source_caption_policy']
     enable_title = resolved_opts["enable_title"]
     loudnorm = not getattr(args, "no_loudnorm", False)
 
@@ -182,7 +179,7 @@ def cmd_render(args):
         start_time=args.start,
         end_time=args.end,
         mode=resolved_opts["mode"],
-        is_podcast=args.podcast,
+        is_podcast=args.podcast or (campaign_data or {}).get("genre") == "podcast",
         hook_title=args.title if (enable_title and args.title) else None,
         transcript_path=transcript_to_use,
         output_path=final_output,
@@ -196,11 +193,13 @@ def cmd_render(args):
         watermark_config=resolved_opts["watermark_config"],
         end_cta=resolved_opts["end_cta"],
         title_duration=resolved_opts["title_duration"],
+        source_caption_policy=caption_policy,
         guest_name=resolved_opts["guest_name"],
         title_keywords=getattr(args, "title_keywords", None),
         bleep=getattr(args, "bleep", False),
         bleep_sound=getattr(args, "bleep_sound", "duck"),
         money_sfx=getattr(args, "money_sfx", False),
+        podcast_sfx=getattr(args, "podcast_sfx", False),
         exposure=resolved_opts["exposure"],
         sharpen=resolved_opts["sharpen"],
         video_filter=resolved_opts["video_filter"],
@@ -260,11 +259,13 @@ def cmd_batch(args):
     check_and_clean_on_video_switch(stem, verbose=not getattr(args, "json", False))
     clean_base = "".join(c for c in stem if c.isalnum()).lower() or "clip"
 
+    explicit_title_duration = getattr(args, 'title_duration', None) is not None
     # Profil de campagne (Whop Content Rewards, sponsors, etc.)
     is_json = getattr(args, "json", False)
     campaign_data = load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None
 
     is_vertical = False
+    meta = None
     try:
         meta = get_video_metadata(video_path)
         aspect_ratio = meta.get("aspect_ratio", meta["width"] / max(1, meta["height"]))
@@ -276,20 +277,10 @@ def cmd_batch(args):
         args, campaign_data, is_vertical=is_vertical, is_json=is_json
     )
 
-    # Détection automatique de sous-titres incrustés AVANT load_curated_plan
-    # (évite d'exiger un _editorial_plan alors que les sous-titres vont être désactivés)
-    if not getattr(args, "no_subs", False) and not getattr(args, "force_subs", False) and args.sub_template != "none":
-        try:
-            sub_info = detect_burned_in_subtitles(video_path)
-            if sub_info.get("has_subtitles"):
-                args.no_subs = True
-                if not is_json:
-                    print(f"🔍 [Shorty Vision] Sous-titres incrustés détectés ({sub_info['positive_frames']}/{sub_info['total_sampled']} frames) : Désactivation automatique pour éviter les superpositions.")
-        except Exception:
-            pass
-
     with open(args.clips, "r", encoding="utf-8") as f:
         clips = json.load(f)
+
+    from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 
     preview_legacy = getattr(args, "preview_legacy", False)
     if preview_legacy:
@@ -305,10 +296,15 @@ def cmd_batch(args):
     else:
         from tools.curation import load_curated_plan
         clips, approved_transcript = load_curated_plan(args.clips, video_path,
-            require_editorial=args.sub_template in ("editorial_hybrid", "editorial", "editorial_cinema") and not args.no_subs,
             minimum=campaign_data.get("min_duration", 0) if campaign_data else 0,
             maximum=campaign_data.get("max_duration", float("inf")) if campaign_data else float("inf"))
         args.transcript = str(approved_transcript)
+    tasks = list(enumerate(clips, start=1))
+    if getattr(args, "clip_index", None):
+        requested = set(args.clip_index)
+        if min(requested) < 1 or max(requested) > len(clips):
+            raise ValueError("--clip-index ne correspond à aucun passage approuvé")
+        tasks = [(i, clip) for i, clip in tasks if i in requested]
     if args.skip_existing:
         print("🛡️ [Shorty Manifest] Mode '--skip-existing' actif : vérification cryptographique des exports existants...")
 
@@ -337,10 +333,21 @@ def cmd_batch(args):
             if default_cand.exists():
                 transcript_path = str(default_cand)
 
-    total = len(clips)
+    from tools.manifest import get_cached_file_digest, render_library_digest
+
+    transcript_file = Path(transcript_path) if transcript_path else None
+    transcript_data = json.loads(transcript_file.read_text(encoding="utf-8")) if transcript_file and transcript_file.is_file() else {}
+    transcript_digest = get_cached_file_digest(transcript_file) if transcript_file and transcript_file.is_file() else None
+    library_digest = render_library_digest()
+    total = len(tasks)
     print(f"\n🎬 Rendu par lot de {total} Shorts pour {stem} dans {out_dir}/...")
 
-    workers = getattr(args, "workers", 1) or 1
+    podcast = (getattr(args, "podcast", False) or args.genre == "podcast"
+               or (campaign_data or {}).get("genre") == "podcast")
+    podcast_sfx = getattr(args, "podcast_sfx", False)
+    if podcast_sfx and not podcast:
+        raise ValueError("Utilise --podcast-sfx avec --podcast, --genre podcast ou une campagne podcast.")
+    workers = getattr(args, "workers", None) or (1 if podcast else 2)
     print_lock = threading.Lock()
 
     def _render_batch_clip(item):
@@ -374,15 +381,81 @@ def cmd_batch(args):
                     language=getattr(args, "lang", None)
                 )
 
-        # Identité cryptographique du clip pour validation et bypass par manifeste
-        from tools.manifest import build_clip_identity, verify_export_manifest, write_export_manifest
+        from tools.manifest import build_clip_identity, get_manifest_path, verify_export_manifest, write_export_manifest
 
         clip_start = float(c["start"])
         clip_end = float(c["end"])
-        if getattr(args, "micro_snap", False) and not c.get("_editorial_plan") and transcript_path and os.path.exists(transcript_path):
+        enable_subs = not getattr(args, "no_subs", False) and args.sub_template != "none"
+        enable_title = resolved_opts["enable_title"]
+        title_duration = resolved_opts["title_duration"]
+        if title_duration is not None and not explicit_title_duration and c.get("title_duration") is not None:
+            title_duration = min(float(c["title_duration"]), clip_end - clip_start)
+        caption_policy = None if getattr(args, "force_subs", False) else resolved_opts["source_caption_policy"]
+        guest_name = resolved_opts["guest_name"]
+        watermark_path = resolved_opts["watermark_path"]
+        watermark_config = resolved_opts["watermark_config"]
+        end_cta = resolved_opts["end_cta"]
+        loudnorm = not getattr(args, "no_loudnorm", False)
+        edit_plan = c.get("_edit_plan")
+        title_keywords = c.get("keywords") or c.get("title_keywords") or getattr(args, "title_keywords", None)
+        render_params_for_manifest = {
+            "mode": resolved_opts["mode"],
+            "sub_template": args.sub_template,
+            "duo_mode": resolved_opts["duo_mode"],
+            "enable_subtitles": enable_subs,
+            "enable_title": enable_title,
+            "title_duration": title_duration,
+            "watermark_path": watermark_path,
+            "end_cta": end_cta,
+            "guest_name": guest_name,
+            "bleep": getattr(args, "bleep", False),
+            "bleep_sound": getattr(args, "bleep_sound", "duck"),
+            "money_sfx": getattr(args, "money_sfx", False),
+            "podcast_sfx": podcast_sfx,
+            "encoder": args.encoder,
+            "exposure": resolved_opts["exposure"],
+            "sharpen": resolved_opts["sharpen"],
+            "video_filter": resolved_opts["video_filter"],
+            "title_font": resolved_opts["title_font"],
+            "square_bg": resolved_opts["square_bg"],
+            "loudnorm": loudnorm,
+            "watermark_config": watermark_config,
+            "title_keywords": title_keywords,
+            "transcript_sha256": transcript_digest,
+            "render_library_sha256": library_digest,
+            "preparation": {
+                "source_caption_policy": caption_policy,
+                "micro_snap": bool(getattr(args, "micro_snap", False)),
+                "podcast": podcast,
+                "preview_legacy": preview_legacy,
+                "min_duration": (campaign_data or {}).get("min_duration"),
+                "max_duration": (campaign_data or {}).get("max_duration"),
+                "preserve_illustrations": (campaign_data or {}).get("preserve_illustrations") is True,
+            },
+        }
+
+        preparation_hash = build_clip_identity(
+            video_path, clip_start, clip_end, title if enable_title else None,
+            render_params_for_manifest, editorial_plan=c.get("_editorial_plan"), edit_plan=edit_plan,
+        )["identity_hash"]
+        if args.skip_existing and out_filename.is_file():
+            try:
+                saved = json.loads(get_manifest_path(out_filename).read_text(encoding="utf-8"))
+                metadata = saved.get("metadata", {})
+                if metadata.get("preparation_hash") == preparation_hash and saved.get("identity_hash"):
+                    valid, _ = verify_export_manifest(out_filename, saved)
+                    if valid:
+                        with print_lock:
+                            print(f"⏩ [{idx}] {slug} déjà conforme au manifeste.")
+                        return {"index": clip_idx, "slug": slug, "title": title, "file": str(out_filename),
+                                "caption": metadata.get("caption", clip_caption)}
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
+
+        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan")) and transcript_path and os.path.exists(transcript_path):
             try:
                 from tools.boundary import load_all_words, micro_snap_approved_boundaries
-                all_words = load_all_words(transcript_path)
+                all_words = load_all_words(transcript_data)
                 snapped_s, snapped_e = micro_snap_approved_boundaries(
                     all_words=all_words,
                     start_time=clip_start,
@@ -397,36 +470,20 @@ def cmd_batch(args):
             except Exception:
                 pass
 
-        enable_subs = not getattr(args, "no_subs", False) and args.sub_template != "none"
-        enable_title = resolved_opts["enable_title"]
-        title_duration = resolved_opts["title_duration"]
-        guest_name = resolved_opts["guest_name"]
-        watermark_path = resolved_opts["watermark_path"]
-        watermark_config = resolved_opts["watermark_config"]
-        end_cta = resolved_opts["end_cta"]
-        loudnorm = not getattr(args, "no_loudnorm", False)
+        from tools.edit_plan import PODCAST_MODES
+        if edit_plan is None and podcast and meta and resolved_opts["mode"] in PODCAST_MODES:
+            from tools.podcast import prepare_podcast
 
-        render_params_for_manifest = {
-            "mode": resolved_opts["mode"],
-            "sub_template": args.sub_template,
-            "duo_mode": resolved_opts["duo_mode"],
-            "enable_subtitles": enable_subs,
-            "enable_title": enable_title,
-            "title_duration": title_duration,
-            "watermark_path": watermark_path,
-            "end_cta": end_cta,
-            "guest_name": guest_name,
-            "bleep": getattr(args, "bleep", False),
-            "bleep_sound": getattr(args, "bleep_sound", "duck"),
-            "money_sfx": getattr(args, "money_sfx", False),
-            "encoder": args.encoder,
-            "exposure": resolved_opts["exposure"],
-            "sharpen": resolved_opts["sharpen"],
-            "video_filter": resolved_opts["video_filter"],
-            "title_font": resolved_opts["title_font"],
-            "square_bg": resolved_opts["square_bg"],
-            "loudnorm": loudnorm,
-        }
+            evidence = transcript_data
+            simple_captions = enable_subs and args.sub_template not in COMPOSED_CAPTION_STYLES
+            clip_start, clip_end, edit_plan = prepare_podcast(
+                video_path, clip_start, clip_end, evidence, meta,
+                align=not preview_legacy and not c.get("_editorial_plan"),
+                captions=simple_captions,
+                preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
+                min_duration=(campaign_data or {}).get("min_duration", 0),
+                max_duration=(campaign_data or {}).get("max_duration", float("inf")),
+            )
 
         clip_identity = build_clip_identity(
             video_path=video_path,
@@ -435,23 +492,8 @@ def cmd_batch(args):
             hook_title=title if enable_title else None,
             render_params=render_params_for_manifest,
             editorial_plan=c.get("_editorial_plan"),
+            edit_plan=edit_plan,
         )
-
-        if args.skip_existing and out_filename.exists():
-            is_valid, reason = verify_export_manifest(out_filename, clip_identity)
-            if is_valid:
-                with print_lock:
-                    print(f"⏩ [{idx}/{total}] : {slug} déjà existant et conforme au manifeste (id: {clip_identity['identity_hash'][:10]}), passage au suivant...")
-                return {
-                    "index": idx,
-                    "slug": slug,
-                    "title": title,
-                    "file": str(out_filename),
-                    "caption": clip_caption
-                }
-            else:
-                with print_lock:
-                    print(f"⚠️ [{idx}/{total}] : {slug} présent mais ré-encodage nécessaire ({reason}).")
 
         with print_lock:
             print(f"\n=======================================================")
@@ -466,7 +508,7 @@ def cmd_batch(args):
             start_time=clip_start,
             end_time=clip_end,
             mode=resolved_opts["mode"],
-            is_podcast=getattr(args, "podcast", False),
+            is_podcast=podcast,
             hook_title=title if enable_title else None,
             transcript_path=transcript_path,
             output_path=out_filename,
@@ -479,13 +521,16 @@ def cmd_batch(args):
             watermark_config=watermark_config,
             end_cta=end_cta,
             title_duration=title_duration,
+            source_caption_policy=caption_policy,
             guest_name=guest_name,
-            title_keywords=c.get("keywords") or c.get("title_keywords") or getattr(args, "title_keywords", None),
+            title_keywords=title_keywords,
             bleep=getattr(args, "bleep", False),
             bleep_sound=getattr(args, "bleep_sound", "duck"),
             money_sfx=getattr(args, "money_sfx", False),
+            podcast_sfx=podcast_sfx,
             snap_boundaries=False,
             editorial_plan=c.get("_editorial_plan"),
+            edit_plan=edit_plan,
             exposure=resolved_opts["exposure"],
             sharpen=resolved_opts["sharpen"],
             video_filter=resolved_opts["video_filter"],
@@ -499,7 +544,8 @@ def cmd_batch(args):
             write_export_manifest(
                 export_path=out_filename,
                 identity=clip_identity,
-                extra_meta={"slug": slug, "index": clip_idx, "title": title}
+                extra_meta={"slug": slug, "index": clip_idx, "title": title,
+                            "preparation_hash": preparation_hash, "caption": clip_caption}
             )
         except Exception as e:
             with print_lock:
@@ -513,7 +559,6 @@ def cmd_batch(args):
             "caption": clip_caption
         }
 
-    tasks = list(enumerate(clips, start=1))
     if workers > 1:
         print(f"\n⚡ Rendu multi-threads actif : {workers} workers simultanés.")
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
@@ -645,14 +690,14 @@ def cmd_transcribe(args):
 def cmd_download(args):
     """Télécharge une vidéo YouTube."""
     is_json = getattr(args, "json", False)
-    out_file = download_youtube_video(args.url, output_dir=DEFAULT_INPUT_DIR, max_height=args.quality)
-    if not is_json:
-        print(f"\n✅ Vidéo prête : {out_file}")
     transcript_data = None
-    if args.transcribe:
+    with redirect_stdout(sys.stderr) if is_json else nullcontext():
+        out_file = download_youtube_video(args.url, output_dir=DEFAULT_INPUT_DIR, max_height=args.quality)
         if not is_json:
-            print(f"🚀 Enchaînement de la transcription...")
-        transcript_data = process_video_to_transcript(out_file, model_size=args.model)
+            print(f"\n✅ Vidéo prête : {out_file}")
+        if args.transcribe:
+            print("🚀 Enchaînement de la transcription...")
+            transcript_data = process_video_to_transcript(out_file, model_size=args.model)
     if is_json:
         print(json.dumps({
             "status": "success",
@@ -1043,8 +1088,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto = subparsers.add_parser("auto", help="Prépare la source, transcrit localement (Whisper) et génère le pack de délégation shortform-curator.")
     p_auto.add_argument("video", help="Fichier vidéo dans input/ ou URL YouTube")
     p_auto.add_argument("--count", "-c", type=int, default=25, help="Nombre de shorts à générer")
-    p_auto.add_argument("--min-duration", type=float, default=DEFAULT_CLIP_MIN_DURATION, help="Durée minimale d'un short (défaut: 12.0s)")
-    p_auto.add_argument("--max-duration", type=float, default=DEFAULT_CLIP_MAX_DURATION, help="Durée maximale d'un short (défaut: 30.0s, cible <= 25s)")
+    p_auto.add_argument("--min-duration", type=float, help="Durée minimale d'un short (12 s par défaut, selon la campagne)")
+    p_auto.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
     p_auto.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial de la vidéo")
     p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de recadrage visuel")
     p_auto.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan pour le format carré 1:1")
@@ -1055,6 +1100,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--skip-existing", action="store_true", help="Ignore les fichiers déjà rendus avec manifeste conforme")
     p_auto.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation des sous-titres")
     p_auto.add_argument("--force-subs", action="store_true", help="Force l'incrustation des sous-titres même si Shorty Vision détecte des sous-titres déjà présents")
+    p_auto.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
     p_auto.add_argument("--no-title", action="store_true", help="Désactive le bandeau de titre d'accroche")
     p_auto.add_argument("--prefix", "-p", default=None, help="Préfixe personnalisé pour les fichiers de sortie")
     p_auto.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
@@ -1097,6 +1143,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--no-snap", action="store_true", help="Désactive le snapping acoustique")
     p_render.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation de sous-titres")
     p_render.add_argument("--force-subs", action="store_true", help="Force l'incrustation des sous-titres")
+    p_render.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
     p_render.add_argument("--no-title", action="store_true", help="Désactive le bandeau de titre d'accroche")
     p_render.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion des plans larges à 2 personnes")
     p_render.add_argument("--campaign", default=None, help="Profil de campagne Whop/Sponsor")
@@ -1107,6 +1154,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--bleep", action="store_true", help="Censure audio")
     p_render.add_argument("--bleep-sound", default="duck", help="Effet sonore de censure")
     p_render.add_argument("--money-sfx", action="store_true", help="Cha-Ching sfx")
+    p_render.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_render.add_argument("--prompt", default=None, help="Prompt Whisper")
     p_render.add_argument("--exposure", type=float, default=None, help="Exposition EV")
     p_render.add_argument("--sharpen", action="store_true", help="Filtre unsharp")
@@ -1121,6 +1169,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch = subparsers.add_parser("batch", help="Exécute le rendu d'une collection d'extraits depuis un fichier JSON.")
     p_batch.add_argument("video", help="Fichier vidéo dans input/")
     p_batch.add_argument("--clips", "-c", required=True, help="Chemin vers le fichier JSON listant les extraits")
+    p_batch.add_argument("--clip-index", type=int, action="append",
+                         help="Limiter au numéro de passage dans le plan approuvé (répétable)")
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_batch.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial")
@@ -1133,6 +1183,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--preview-legacy", action="store_true", help="Permet le rendu d'anciens plans heuristiques vers experiments/previews/")
     p_batch.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation de sous-titres")
     p_batch.add_argument("--force-subs", action="store_true", help="Force les sous-titres")
+    p_batch.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
     p_batch.add_argument("--no-title", action="store_true", help="Désactive le titre")
     p_batch.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion plan large duo")
     p_batch.add_argument("--campaign", default=None, help="Profil campagne")
@@ -1143,8 +1194,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--bleep", action="store_true", help="Censure")
     p_batch.add_argument("--bleep-sound", default="duck", help="Son de censure")
     p_batch.add_argument("--money-sfx", action="store_true", help="Cha-ching")
+    p_batch.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_batch.add_argument("--prompt", default=None, help="Prompt Whisper")
-    p_batch.add_argument("--workers", "-w", type=int, default=2, help="Workers simultanés")
+    p_batch.add_argument("--workers", "-w", type=int, help="Workers simultanés (podcast : 1 par défaut)")
     p_batch.add_argument("--exposure", type=float, default=None, help="Exposition EV")
     p_batch.add_argument("--sharpen", action="store_true", help="Netteté")
     p_batch.add_argument("--video-filter", default=None, help="Filtre vidéo")
@@ -1161,13 +1213,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial")
     p_analyze.add_argument("--count", "-c", type=int, default=25, help="Nombre de suggestions")
     p_analyze.add_argument("--heuristic-hints", action="store_true", help="Afficher des indices non approuvés")
-    p_analyze.add_argument("--min-duration", type=float, default=DEFAULT_CLIP_MIN_DURATION, help="Durée minimale (défaut: 12.0s)")
-    p_analyze.add_argument("--max-duration", type=float, default=DEFAULT_CLIP_MAX_DURATION, help="Durée maximale (défaut: 30.0s, cible <= 25s)")
+    p_analyze.add_argument("--min-duration", type=float, help="Durée minimale (12 s par défaut, selon la campagne)")
+    p_analyze.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
     p_analyze.add_argument("--model", "-m", default=DEFAULT_WHISPER_MODEL, choices=["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3", "large"], help="Modèle Whisper")
     p_analyze.add_argument("--beam-size", type=int, default=DEFAULT_WHISPER_BEAM_SIZE, help="Faisceaux Whisper")
     p_analyze.add_argument("--no-gemini", action="store_true", help="Désactive Gemini")
     p_analyze.add_argument("--use-yt-subs", action="store_true", help="Autorise l'utilisation d'un fichier .json3 YouTube au lieu de Whisper")
     p_analyze.add_argument("--prompt", default=None, help="Prompt Whisper")
+    p_analyze.add_argument("--lang", default=None, help="Langue fixe. Par défaut, transcription multilingue.")
     p_analyze.add_argument("--campaign", default=None, help="Campagne")
     p_analyze.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_analyze.set_defaults(func=cmd_analyze)
@@ -1207,7 +1260,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_formats.set_defaults(func=cmd_formats)
 
     # 8. Commande list
-    p_list = subparsers.add_parser("list", help="Liste les vidéos dans input/ et output/.")
+    p_list = subparsers.add_parser("list", help="Inventaire des vidéos dans input/, experiments/inputs/ et output/.")
     p_list.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_list.set_defaults(func=cmd_list)
 
@@ -1302,12 +1355,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--plan", default=None, help="Chemin d'un plan.json produit par shortform-curator pour valider/reprendre")
     p_curate.add_argument("--fix", action="store_true", help="Applique curate-fix automatiquement sur --plan avant validation")
     p_curate.add_argument("--count", "-c", type=int, default=5, help="Nombre de shorts qualifiés à retenir (défaut: 5)")
-    p_curate.add_argument("--min-duration", type=float, default=DEFAULT_CLIP_MIN_DURATION, help="Durée minimale d'un short (défaut: 12.0s)")
-    p_curate.add_argument("--max-duration", type=float, default=DEFAULT_CLIP_MAX_DURATION, help="Durée maximale d'un short (défaut: 30.0s, cible <= 25s)")
+    p_curate.add_argument("--min-duration", type=float, help="Durée minimale d'un short (12 s par défaut, selon la campagne)")
+    p_curate.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
     p_curate.add_argument("--campaign", default=None, help="Profil de campagne ou sponsor (ex: ladbible_snack_wars)")
     p_curate.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial de la vidéo")
     p_curate.add_argument("--transcript", default=None, help="Chemin vers le transcript JSON existant")
     p_curate.add_argument("--model", default=DEFAULT_WHISPER_MODEL, choices=["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3", "large"], help="Modèle Whisper si transcription requise")
+    p_curate.add_argument("--prompt", default=None, help="Noms propres et termes probables dans la source")
+    p_curate.add_argument("--lang", default=None, help="Langue fixe. Par défaut, transcription multilingue.")
     p_curate.add_argument("--use-yt-subs", action="store_true", help="Autorise l'utilisation d'un fichier .json3 YouTube au lieu de Whisper")
     p_curate.add_argument("--render", action="store_true", help="Enchaîne automatiquement le rendu batch si --plan est validé")
     p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage si --render (None = défaut campagne)")
@@ -1316,6 +1371,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--sub-template", choices=list(SUBTITLE_TEMPLATES.keys()), default="karaoke", help="Style de sous-titres si --render")
     p_curate.add_argument("--no-subs", action="store_true", help="Désactive les sous-titres si --render")
     p_curate.add_argument("--force-subs", action="store_true", help="Force les sous-titres si --render")
+    p_curate.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
     p_curate.add_argument("--no-title", action="store_true", help="Désactive le bandeau titre si --render")
     p_curate.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion plan large duo si --render")
     p_curate.add_argument("--watermark", default=None, help="Chemin watermark si --render")
@@ -1327,6 +1383,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--bleep", action="store_true", help="Censure audio/texte si --render")
     p_curate.add_argument("--bleep-sound", default="duck", help="Son de censure si --render")
     p_curate.add_argument("--money-sfx", action="store_true", help="Cha-Ching sfx si --render")
+    p_curate.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_curate.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie si --render")
     p_curate.add_argument("--prefix", "-p", default=None, help="Préfixe de sortie si --render")
     p_curate.add_argument("--exposure", type=float, default=None, help="Exposition EV si --render")
@@ -1368,6 +1425,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_compact.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_compact.set_defaults(func=cmd_compact)
 
+    from tools.curation_frames import command as curation_frames
+
+    p_frames = subparsers.add_parser("curation-frames", help="Prépare des planches horodatées pour la curation visuelle.")
+    p_frames.add_argument("request", help="Chemin vers request.json")
+    p_frames.add_argument("--start", type=float, help="Début source du finaliste")
+    p_frames.add_argument("--end", type=float, help="Fin source du finaliste")
+    p_frames.set_defaults(func=curation_frames)
+
     # 20. Commande qa (Audit post-rendu avant publication)
     p_qa = subparsers.add_parser("qa", help="Audite un dossier d'exports (durée, audio, frames noires, conformité légendes/campagne).")
     p_qa.add_argument("target", help="Dossier d'exports (ex: output/mon_projet) ou fichier .mp4")
@@ -1377,6 +1442,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_qa.add_argument("--no-ffmpeg", action="store_true", help="Ignore la passe FFmpeg (vérifie uniquement fichiers et légendes)")
     p_qa.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_qa.set_defaults(func=cmd_qa)
+
+    def serve_podcast(args):
+        from tools.podcast_studio import serve
+
+        serve(args)
+
+    p_studio = subparsers.add_parser("podcast-studio", help="Ouvre le banc de revue podcast FastAPI sur localhost.")
+    p_studio.add_argument("--port", type=int, default=8765)
+    p_studio.set_defaults(func=serve_podcast)
 
     return parser
 

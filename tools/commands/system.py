@@ -7,12 +7,14 @@ import os
 import sys
 import glob
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any
 
 from config import (
     VERSION,
     DEFAULT_INPUT_DIR,
+    DEFAULT_EXPERIMENTS_INPUT_DIR,
     DEFAULT_OUTPUT_DIR,
     SUBTITLE_TEMPLATES,
 )
@@ -23,6 +25,7 @@ from tools.ffmpeg import (
     get_video_metadata,
 )
 from tools.cleanup import cleanup_temp_files
+from tools.source_files import iter_local_videos
 from tools.layout_specs import get_all_formats
 
 
@@ -98,20 +101,24 @@ def cmd_clean(args):
 
 def cmd_list(args):
     """Liste les fichiers d'entrée et les shorts générés."""
-    inputs = glob.glob(str(DEFAULT_INPUT_DIR / "*.*"))
     inputs_list = []
-    for f in inputs:
-        p = Path(f)
-        try:
-            meta = get_video_metadata(str(p))
-            inputs_list.append({
-                "filename": p.name,
-                "path": str(p),
-                "resolution": [meta.get("width"), meta.get("height")],
-                "duration": meta.get("duration")
-            })
-        except Exception:
-            inputs_list.append({"filename": p.name, "path": str(p)})
+    for root in (DEFAULT_INPUT_DIR, DEFAULT_EXPERIMENTS_INPUT_DIR):
+        for path in iter_local_videos(root):
+            stat = path.stat()
+            item = {
+                "filename": path.name,
+                "path": str(path.resolve()),
+                "location": root.as_posix(),
+                "size_bytes": stat.st_size,
+                "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+            }
+            try:
+                meta = get_video_metadata(path)
+                item.update(resolution=[meta["width"], meta["height"]], duration=meta["duration"])
+            except Exception as exc:
+                item["metadata_error"] = str(exc)
+            inputs_list.append(item)
+    inputs_list.sort(key=lambda item: (item["modified_at"], item["path"]), reverse=True)
 
     subfolders = [d for d in glob.glob(str(DEFAULT_OUTPUT_DIR / "*")) if os.path.isdir(d)]
     direct_files = glob.glob(str(DEFAULT_OUTPUT_DIR / "*.mp4"))
@@ -132,17 +139,17 @@ def cmd_list(args):
         print(json.dumps({"inputs": inputs_list, "outputs": outputs_list}, indent=2, ensure_ascii=False))
         return
 
-    print("\n--- 📁 VIDÉOS BRUTES (input/) ---")
-    if not inputs:
-        print("  (Aucune vidéo dans input/ - Dépose ton fichier .mp4 ici)")
+    print("\n--- 📁 VIDÉOS BRUTES (input/ et experiments/inputs/) ---")
+    if not inputs_list:
+        print("  (Aucune vidéo source locale)")
     else:
         for item in inputs_list:
             res = item.get("resolution")
             dur = item.get("duration")
             if res and dur:
-                print(f"  • {item['filename']} ({res[0]}x{res[1]} - {dur:.1f}s)")
+                print(f"  • {item['path']} ({res[0]}x{res[1]} - {dur:.1f}s)")
             else:
-                print(f"  • {item['filename']}")
+                print(f"  • {item['path']}")
 
     print("\n--- 🎬 SHORTS GÉNÉRÉS (output/) ---")
     if not outputs_list:

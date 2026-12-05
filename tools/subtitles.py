@@ -271,6 +271,11 @@ def generate_subtitles_ass(
                         "is_seg_start": True,
                     })
 
+    excluded = cfg.get("excluded_intervals", ())
+    clip_words = [word for word in clip_words
+                  if not any(left <= (word["start"] + word["end"]) / 2 < right
+                             for left, right in excluded)]
+
     def format_word(raw_w: str) -> str:
         if lowercase:
             return raw_w.lower()

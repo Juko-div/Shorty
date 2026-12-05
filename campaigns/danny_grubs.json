@@ -1,0 +1,39 @@
+{
+  "id": "danny_grubs",
+  "name": "Danny X Curated",
+  "sponsor": "Danny Kim",
+  "source_url": "https://www.youtube.com/@DannyGrubs",
+  "genre": "entertainment",
+  "default_mode": "full",
+  "sub_template": "kinetic",
+  "no_title": false,
+  "mentions": [
+    "@dannygrubs"
+  ],
+  "hashtags": [
+    "#dannykim",
+    "#dannygrubs"
+  ],
+  "caption_lines": [
+    "Watch more on @dannygrubs"
+  ],
+  "caption_format": "{hook_line}\n\n{random_caption_line}\n\n{hashtags}",
+  "cpm": 1.0,
+  "min_payout": 3.0,
+  "max_per_clip": 300.0,
+  "rules": {
+    "niche": "Food entertainment",
+    "platforms": [
+      "YouTube",
+      "Instagram",
+      "TikTok"
+    ],
+    "on_screen_hook": true,
+    "watermark_required": "DANNYGRUBS YouTube Twitch Sticker.png",
+    "minimum_engagement_rate_percent": 0.5,
+    "tier_1_audience_min_percent": 40,
+    "minimum_qualifying_views": 3000,
+    "trending_sounds": "Use an appropriate trending sound",
+    "brief_hashtag_note": "Brief requests #dannykim in content rules and #dannygrubs in final checklist."
+  }
+}

@@ -10,7 +10,6 @@ Supporte tous les ratios sources (16:9, 9:16, 4:3, 21:9) et 4 modes de rendu :
 import os
 import re
 import math
-import statistics
 import subprocess
 import threading
 from pathlib import Path
@@ -79,7 +78,16 @@ def generate_rounded_corners_mask(
     draw = ImageDraw.Draw(img_large)
     draw.rounded_rectangle((0, 0, width * scale, height * scale), radius=radius * scale, fill=255)
     mask = img_large.resize((width, height), Image.Resampling.LANCZOS)
-    mask.save(str(out_path))
+    from tempfile import NamedTemporaryFile
+
+    with NamedTemporaryFile(dir=out_path.parent, suffix=".png", delete=False) as stream:
+        staging = Path(stream.name)
+        try:
+            mask.save(stream, format="PNG")
+            stream.close()
+            staging.replace(out_path)
+        finally:
+            staging.unlink(missing_ok=True)
     return out_path
 
 def get_rounded_card_filter(
@@ -483,6 +491,8 @@ def extract_audio_waveform_segment(
     if not v_path.exists():
         return None
 
+    from tools.ffmpeg import SOURCE_AUDIO_FILTER
+
     ffmpeg_exe = get_ffmpeg_exe()
     cmd = [
         ffmpeg_exe,
@@ -492,6 +502,7 @@ def extract_audio_waveform_segment(
         "-t", f"{max(0.1, duration):.3f}",
         "-i", str(v_path.resolve()),
         "-vn",
+        "-af", SOURCE_AUDIO_FILTER,
         "-f", "s16le",
         "-ar", str(sr),
         "-ac", "1",
@@ -1859,9 +1870,6 @@ def build_hybrid_reframing_filter(
             return filter_graph, "full_9_16_face_centered"
 
     # Cas 2 : Cadrage serré pro pour Split Screen (810x720 par interlocuteur -> scale 1080x960)
-    avg_left = float(statistics.median([s["left_x"] for s in duo_segs]))
-    avg_right = float(statistics.median([s["right_x"] for s in duo_segs]))
-
     crop_h_split = min(height, int(height * 0.70))
     crop_w_split = int(crop_h_split * (1080.0 / 960.0))
     if crop_w_split % 2 != 0:
@@ -1873,19 +1881,29 @@ def build_hybrid_reframing_filter(
             crop_h_split -= 1
 
     default_y_split = int(max(0, min(height - crop_h_split, height * 0.10)))
-    left_ys = [s["left_y"] for s in duo_segs if s.get("left_y") is not None]
-    right_ys = [s["right_y"] for s in duo_segs if s.get("right_y") is not None]
-    # Règle des tiers verticale : placer le visage à ~36% du haut de chaque demi-cadre 1080x960
-    y1 = int(max(0, min(height - crop_h_split, float(statistics.median(left_ys)) - crop_h_split * 0.36))) if left_ys else default_y_split
-    y2 = int(max(0, min(height - crop_h_split, float(statistics.median(right_ys)) - crop_h_split * 0.36))) if right_ys else default_y_split
+    def split_crop(side):
+        xs, ys = [], []
+        for shot in duo_segs:
+            x = max(0, min(width - crop_w_split, shot[f"{side}_x"] - crop_w_split / 2))
+            face_y = shot.get(f"{side}_y")
+            y = default_y_split if face_y is None else max(
+                0, min(height - crop_h_split, face_y - crop_h_split * 0.36)
+            )
+            xs.append((shot["st"], shot["et"], int(x)))
+            ys.append((shot["st"], shot["et"], int(y)))
+        if len(xs) == 1:
+            return f"crop={crop_w_split}:{crop_h_split}:{xs[0][2]}:{ys[0][2]}"
+        x_expr = build_dynamic_crop_expression(xs)
+        y_expr = build_dynamic_crop_expression(ys)
+        return f"crop={crop_w_split}:{crop_h_split}:x='{x_expr}':y='{y_expr}'"
 
-    x1 = int(max(0, min(width - crop_w_split, avg_left - crop_w_split / 2.0)))
-    x2 = int(max(0, min(width - crop_w_split, avg_right - crop_w_split / 2.0)))
+    top_crop = split_crop("left")
+    bottom_crop = split_crop("right")
 
     if not solo_segs:
         filter_graph = (
-            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x1}:{y1},scale=1080:960:flags=bicubic[top];"
-            f"[0:v]crop={crop_w_split}:{crop_h_split}:{x2}:{y2},scale=1080:960:flags=bicubic[bottom];"
+            f"[0:v]{top_crop},scale=1080:960:flags=bicubic[top];"
+            f"[0:v]{bottom_crop},scale=1080:960:flags=bicubic[bottom];"
             f"[top][bottom]vstack=inputs=2[v]"
         )
         return filter_graph, "split_adaptive"
@@ -1900,8 +1918,8 @@ def build_hybrid_reframing_filter(
     filter_graph = (
         f"[0:v]split=3[v_solo][v_top][v_bot];"
         f"[v_solo]crop={crop_w}:{height}:x='{solo_expr}':y=0,scale=1080:1920:flags=bicubic[solo];"
-        f"[v_top]crop={crop_w_split}:{crop_h_split}:{x1}:{y1},scale=1080:960:flags=bicubic[top];"
-        f"[v_bot]crop={crop_w_split}:{crop_h_split}:{x2}:{y2},scale=1080:960:flags=bicubic[bot];"
+        f"[v_top]{top_crop},scale=1080:960:flags=bicubic[top];"
+        f"[v_bot]{bottom_crop},scale=1080:960:flags=bicubic[bot];"
         f"[top][bot]vstack=inputs=2[duo];"
         f"[solo][duo]overlay=0:0:enable='{enable_str}'[v]"
     )

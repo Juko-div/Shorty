@@ -20,7 +20,8 @@ def create_contact_sheet(video_path, output_path, samples=8):
         sheet = Image.new("RGB", (columns * 270, ((samples + columns - 1) // columns) * 504), "#222222")
         draw = ImageDraw.Draw(sheet)
         for index in range(samples):
-            timestamp = min(max(0.0, duration - 1 / fps), duration * (index + 0.5) / samples)
+            last_frame = max(0.0, duration - 1 / fps)
+            timestamp = last_frame * index / (samples - 1) if samples > 1 else last_frame / 2
             cap.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000)
             ok, frame = cap.read()
             if not ok:

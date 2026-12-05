@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shorty · Revue podcast</title>
+<style>
+:root{color-scheme:dark;--bg:#151614;--panel:#1e201c;--line:#363930;--text:#f0f1e7;--muted:#aeb39e;--accent:#d6f369;--split:#f0ae62}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",sans-serif}main{max-width:1280px;margin:auto;padding:28px 30px 64px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px}h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.05em}h2{font-size:16px;letter-spacing:-.015em}small,.muted{color:var(--muted)}.tag{color:var(--accent);font:12px ui-monospace,monospace}
+form.controls{display:grid;grid-template-columns:minmax(130px,1fr) 95px 95px auto;gap:12px;align-items:end;margin:18px 0}label{display:grid;gap:5px;color:var(--muted);font-size:13px}
+input,select,textarea,button{font:inherit;color:var(--text);border-radius:6px;border:1px solid var(--line);background:#242720;padding:8px 10px;min-width:0}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.6;cursor:wait}.primary{background:var(--accent);color:#182007;border-color:var(--accent);font-weight:700}
+.status{min-height:25px;color:var(--muted);margin-bottom:10px}.error{color:#ff9b87}.view{display:grid;grid-template-columns:minmax(260px,1fr) minmax(220px,.63fr);gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px;min-width:0}
+.panel-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.media{background:#0e0f0d;border-radius:5px;display:grid;place-items:center;height:clamp(240px,48vh,490px)}video{width:100%;height:100%;min-height:0;max-height:100%;object-fit:contain}.preview video{max-width:100%}
+.track{display:flex;overflow:hidden;border-radius:5px;height:31px;background:#292c24;margin:10px 0 8px}.track button{padding:0 1px;min-width:4px;border-radius:0;border:1px solid #111513;background:#556544;color:#fff;font:11px ui-monospace,monospace;overflow:hidden}.track .split{background:var(--split);color:#211703}.track .wide{background:#454940}.track .voice{background:#364868}
+.review{margin-top:14px}.timelines{margin-top:14px}.list{display:grid;gap:4px;margin:8px 0;max-height:160px;overflow:auto}.list button{display:flex;justify-content:space-between;text-align:left;gap:6px;font-size:13px;padding:5px 9px}
+.ratings{display:grid;grid-template-columns:repeat(5,minmax(95px,1fr));gap:8px;margin:10px 0}.notes{width:100%;margin:10px 0}.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.check{display:flex;align-items:center;gap:6px}.saved{margin-top:14px}.saved select{width:100%}[hidden]{display:none!important}
+@media(max-width:700px){main{padding:16px}.view{grid-template-columns:1fr}.media{height:300px}form.controls{grid-template-columns:repeat(2,1fr)}form.controls label:first-child{grid-column:span 2}.ratings{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Shorty <span class="muted">/ Revue podcast</span></h1><a class="tag" href="/gallery">Galerie des clips</a></header>
+<div class="panel saved"><label>Vidéo source<select id="source" required></select></label></div>
+<section class="panel saved">
+  <h2>Clips approuvés par le curateur</h2>
+  <p id="curation-status" class="muted" role="status"></p>
+  <div id="curated-clips" class="list"></div>
+</section>
+<details class="panel saved">
+  <summary>Tester un cadrage sur une plage libre</summary>
+  <form id="controls" class="controls">
+    <label>Début · s<input id="start" type="number" min="0" step="0.1" value="0" required></label>
+    <label>Durée · s<input id="duration" type="number" min="5" max="60" value="24" required></label>
+    <button id="generate">Aperçu technique</button>
+  </form>
+</details>
+<p id="status" class="status" role="status"></p>
+<div class="view">
+  <section class="panel"><div class="panel-title"><h2>Source</h2><button id="seek" type="button">Revenir au début du passage</button></div><div class="media"><video id="original" controls preload="metadata" playsinline></video></div></section>
+  <section class="panel preview"><div class="panel-title"><h2>Aperçu vertical</h2><small id="time"></small></div><div class="media"><video id="output" controls preload="metadata" playsinline></video></div></section>
+</div>
+<section id="editorial" class="panel saved" hidden>
+  <h2 id="editorial-title"></h2>
+  <p id="editorial-idea"></p>
+  <p id="editorial-hook" class="muted"></p>
+  <p id="editorial-payoff" class="muted"></p>
+  <button type="button" id="editorial-ending" hidden>Voir la chute</button>
+</section>
+<section id="timeline" class="panel timelines" hidden><div class="panel-title"><h2>Décisions de cadrage</h2><small id="backend"></small></div>
+  <div id="track" class="track" aria-label="Cadrage"></div><div id="details" class="list"></div>
+  <h2>Tours de parole</h2><div id="voices" class="list"></div>
+  <details id="transcript" hidden><summary>Transcription du passage</summary><div id="words" class="list"></div></details>
+</section>
+<form id="review" class="panel review" hidden>
+  <h2>Évaluer après visionnage</h2><div id="ratings" class="ratings"></div>
+  <textarea class="notes" id="notes" rows="2" maxlength="2000" aria-label="Remarques sur le passage ou le montage" placeholder="Remarques sur le passage ou le montage"></textarea>
+  <div class="actions"><label class="check"><input id="publishable" type="checkbox"> Publiable tel quel</label><button class="primary">Enregistrer</button><small id="savedReview" role="status"></small></div>
+</form>
+<section id="history" class="panel saved" hidden><label>Aperçus précédents<select id="previous"></select></label></section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const source = el("source"), original = el("original"), output = el("output");
+const fields = {hook:"Accroche",content:"Intérêt du passage",pacing:"Rythme",framing:"Cadrage",speakers:"Attribution des voix"};
+let current = null, sources = [], timer, busy = false;
+const seconds = t => Number(t).toFixed(1) + " s";
+function message(text, error=false){ el("status").textContent=text; el("status").classList.toggle("error",error); }
+async function api(url, options){
+  const response=await fetch(url, options), data=await response.json();
+  if(!response.ok) throw Error(typeof data.detail === "string"?data.detail:"Vérifie les paramètres.");
+  return data;
+}
+function chooseSource(id){
+  const entry=sources.find(x=>x.id===id);
+  if(entry && original.getAttribute("src")!==entry.url) original.src=entry.url;
+}
+function jump(time){
+  if(!current) return;
+  original.currentTime=current.start+time;
+  if(output.hasAttribute("src")) output.currentTime=time;
+}
+function row(where,left,right,label, css){
+  const button=document.createElement("button"), span=document.createElement("span"), time=document.createElement("small");
+  button.type="button"; if(css)button.className=css;
+  span.textContent=label; time.textContent=seconds(left)+" → "+seconds(right);
+  button.append(span,time); button.onclick=()=>jump(left); where.append(button);
+}
+function setBusy(value){
+  busy=value;
+  source.disabled=value;
+  el("generate").disabled=value;
+  for(const button of el("curated-clips").querySelectorAll("button"))button.disabled=value;
+}
+async function listCurated(key){
+  const holder=el("curated-clips");
+  holder.replaceChildren();
+  const status=el("curation-status");
+  status.textContent="Chargement de la sélection…";
+  try{
+    const result=await api("/api/sources/"+key+"/curation");
+    if(source.value!==key)return;
+    if(result.status!=="approved"){
+      status.textContent=result.status==="awaiting_curator"
+        ?"En attente de shortform-curator. L’agent lance analyze sur cette source, délègue la sélection, puis valide le plan."
+        :"Sélection à revoir avant rendu. "+(result.message??(result.diagnostics??[]).join(", "));
+      return;
+    }
+    status.textContent=result.clips.length+" clip(s) · contrôle du plan "+result.score+"/100";
+    for(const clip of result.clips){
+      const button=document.createElement("button");
+      button.type="button"; button.disabled=busy;
+      button.textContent=clip.title+" · "+seconds(clip.start)+" → "+seconds(clip.end);
+      button.onclick=()=>submitPreview("/api/curated-previews",{source:key,clip:clip.id});
+      holder.append(button);
+    }
+  }catch(error){if(source.value===key)status.textContent=error.message;}
+}
+async function submitPreview(url, args){
+  setBusy(true);
+  try{
+    output.removeAttribute("src");output.load();
+    const data=await api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(args)});
+    await watch(data.id);
+  }catch(error){message(error.message,true);setBusy(false);}
+}
+function draw(report){
+  const switched=current?.id!==report.id;
+  const previousSource=source.value;
+  current=report; source.value=report.source; chooseSource(report.source);
+  if(previousSource!==report.source)listCurated(report.source);
+  const edit=report.editorial;
+  el("editorial").hidden=!edit;
+  if(edit){
+    el("editorial-title").textContent=edit.title;
+    el("editorial-idea").textContent=edit.idea;
+    el("editorial-hook").textContent=edit.hook_evidence?"Accroche · "+edit.hook_evidence:"";
+    el("editorial-payoff").textContent="Chute · "+edit.payoff;
+    const at=Number(edit.payoff_at);
+    el("editorial-ending").hidden=edit.payoff_at==null||!Number.isFinite(at)||at<report.start||at>report.end;
+    el("editorial-ending").onclick=()=>jump(at-report.start);
+  }
+  if(switched){
+    el("start").value=report.start;
+    el("duration").value=(report.end-report.start).toFixed(1);
+    if(original.readyState)original.currentTime=report.start;
+    else original.addEventListener("loadedmetadata",()=>{if(current?.id===report.id) original.currentTime=report.start;},{once:true});
+  }
+  if(report.preview_url && output.getAttribute("src")!==report.preview_url)output.src=report.preview_url;
+  const plan=report.plan?.intervals?.length ? report.plan : null;
+  el("timeline").hidden=!plan;
+  el("review").hidden=report.status!=="ready";
+  if(plan){
+  el("backend").textContent=plan.speaker_status==="available"? "Diarisation · "+plan.backend : "Attribution des voix indisponible";
+  for(const id of ["track","details","voices"])el(id).replaceChildren();
+  for(const seg of plan.intervals??[]){
+    const pill=document.createElement("button");
+    pill.type="button"; pill.className=seg.frame; pill.style.flexGrow=seg.end-seg.start; pill.style.flexBasis="0";
+    pill.title=seg.reason+" · "+seconds(seg.start); pill.textContent=({split:"Duo",panels:"Illustration",typography:"Texte"})[seg.frame]??"";
+    pill.setAttribute("aria-label",pill.title); pill.onclick=()=>jump(seg.start); el("track").append(pill);
+    row(el("details"),seg.start,seg.end,seg.reason+(seg.speaker?" · "+seg.speaker:""));
+  }
+  for(const turn of plan.turns??[])row(el("voices"),turn.start,turn.end,turn.speaker,"voice");
+  if(!plan.turns?.length)el("voices").textContent="Aucun tour de parole attribué dans ce passage.";
+  el("transcript").hidden=!report.transcript?.length;
+  el("words").replaceChildren();
+  for(const line of report.transcript??[])row(el("words"),line.start,line.end,line.text);
+  }
+  el("time").textContent=report.timing?"Traitement "+seconds(report.timing.total??report.timing.render):(report.campaign??"");
+  if(report.status==="ready"){
+    for(const key of Object.keys(fields))el(key).value=report.review?.[key]??"";
+    el("notes").value=report.review?.notes??""; el("publishable").checked=!!report.review?.publishable;
+    el("savedReview").textContent=report.review?"Évaluation enregistrée":"";
+    message((edit?"Clip du curateur":"Aperçu technique")+" · source à "+seconds(report.start));
+  }
+}
+async function watch(id){
+  clearTimeout(timer); setBusy(true);
+  try{
+    const report=await api("/api/previews/"+id);
+    draw(report);
+    if(report.status==="error")throw Error(report.message);
+    if(report.status==="ready"){setBusy(false); await history(id); return;}
+    message(report.status==="analyzing"?"Analyse des voix et des plans…":"Encodage de l’aperçu…");
+    timer=setTimeout(()=>watch(id),900);
+  }catch(error){message(error.message,true);setBusy(false);}
+}
+async function history(selected){
+  const items=(await api("/api/previews")).filter(item=>item.status==="ready");
+  el("history").hidden=!items.length;
+  el("previous").replaceChildren(new Option("Choisir un aperçu",""));
+  for(const item of items)el("previous").add(new Option((item.editorial?.title??item.name+" · aperçu technique")+" · "+seconds(item.start),item.id));
+  if(selected)el("previous").value=selected;
+  return items;
+}
+for(const [key,title] of Object.entries(fields)){
+  const label=document.createElement("label"), select=document.createElement("select");
+  label.textContent=title; select.id=key; select.required=true; select.add(new Option("—",""));
+  for(let score=1;score<=5;score++)select.add(new Option(score+" / 5",score));
+  label.append(select); el("ratings").append(label);
+}
+source.onchange=()=>{
+  chooseSource(source.value); current=null; output.removeAttribute("src"); output.load();
+  for(const section of ["timeline","review","editorial"])el(section).hidden=true;
+  listCurated(source.value);
+};
+el("seek").onclick=()=>{original.currentTime=current?.start??Number(el("start").value);};
+el("previous").onchange=()=>{if(el("previous").value)watch(el("previous").value);};
+el("controls").onsubmit=event=>{
+  event.preventDefault();
+  submitPreview("/api/previews",{source:source.value,start:Number(el("start").value),duration:Number(el("duration").value)});
+};
+el("review").onsubmit=async event=>{
+  event.preventDefault();
+  const data=Object.fromEntries(Object.keys(fields).map(key=>[key,Number(el(key).value)]));
+  Object.assign(data,{notes:el("notes").value,publishable:el("publishable").checked});
+  try{
+    await api("/api/previews/"+current.id+"/review",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+    el("savedReview").textContent="Évaluation enregistrée";
+  }catch(error){message(error.message,true);}
+};
+(async()=>{
+  try{
+    sources=await api("/api/sources");
+    for(const item of sources)source.add(new Option(item.name,item.id));
+    chooseSource(source.value);
+    await listCurated(source.value);
+    const items=await history();
+    const selected=new URLSearchParams(location.search).get("preview");
+    if(selected)await watch(selected);
+    else if(items.some(item=>item.editorial))await watch(items.find(item=>item.editorial).id);
+  }catch(error){message(error.message,true);}
+})();
+</script>
+</body>
+</html>

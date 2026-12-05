@@ -6,13 +6,16 @@ et l'encodage matériel haute performance (Intel QuickSync, NVENC ou CPU).
 
 import os
 import sys
+from uuid import uuid4
 from pathlib import Path
 from typing import Optional, List
 
 from tools.ffmpeg import run_ffmpeg, get_video_metadata, get_optimal_encoder
 from tools.reframer import get_smart_reframing_filter
 from tools.title import create_title_overlay
+from tools.ffmpeg import SOURCE_AUDIO_FILTER
 from tools.subtitles import generate_subtitles_ass
+from tools.editorial_plan import EDITORIAL_STYLES, KINETIC_STYLES, MOTION_STYLES
 from tools.boundary import load_all_words, snap_short_boundaries
 from tools.bleeper import (
     find_profanities_in_words,
@@ -81,6 +84,7 @@ def cut_and_reframe(
     watermark_path: Optional[str | Path] = None,
     watermark_config: Optional[dict] = None,
     title_duration: Optional[float] = None,
+    source_caption_policy=None,
     guest_name: Optional[str] = None,
     title_keywords: Optional[List[str] | str] = None,
     bleep: bool = False,
@@ -93,21 +97,21 @@ def cut_and_reframe(
     editorial_plan: Optional[dict] = None,
     title_font: Optional[str | Path] = None,
     end_cta: Optional[str | Path | dict] = None,
-    loudnorm: bool = True
+    loudnorm: bool = True,
+    edit_plan: Optional[dict] = None,
+    podcast_sfx: bool = False,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
     Garantit zéro mot coupé, cadrage intelligent des intervenants et encodage matériel.
     """
+    if podcast_sfx and not is_podcast:
+        raise ValueError("Les effets audio podcast nécessitent le mode podcast.")
     v_path = Path(video_path)
-    is_kinetic_template = sub_template in ["kinetic", "kinetic_stack", "belmar_stack"]
     if editorial_plan is not None:
-        if is_kinetic_template or editorial_plan.get("style") in ("kinetic", "kinetic_stack"):
-            from tools.kinetic_subtitles import validate_kinetic_plan
-            validate_kinetic_plan(editorial_plan)
-        else:
-            from tools.editorial_plan import validate_editorial_plan
-            validate_editorial_plan(editorial_plan)
+        from tools.editorial_plan import validate_caption_plan
+
+        validate_caption_plan(editorial_plan, sub_template if enable_subtitles else None)
     if not v_path.exists():
         # Tentative dans le dossier input/
         candidate = Path("input") / video_path
@@ -127,6 +131,18 @@ def cut_and_reframe(
             start_time, end_time = snap_short_boundaries(all_words, start_time, end_time)
 
     duration = max(0.5, end_time - start_time)
+    source_caption_intervals = ()
+    if enable_subtitles and source_caption_policy:
+        from tools.subtitles_detector import detect_caption_intervals
+
+        source_caption_intervals = detect_caption_intervals(video_path, start_time, end_time)
+        if source_caption_intervals:
+            if source_caption_policy == "preserve":
+                enable_subtitles = False
+            else:
+                # Keep the added lines close to the white captions usually used by the source.
+                sub_template = "simple"
+                editorial_plan = None
 
     # Détermination du fichier de sortie
     if output_path is None:
@@ -137,6 +153,7 @@ def cut_and_reframe(
         final_output = Path(output_path)
         final_output.parent.mkdir(parents=True, exist_ok=True)
 
+    render_id = uuid4().hex
     print(f"\n[Shorty Cutter] ✂️  Clip : {start_time:.2f}s -> {end_time:.2f}s (Durée: {duration:.2f}s)")
     print(f"[Shorty Cutter] 📐 Mode : {mode.upper()} | Titre : {hook_title or '(Aucun)'}")
 
@@ -144,19 +161,58 @@ def cut_and_reframe(
     meta = get_video_metadata(v_path)
     width = meta["width"]
     height = meta["height"]
+    special_captions = []
+    caption_source = transcript_path
+    if edit_plan:
+        from tools.edit_plan import validate_edit_layout, validate_edit_plan
+
+        edit_plan = validate_edit_plan(edit_plan, start_time, end_time)
+        validate_edit_layout(edit_plan, mode, width, height)
+        special_captions = [(i["start"], i["end"]) for i in edit_plan["intervals"]
+                            if i["frame"] in ("panels", "typography")]
+        notes = edit_plan.get("audio_boundaries", {})
+        if transcript_path and Path(transcript_path).is_file() and (
+                special_captions or any(key in notes for key in ("start_word", "end_word"))):
+            import json
+
+            caption_source = json.loads(Path(transcript_path).read_text(encoding="utf-8"))
+            if "approved_bounds" in edit_plan:
+                approved_start, approved_end = edit_plan["approved_bounds"]
+                for segment in caption_source.get("segments", []):
+                    if not segment.get("words"):
+                        continue
+                    segment["words"] = [word for word in segment["words"]
+                                        if word["end"] > approved_start and word["start"] < approved_end]
+                caption_source["segments"] = [s for s in caption_source["segments"] if s.get("words")]
+            for segment in caption_source.get("segments", []):
+                for word in segment.get("words", []):
+                    for side in ("start", "end"):
+                        anchor = notes.get(side + "_word")
+                        if anchor and (word[side] == anchor[side]
+                                       and word["word"].strip() == anchor["word"]):
+                            word[side] = anchor["time"]
+                    word["start"] = min(word["start"], word["end"] - 0.01)
 
     # 1. Base : Filtre de recadrage visuel
-    base_filter, strategy = get_smart_reframing_filter(
-        video_path=v_path,
-        start_time=start_time,
-        end_time=end_time,
-        width=width,
-        height=height,
-        mode=mode,
-        is_podcast=is_podcast,
-        duo_mode=duo_mode,
-        square_bg=square_bg
-    )
+    if edit_plan and all(item["frame"] != "auto" for item in edit_plan["intervals"]):
+        base_filter = (
+            f"[0:v]scale={CANVAS_WIDTH}:{CANVAS_HEIGHT}:"
+            "force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"pad={CANVAS_WIDTH}:{CANVAS_HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1[v]"
+        )
+        strategy = "director_edit_plan"
+    else:
+        base_filter, strategy = get_smart_reframing_filter(
+            video_path=v_path,
+            start_time=start_time,
+            end_time=end_time,
+            width=width,
+            height=height,
+            mode=mode,
+            is_podcast=is_podcast,
+            duo_mode=duo_mode,
+            square_bg=square_bg
+        )
     print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
     # Réinitialisation stricte des timestamps (PTS) pour synchronisation parfaite vidéo / sous-titres / audio
@@ -164,6 +220,14 @@ def cut_and_reframe(
     filter_chain = f"[0:v]setpts=PTS-STARTPTS[v_pts];" + base_filter.replace("[0:v]", "[v_pts]").replace("[v]", "[base]")
     last_stream = "[base]"
     ffmpeg_inputs = ["-i", str(v_path.resolve())]
+    if edit_plan:
+        from tools.edit_plan import compile_edit_plan
+
+        filter_chain, last_stream, edit_inputs = compile_edit_plan(
+            edit_plan, base_filter, width, height, meta.get("fps"), mode,
+            reserve_title=bool(enable_title and hook_title),
+        )
+        ffmpeg_inputs.extend(edit_inputs)
 
     # 1b. Étalonnage & Filtres Vidéo (Exposition, Netteté, Filtres personnalisés)
     video_filters = []
@@ -183,7 +247,7 @@ def cut_and_reframe(
 
     # 2. Titre d'accroche (Hook Headline Overlay)
     overlay_png_path = None
-    input_index = 1
+    input_index = ffmpeg_inputs.count("-i")
 
     is_square = mode.lower() in ["square", "1:1", "square_blur", "square_black", "square_blackbars"]
     canvas_w = 1080
@@ -207,7 +271,7 @@ def cut_and_reframe(
 
     if enable_title and hook_title and hook_title.strip():
         slug = final_output.stem
-        overlay_png_path = DEFAULT_TEMP_DIR / f"title_{slug}.png"
+        overlay_png_path = DEFAULT_TEMP_DIR / f"title_{slug}_{render_id}.png"
         resolved_title_font = title_font
         if not resolved_title_font and (str(sub_template).startswith("advercase") or "advercase" in str(sub_template).lower()):
             adv_font = Path("assets/fonts/Advercase-Bold.otf")
@@ -276,8 +340,10 @@ def cut_and_reframe(
             else:
                 cta_ov = f"(W-w)/2:H-h-{cta_margin_y}"
             ffmpeg_inputs.extend(["-loop", "1", "-i", str(cta_path)])
+            crop = cta_cfg.get("vertical_crop")
+            crop_filter = f"crop=iw:ih*{crop[1]}:0:ih*{crop[0]}," if crop else ""
             filter_chain += (
-                f";[{input_index}:v]scale={cta_scale_w}:-1[cta];"
+                f";[{input_index}:v]{crop_filter}scale={cta_scale_w}:-1[cta];"
                 f"{last_stream}[cta]overlay={cta_ov}:enable='gte(t,{cta_start:.2f})':shortest=1[with_cta]"
             )
             last_stream = "[with_cta]"
@@ -286,56 +352,71 @@ def cut_and_reframe(
 
     # 3. Sous-titres dynamiques (ASS, Éditoriaux, Kinetic ou Motion B-Roll)
     ass_path = None
-    is_editorial_mode = enable_subtitles and sub_template in ["editorial", "editorial_hybrid", "editorial_cinema"]
-    is_kinetic_mode = enable_subtitles and sub_template in ["kinetic", "kinetic_stack", "belmar_stack"]
-    is_motion_mode = enable_subtitles and sub_template in ["motion", "motion_broll", "broll", "typo_broll"]
+    montage_ass = None
+    is_editorial_mode = enable_subtitles and sub_template in EDITORIAL_STYLES
+    is_kinetic_mode = enable_subtitles and sub_template in KINETIC_STYLES
+    is_motion_mode = enable_subtitles and sub_template in MOTION_STYLES
     temp_base_path = None
-    temp_part_path = None
+    temp_part_path = final_output.with_name(f".{final_output.stem}.{render_id}.part.mp4")
     if is_editorial_mode or is_kinetic_mode or is_motion_mode:
         import uuid
         slug = final_output.stem
         temp_base_path = DEFAULT_TEMP_DIR / f"base_{slug}_{uuid.uuid4().hex[:6]}.mp4"
         intermediate_output = temp_base_path
     else:
-        temp_part_path = final_output.with_suffix(".part.mp4")
         intermediate_output = temp_part_path
 
+    caption_files = []
     if not (is_editorial_mode or is_kinetic_mode or is_motion_mode) and enable_subtitles and sub_template != "none" and transcript_path and os.path.exists(str(transcript_path)):
         import uuid
         slug = final_output.stem
         ass_path = DEFAULT_TEMP_DIR / f"sub_{slug}_{uuid.uuid4().hex[:6]}.ass"
         generate_subtitles_ass(
-            transcript_path=transcript_path,
+            transcript_path=caption_source,
             clip_start=start_time,
             clip_end=end_time,
             output_ass_path=ass_path,
             template=sub_template,
             layout_mode=mode,
-            mask_profanity=bleep
+            mask_profanity=bleep,
+            excluded_intervals=[*special_captions, *source_caption_intervals],
         )
+        caption_files.append(ass_path)
         ass_escaped = str(ass_path.resolve()).replace("\\", "/").replace(":", "\\:")
         user_fonts = os.path.expanduser('~/AppData/Local/Microsoft/Windows/Fonts').replace('\\', '/')
         assets_fonts = str(Path("assets/fonts").resolve()).replace('\\', '/')
         font_dir = assets_fonts if os.path.exists(assets_fonts) else user_fonts
         fonts_arg = f":fontsdir='{font_dir.replace(':', chr(92) + ':')}'" if os.path.exists(font_dir) else ""
 
+        if special_captions:
+            from tools.montage_captions import write_montage_captions
+
+            montage_ass = ass_path.with_name(ass_path.stem + "_montage.ass")
+            write_montage_captions(montage_ass, caption_source, edit_plan, mode, sub_template, bleep)
+            caption_files.append(montage_ass)
+            montage_path = montage_ass.resolve().as_posix().replace(":", "\\:")
+            filter_chain += f";{last_stream}ass='{montage_path}'{fonts_arg}[montage_text]"
+            last_stream = "[montage_text]"
+
+        visibility = "+".join(f"gte(t,{a:.3f})*lt(t,{b:.3f})" for a, b in source_caption_intervals)
+        ass_enable = f":enable='not({visibility})'" if visibility else ""
         cfg_template = SUBTITLE_TEMPLATES.get(sub_template, {})
         is_diff_mode = sub_template.startswith("difference") or cfg_template.get("style_mode") == "difference"
 
         if is_diff_mode:
             clip_dur = max(0.5, end_time - start_time)
             filter_chain += (
-                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={clip_dur:.2f},ass='{ass_escaped}'{fonts_arg},format=gbrp[subs];"
+                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={clip_dur:.2f},ass='{ass_escaped}'{fonts_arg}{ass_enable},format=gbrp[subs];"
                 f"{last_stream}format=gbrp[vid];"
                 f"[vid][subs]blend=all_mode=difference,format=yuv420p[v]"
             )
         else:
-            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg},format=yuv420p[v]"
+            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg}{ass_enable},format=yuv420p[v]"
     else:
         filter_chain += f";{last_stream}format=yuv420p[v]"
 
     # 3b. Normalisation stricte des timestamps audio (zéro décalage avec la vidéo)
-    filter_chain += ";[0:a]asetpts=PTS-STARTPTS[a_clean]"
+    filter_chain += f";[0:a]{SOURCE_AUDIO_FILTER}[a_clean]"
     audio_map = "[a_clean]"
     last_audio_stream = "[a_clean]"
     if bleep and transcript_path and os.path.exists(str(transcript_path)):
@@ -413,6 +494,8 @@ def cut_and_reframe(
             "-t", f"{duration:.3f}"
         ]
         cmd.extend(ffmpeg_inputs)
+        if edit_plan:
+            cmd.extend(["-filter_complex_threads", "2"])
         cmd.extend([
             "-filter_complex", filter_chain,
             "-map", "[v]",
@@ -421,6 +504,10 @@ def cut_and_reframe(
             "-c:v", enc_name
         ])
         cmd.extend(enc_flags)
+        if edit_plan and enc_name == "libx264":
+            cmd.extend(["-threads:v", "3"])
+        if edit_plan and edit_plan.get("montage_version") and meta.get("fps"):
+            cmd.extend(["-r", str(meta["fps"])])
         cmd.extend([
             "-c:a", "aac",
             "-b:a", "192k",
@@ -456,6 +543,52 @@ def cut_and_reframe(
         return prepared, t_lang_local
 
     try:
+        renderer = None
+        plan = None
+        if is_editorial_mode or is_kinetic_mode or is_motion_mode:
+            if not transcript_path or not Path(transcript_path).is_file():
+                raise ValueError("Les sous-titres avancés nécessitent une transcription.")
+            clip_words, language = _prepare_clip_words()
+            plan = _mask_plan_profanities(editorial_plan, lang=language) if editorial_plan and bleep else editorial_plan
+            overlay_options = {}
+            if is_editorial_mode:
+                from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
+
+                if plan is None:
+                    plan = EditorialPlanner(use_api=False).plan_from_words_deterministic(clip_words)
+                renderer = EditorialSubtitleRenderer(layout_mode=mode)
+                overlay_options["source_words"] = clip_words
+            elif is_kinetic_mode:
+                from tools.kinetic_subtitles import KineticPlanner, KineticSubtitleRenderer
+
+                if plan is None:
+                    plan = KineticPlanner().plan_from_words(clip_words)
+                renderer = KineticSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
+            else:
+                from tools.motion_subtitles import MotionPlanner, MotionSubtitleRenderer
+
+                if plan is None:
+                    plan = MotionPlanner().plan_from_words(clip_words)
+                renderer = MotionSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
+
+        if podcast_sfx:
+            from tools.podcast_sfx import ass_cue_starts, build_podcast_sfx, has_conversation
+
+            if has_conversation(edit_plan):
+                print("[Shorty] Effets audio ignorés sur ce passage à plusieurs voix.")
+            else:
+                starts = [time for path in caption_files for time in ass_cue_starts(path)]
+                if plan:
+                    starts.extend(float(scene["start"]) for scene in plan.get("scenes", []))
+                starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
+                inputs, effects, audio_map, (shutter, keyboard) = build_podcast_sfx(
+                    starts, duration, ffmpeg_inputs.count("-i"), last_audio_stream
+                )
+                ffmpeg_inputs.extend(inputs)
+                filter_chain += f";{effects}"
+                marks = ", ".join(f"{t:.2f} s" for t in keyboard) if keyboard else "aucune apparition éligible"
+                print(f"[Shorty] Effets audio : déclencheur à {shutter:.2f} s, clavier à {marks}.")
+
         args = _build_ffmpeg_cmd(encoder_name, encoder_flags)
         try:
             run_ffmpeg(args)
@@ -467,63 +600,20 @@ def cut_and_reframe(
             else:
                 raise
 
-        if is_editorial_mode and transcript_path and os.path.exists(str(transcript_path)):
-            print(f"[Shorty Cutter] 🎨 Incrustation des sous-titres éditoriaux haute fidélité (editorial_hybrid)...", flush=True)
-            from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
-            clip_words, t_lang_local = _prepare_clip_words()
-            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
-            if plan is None:
-                planner = EditorialPlanner(use_api=False)
-                plan = planner.plan_from_words_deterministic(clip_words)
-            renderer = EditorialSubtitleRenderer(layout_mode=mode)
-            render_success = renderer.render_overlay(
+        if renderer is not None:
+            print(f"[Shorty Cutter] Incrustation des sous-titres ({sub_template})", flush=True)
+            if not renderer.render_overlay(
                 input_video=str(temp_base_path.resolve()),
-                output_video=str(final_output.resolve()),
+                output_video=str(temp_part_path.resolve()),
                 plan=plan,
                 start=0.0,
                 duration=duration,
-                source_words=clip_words
-            )
-            if not render_success:
-                raise RuntimeError("Échec du rendu éditorial : aucun export sans captions ne sera présenté comme réussi.")
-        elif is_kinetic_mode and transcript_path and os.path.exists(str(transcript_path)):
-            print(f"[Shorty Cutter] 🔥 Incrustation des sous-titres Kinetic Stack Néon ({sub_template})...", flush=True)
-            from tools.kinetic_subtitles import KineticPlanner, KineticSubtitleRenderer
-            clip_words, t_lang_local = _prepare_clip_words()
-            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
-            if plan is None:
-                planner = KineticPlanner()
-                plan = planner.plan_from_words(clip_words)
-            renderer = KineticSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
-            render_success = renderer.render_overlay(
-                input_video=str(temp_base_path.resolve()),
-                output_video=str(final_output.resolve()),
-                plan=plan,
-                start=0.0,
-                duration=duration,
-            )
-            if not render_success:
-                raise RuntimeError("Échec du rendu kinetic_stack : aucun export sans captions ne sera présenté comme réussi.")
-        elif is_motion_mode and transcript_path and os.path.exists(str(transcript_path)):
-            print(f"[Shorty Cutter] 🎬 Incrustation des sous-titres & B-Roll Typography-in-Motion ({sub_template})...", flush=True)
-            from tools.motion_subtitles import MotionPlanner, MotionSubtitleRenderer
-            clip_words, t_lang_local = _prepare_clip_words()
-            plan = _mask_plan_profanities(editorial_plan, lang=t_lang_local) if (editorial_plan and bleep) else editorial_plan
-            if plan is None:
-                planner = MotionPlanner()
-                plan = planner.plan_from_words(clip_words)
-            renderer = MotionSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
-            render_success = renderer.render_overlay(
-                input_video=str(temp_base_path.resolve()),
-                output_video=str(final_output.resolve()),
-                plan=plan,
-                start=0.0,
-                duration=duration,
-            )
-            if not render_success:
-                raise RuntimeError("Échec du rendu motion : aucun export sans captions ne sera présenté comme réussi.")
-        elif temp_part_path is not None and temp_part_path.exists():
-            os.replace(str(temp_part_path), str(final_output))
+                **overlay_options,
+            ):
+                raise RuntimeError(f"Échec du rendu des sous-titres {sub_template}.")
+        if not temp_part_path.is_file() or temp_part_path.stat().st_size == 0:
+            raise RuntimeError("Le moteur n’a pas produit de vidéo exploitable.")
+        os.replace(temp_part_path, final_output)
     finally:
         # Nettoyage automatique des intermédiaires par défaut
         if temp_part_path is not None and temp_part_path.exists():
@@ -531,6 +621,8 @@ def cut_and_reframe(
         if not keep_intermediates:
             if overlay_png_path and overlay_png_path.exists():
                 overlay_png_path.unlink(missing_ok=True)
+            if montage_ass:
+                montage_ass.unlink(missing_ok=True)
             if ass_path and ass_path.exists():
                 ass_path.unlink(missing_ok=True)
             if temp_base_path and temp_base_path.exists():

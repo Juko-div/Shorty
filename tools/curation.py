@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 from typing import Optional
 
+from config import NARRATIVE_CLIP_GENRES
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -78,7 +80,7 @@ def build_curation_view_markdown(
         "",
         "## Protocole recommandé (anti-aléatoire en 2 passes)",
         f"1. **Passe 1** : Lis l'intégralité du transcript ci-dessous et identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` moments candidats autonomes répartis sur toute la vidéo.",
-        "2. **Passe 2** : Note chaque candidat sur 4 axes (/10) : **Hook 0-3s à froid**, **Autonomie sans contexte**, **Payoff local complet**, **Potentiel rewatch/commentaire**.",
+        "2. **Passe 2** : Note chaque candidat sur 4 axes (/10) : **Hook natif (0–2s)**, **Idée unique et autonome**, **Rétention et densité**, **Payoff ou réaction complète**. Exige plus de 7,5/10 sur chaque axe.",
         "3. Retiens uniquement le top qualifié dans `plan.json` (mieux vaut livrer moins de clips excellents qu'un quota rempli de clips moyens).",
         "",
         "## Transcript Complet Structuré",
@@ -86,6 +88,10 @@ def build_curation_view_markdown(
     ])
 
     segments = transcript.get("segments") or []
+    speaker_analysis = transcript.get("speaker_analysis")
+    if speaker_analysis:
+        lines.append(f"- Attribution des voix : `{speaker_analysis['status']}`.")
+        lines.append("- Un locuteur par mot est une hypothèse audio. Les chevauchements détaillés sont dans `transcript.json`.")
     prev_end = None
     current_chapter = -1
     chapter_len = 180.0  # Chapitre toutes les 3 minutes pour les podcasts longs
@@ -111,6 +117,8 @@ def build_curation_view_markdown(
             lines.append(f"  *[pause {st - prev_end:.1f}s]*")
 
         words = seg.get("words") or []
+        speakers = list(dict.fromkeys(w["speaker"] or "?" for w in words if "speaker" in w))
+        speaker_label = f" ({' / '.join(speakers)})" if speakers else ""
         dur = max(0.1, et - st)
         wps = (len(words) / dur) if words else (len(text.split()) / dur)
         tags = []
@@ -122,7 +130,9 @@ def build_curation_view_markdown(
             tags.append("🔢")
         tag_str = f" {''.join(tags)}" if tags else ""
 
-        lines.append(f"- **[{st:.2f}s -> {et:.2f}s]** (`{_fmt_mmss(st)}`){tag_str} {text}")
+        lines.append(f"- **[{st:.2f}s -> {et:.2f}s]** (`{_fmt_mmss(st)}`){tag_str}{speaker_label} {text}")
+        if seg.get("alternate_text"):
+            lines.append(f"  - À réécouter sur la source : variante « {seg['alternate_text']} ».")
         prev_end = et
 
     if not segments and transcript.get("words"):
@@ -178,35 +188,29 @@ def build_curator_delegation_prompt(
     else:
         camp_lines.append("- **Campagne** : Aucune campagne sponsor spécifique (standards viraux short-form).")
 
+    podcast_playbook = [
+        "### Podcast, interview et contenu de valeur",
+        "- Vise **20 à 30 secondes** quand les bornes le permettent. Garde un extrait plus bref si l'idée est complète, ou davantage si une démonstration ou une réponse indispensable l'exige et que les bornes le permettent.",
+        "- Cherche une méthode applicable (`value_insight`), un déclic (`inspiration_reframe`) ou une croyance démontée (`myth_shatter`). Termine sur la réponse ou l'idée aboutie.",
+    ]
+    narrative_playbook = [
+        "### Divertissement, TV et talk-show",
+        "- Vise **30 à 50 secondes** pour une scène qui se développe, dans les bornes autorisées. Un gag ou une repartie qui se résout plus vite peut rester court.",
+        "- Cherche aussi une situation, un défi ou une question qui donne envie de voir le résultat (`storytelling_cinema`), une confrontation (`tension_clash`) ou une réaction (`comedy_reaction`).",
+        "- Compare une coupe compacte et une coupe qui suit la progression jusqu'au résultat. Garde les étapes qui changent la situation, font monter l'attente ou donnent son sens à la chute. Vérifie la scène entière à l'image si le résultat dépend d'une action, d'un geste ou d'une réaction.",
+        "- Entre **50 et 60 secondes**, garde la version longue si la scène continue d'avancer et que le résultat ou la réaction répond à la promesse de l'ouverture. Dans `ending_reason`, nomme ce que la version courte perd et pourquoi tu coupes à cet instant. Dépasse une minute uniquement si une consigne de durée l'exige.",
+    ]
     genre_lower = (genre or "auto").lower()
-    if genre_lower in ("entertainment", "tv_show", "talk_show"):
-        genre_playbook = [
-            "### Playbook Actif : Cinéma, Divertissement & Talk-Show (Vélocité Émotionnelle)",
-            "- Chasse en priorité : **Clash / repartie vive (`tension_clash`)**, **Comédie, malaise ou double réaction (`comedy_reaction`)**, **Micro-scène à suspense (`storytelling_cinema`)**.",
-            "- Coupe les politesses et explications de règles : entre directement sur la question qui déstabilise, le défi ou le point de tension.",
-            "- **PRÉSERVE LA RÉACTION** : ne coupe jamais brutalement avant le fou rire, le choc ou la réaction faciale qui fait tout le sel de la scène.",
-        ]
+    if genre_lower in NARRATIVE_CLIP_GENRES:
+        genre_playbook = narrative_playbook
     elif genre_lower == "podcast":
-        genre_playbook = [
-            "### Playbook Actif : Podcast, Interview & Valeur (Méthode Kallaway)",
-            "- Chasse en priorité les 3 piliers à forte rétention/sauvegarde :",
-            "  1. **Partage de valeur actionnable (`value_insight`)** : règle concrète, chiffre, erreur coûteuse ou méthode applicable immédiatement.",
-            "  2. **Inspiration & reframe (`inspiration_reframe`)** : confession authentique ou déclic psychologique mémorable.",
-            "  3. **Illusion brisée (`myth_shatter`)** : croyance populaire démontée par une vérité contre-intuitive (Expectation Gap).",
-            "- Coupe dès que la chute atterrit — zéro digression vers un second sujet.",
-        ]
+        genre_playbook = podcast_playbook
     else:
         genre_playbook = [
-            "### Playbook Adaptatif selon le registre détecté dans la vidéo",
-            "- **Si Podcast / Interview / Éducatif** : privilégier **Valeur actionnable (`value_insight`)**, **Inspiration & déclic (`inspiration_reframe`)** et **Illusions brisées / vérités contre-intuitives (`myth_shatter`)**.",
-            "- **Si Cinéma / Divertissement / Talk-Show / Distraction** : privilégier **Clash & tension (`tension_clash`)**, **Comédie & double réaction (`comedy_reaction`)**, **Storytelling visuel (`storytelling_cinema`)**, en **préservant toujours la réaction finale**.",
+            "Choisis le playbook selon ce qui donne envie de rester dans chaque passage.",
+            *podcast_playbook,
+            *narrative_playbook,
         ]
-
-    sweet_spot_max = min(25.0, float(maximum))
-    duration_line = (
-        f"- **Durée stricte par clip** : **{minimum:.1f}s à {maximum:.1f}s** "
-        f"(**zone idéale : {minimum:.0f}s à {sweet_spot_max:.0f}s** — au mieux <= 25s, jamais plus de {maximum:.0f}s)."
-    )
 
     return "\n".join([
         "# Mission de délégation — Sous-Agent `shortform-curator` (Clipping Viral • Zéro Algorithme)",
@@ -217,35 +221,43 @@ def build_curator_delegation_prompt(
         "## 1. Fichiers à lire intégralement (obligatoire)",
         f"1. `{view_path}` — Vue éditoriale complète chapitrée avec pauses et balises (à lire du début à la fin).",
         f"2. `{transcript_path}` — Timestamps mot-à-mot exacts pour vérifier chaque borne `start` et `end`.",
-        "3. `.agents/skills/kallaway-shortform/SKILL.md` — Constitution éditoriale de clipping (Idée Unique, Hook natif, Rétention <= 25s).",
+        "3. `.agents/skills/kallaway-shortform/SKILL.md` — Règles de sélection et méthode pour composer le titre à l’écran.",
         "4. `docs/agents/shortform-curator.md` — Contrat de rôle du curateur.",
         "",
         "## 2. Contraintes strictes",
         f"- **Vidéo source** : `{Path(video).resolve()}`",
         f"- **Nombre cible** : jusqu'à **{count} clips** (livrer moins de clips excellents plutôt que combler avec du remplissage).",
-        duration_line,
+        f"- **Durée stricte par clip** : **{minimum:.1f}s à {maximum:.1f}s**. Les repères éditoriaux ci-dessous s’appliquent dans ces bornes.",
         f"- **Genre éditorial** : `{genre}`",
         *camp_lines,
         "",
         "## 3. Règles Éditoriales Réalistes de Clipping (Fond & Rétention)",
         "- **LOI #1 — 1 CLIP = 1 SEULE IDÉE / 1 SEUL MOMENT** : Un extrait ne traite JAMAIS deux sujets différents. Coupe juste après la chute de l'idée principale.",
-        f"- **LOI #2 — FORMAT COURT & NERVEUX (<= {sweet_spot_max:.0f}s idéal, {maximum:.0f}s max)** : Enlève tout le gras au début et à la fin. Plus c'est serré et dense, plus le taux de complétion et de replay grimpe.",
-        "- **LOI #3 — BON HOOK NATIF (0–2s) & RÉTENTION** : On ne réécrit pas la vidéo source : le hook vient du point d'entrée exact (`start`). Coupe tout préambule mou (*and/but/so/because/well/et/mais/donc/euh/du coup*) pour démarrer direct sur l'affirmation forte, la tension, le chiffre ou la question.",
+        "- **LOI #2 — DURÉE AU SERVICE DU MOMENT** : Choisis les bornes les plus courtes qui gardent l'accroche, les étapes utiles et la chute complète.",
+        "- **LOI #3 — HOOK NATIF (0–2 s)** : Démarre sur la première action lisible, question, affirmation ou tension qui crée une attente autonome. Coupe le préambule si cette attente tarde à apparaître.",
         "- **LOI #4 — SPÉCIFICITÉ CONTRE CLICHÉS** : Rejette tout passage ou titre générique (*« Le secret du succès »*, *« Best moment »*). Exige un angle concret et fidèle à l'audio.",
         *genre_playbook,
         "",
-        "## 4. Méthode anti-aléatoire obligatoire (2 passes)",
+        "## 4. Choix en deux passes",
+        f"- Pour un registre visuel, lance python shorty.py curation-frames {chr(34)}{folder / 'request.json'}{chr(34)}. Confie les planches et leur contexte à Luna en effort faible. Réutilise ses observations mises en cache dans observations.md, à côté de context.md.",
+        "- Pour chaque finaliste, relance curation-frames avec --start et --end. Les images de part et d’autre des bornes servent à vérifier la première action compréhensible, la révélation et la réaction complète.",
+        "- Demande à Luna de nommer les actions observables et leurs repères source. Confirme les noms d’ingrédients et de personnes à l’écoute ou dans un texte lisible. Le curateur garde la décision sur le clip et le titre.",
         f"- **Passe 1** : Identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` candidats autonomes répartis sur toute la vidéo (début, milieu, fin).",
         "- **Passe 2** : Note chaque candidat sur **4 axes (/10)** :",
         "  1. **Hook natif (0–2s)** : est-ce que la toute première seconde arrête le scroll sans contexte préalable ?",
         "  2. **Idée Unique** : un seul sujet ou moment du début à la fin, zéro digression.",
-        f"  3. **Rétention & Densité (<= {sweet_spot_max:.0f}s idéal)** : zéro ventre mou, rythme tendu jusqu'à la chute.",
+        "  3. **Rétention** : chaque étape apporte du sens, de l'action ou de l'attente. Vérifie les pauses et les moments sans dialogue à l'image.",
         "  4. **Payoff / Réaction complète** : chute, valeur ou réaction finale nette, zéro réponse coupée.",
+        "- Pour chaque finaliste, examine la source autour des deux bornes. Identifie le premier instant qui donne envie de regarder et l'instant qui répond à cette attente.",
+        "- Vérifie à l'écoute les noms douteux et les variantes signalées. En humour et en TV, vérifie à l'image si une pause, un geste ou un contrechamp fait partie de la chute.",
+        "- Note dans chaque finaliste l'accroche réellement prononcée ou visible et l'instant source de la chute. Un titre ne remplace jamais une entrée autonome.",
         "- Ne conserve que les meilleurs candidats (> **7.5/10** sur chaque axe) qui ne se chevauchent pas.",
         "",
         "## 5. Contraintes sur les bornes et titres",
         "- **`start` / `end`** : secondes exactes sur la source, alignées sur les bornes de mots dans `transcript.json` (zéro mot tronqué).",
-        "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**, concret et accrocheur, **100 % fidèle à l'audio réel** (zéro fait/chiffre inventé, zéro doublon).",
+        "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**. Vérifie `request.json` pour l’affichage. Si le format affiche un titre, applique la section « Titre à l’écran » du skill. Pars de la chute, compare plusieurs angles et choisis le titre qui ouvre une question précise à laquelle le clip répond. Écarte la paraphrase de la première phrase, les résumés plats, les doublons et la surenchère. Dans `title_reason`, explique ce que le spectateur veut découvrir et où le clip le révèle. Pour les formats sans titre, le champ sert de libellé interne.",
+        "",
+        "- **title_duration** (facultatif) : secondes depuis le début du clip. Indique un changement de plan qui justifie un titre plus long que le réglage du format.",
         "",
         "## 6. Livrable attendu",
         f"Écris le fichier JSON `{plan_dest}` au format suivant :",
@@ -264,9 +276,12 @@ def build_curator_delegation_prompt(
         '      "content_pillar": "myth_shatter",',
         '      "hook_mechanism": "native_cold_open",',
         '      "selection_method": "semantic_subagent",',
-        '      "title_reason": "Aligne le titre avec le vrai point d\'entrée audio.",',
+        '      "title_reason": "Indique la question ouverte par le titre et le moment qui y répond.",',
+        '      "title_duration": 4.5,',
         '      "local_idea": "Thèse unique atomique en une seule phrase claire.",',
         '      "payoff": "Résolution, révélation ou réaction complète qui clôt l\'idée.",',
+        '      "hook_evidence": "Citation courte de l’ouverture ou action visible précise.",',
+        '      "payoff_at": 139.40,',
         '      "closure_kind": "partial_local",',
         '      "ending_reason": "Pourquoi la coupe est propre à cet instant précis.",',
         '      "requires_external_context": false,',
@@ -294,6 +309,7 @@ def prepare_captions_handoff(
     - Génère `director_prompt.md` prêt-à-déléguer.
     """
     from tools.boundary import load_all_words
+    from tools.source_timeline import clip_visual_evidence
 
     style_key = style.lower().strip()
     if style_key in ("editorial", "editorial_hybrid", "editorial_cinema"):
@@ -357,6 +373,9 @@ def prepare_captions_handoff(
             "target_editorial_plan": target_plan_rel,
             "text": " ".join(w["word"] for w in rel_words),
             "words": rel_words,
+            "visual_evidence": clip_visual_evidence(
+                v_path, c_start, c_end, t_content.get("speaker_analysis", {}).get("turns", [])
+            ),
         }
         words_file.write_text(json.dumps(words_payload, ensure_ascii=False, indent=2), encoding="utf-8")
         clip_entries.append({
@@ -367,6 +386,7 @@ def prepare_captions_handoff(
             "words_file": str(words_file.resolve()),
             "output_plan_path": str((p_path.parent / target_plan_rel).resolve()),
             "plan_reference": target_plan_rel,
+            "edit_plan_reference": f"editorial/edit_{idx:02d}.json",
         })
 
     manifest_path = handoff_dir / "manifest.json"
@@ -400,11 +420,15 @@ def prepare_captions_handoff(
         )
         prompt_lines.append(f"  - Mots en entrée : `{entry['words_file']}`")
         prompt_lines.append(f"  - Plan JSON à écrire : `{entry['output_plan_path']}` (référencer `\"editorial_plan\": \"{entry['plan_reference']}\"` dans `plan.json`)")
+        prompt_lines.append(f"  - Montage facultatif : écrire `{entry['edit_plan_reference']}` et le référencer dans le champ `edit_plan` du clip.")
 
     prompt_lines.extend([
         "",
         "## 3. Règles impératives",
         "- Conserver **100 % des mots** prononcés, sans rien inventer ni anticiper avant l'attaque vocale.",
+        "- Examiner la vidéo source et les indices `visual_evidence`. Un locuteur connu peut être hors champ. Un contrechamp utile peut rester à l'image pendant la parole.",
+        '- Pour un montage explicite, utiliser `{"schema_version":"shorty.edit/v1","timebase":"clip_relative","source_start":0.0,"intervals":[{"start":0.0,"end":2.0,"frame":"auto"}]}` en remplaçant source_start et les intervalles par les valeurs du clip.',
+        "- Couvrir toute la durée. Choisir `auto`, `wide`, `focus` (+ `x` normalisé), `split` (+ `x` et `second_x`), ou `broll` (+ `media` local relatif au plan et éventuellement `motion`: `pan_left` ou `pan_right`). Les captions portent le texte animé.",
         "- Inclure `\"timebase\": \"clip_relative\"` et `\"source_start\": <start_source>` dans chaque fichier `editorial/clip_XX.json`.",
         "- Respecter strictement la charte machine (`styles/*.json`) : aucun `spring_pop`, max 2 `neon_flicker` sur pauses >= 0.22s.",
         "- Une fois tous les fichiers écrits et référencés dans `plan.json`, relancer `python shorty.py curate-check <plan.json> --video <VIDEO> --require-editorial`.",
@@ -580,8 +604,11 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         ),
         encoding="utf-8",
     )
+    from tools.manifest import get_cached_file_digest
+
     request = {
         "schema_version": "shorty.curation-request/v1",
+        "source_sha256": get_cached_file_digest(video),
         "delegation_required": True,
         "delegate_to": "shortform-curator",
         "source_path": str(Path(video).resolve()),
@@ -589,6 +616,7 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         "curation_view_path": "curation_view.md",
         "curator_prompt_path": "curator_prompt.md",
         "transcript_sha256": file_digest(frozen),
+        "timebase": transcript.get("timebase"),
         "count_target": count, "min_duration": minimum, "max_duration": maximum,
         "genre": genre, "authority": "semantic_subagent",
         "campaign": campaign,
@@ -609,7 +637,7 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
     actually delegate and review; hashes bind the frozen transcript, not identity.
     """
     from tools.boundary import load_all_words
-    from tools.editorial_plan import validate_editorial_plan
+    from tools.editorial_plan import validate_caption_plan
     path = Path(path).resolve()
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schema_version") != "shorty.curation/v1" or data.get("status") != "approved":
@@ -623,6 +651,10 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
     plan_source = data.get("source_path") or data.get("video_path") or ""
     if not plan_source or Path(plan_source).resolve() != Path(video).resolve():
         raise ValueError("Source du plan différente de la vidéo demandée")
+    from tools.manifest import get_cached_file_digest
+
+    if data.get("source_sha256") and get_cached_file_digest(video) != data["source_sha256"]:
+        raise ValueError("Vidéo source modifiée depuis la curation")
     transcript = (path.parent / data["transcript_path"]).resolve()
     if file_digest(transcript) != data.get("transcript_sha256"):
         raise ValueError("Transcript modifié depuis la curation")
@@ -632,11 +664,15 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
         req_source = request.get("source_path") or request.get("video_path") or ""
         if Path(req_source).resolve() != Path(plan_source).resolve() or request.get("transcript_sha256") != data["transcript_sha256"]:
             raise ValueError("Plan différent de la demande de curation")
+        if request.get("source_sha256") and get_cached_file_digest(video) != request["source_sha256"]:
+            raise ValueError("Vidéo source modifiée depuis la préparation de la curation")
         minimum = max(minimum, float(request["min_duration"]))
         maximum = min(maximum, float(request["max_duration"]))
         if minimum > maximum:
             raise ValueError("Contraintes de campagne incompatibles avec la demande")
     content = json.loads(transcript.read_text(encoding="utf-8"))
+    if data.get("timebase") and data["timebase"] != content.get("timebase"):
+        raise ValueError("Horloge du plan différente de celle du transcript")
     words = load_all_words(content)
     duration = float(content.get("duration") or max((w["end"] for w in words), default=0))
     clips = data.get("clips")
@@ -655,15 +691,25 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
         start, end = float(clip["start"]), float(clip["end"])
         if not all(math.isfinite(v) for v in (start, end)) or not 0 <= start < end <= duration + 0.001 or not minimum <= end - start <= maximum:
             raise ValueError("Bornes/durée de clip invalides")
+        title_duration = clip.get("title_duration")
+        if title_duration is not None and (
+            isinstance(title_duration, bool) or not isinstance(title_duration, (int, float))
+            or not 0 < title_duration <= end - start + .001
+        ):
+            raise ValueError("Durée de titre invalide")
         included = [w for w in words if w["start"] < end and w["end"] > start]
         if not included or included[0]["start"] < start - 0.01 or included[-1]["end"] > end + 0.01:
             raise ValueError("Mot tronqué par les bornes approuvées")
+        if clip.get("edit_plan"):
+            from tools.edit_plan import load_edit_plan
+
+            clip["_edit_plan"] = load_edit_plan(path.parent / clip["edit_plan"], start, end)
         if require_editorial and not clip.get("editorial_plan"):
-            raise ValueError("Plan de captions par clip obligatoire pour batch editorial_hybrid")
+            raise ValueError("Plan de captions par clip obligatoire pour le style de sous-titres demandé")
         if clip.get("editorial_plan"):
             caption_path = (path.parent / clip["editorial_plan"]).resolve()
             plan = json.loads(caption_path.read_text(encoding="utf-8"))
-            validate_editorial_plan(plan)
+            validate_caption_plan(plan)
             if plan.get("requires_editorial_review"):
                 raise ValueError("Brouillon de captions non approuvé")
             if max(s["end"] for s in plan["scenes"]) > end - start + 0.001:

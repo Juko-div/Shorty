@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorty · Galerie</title>
+<style>
+:root{color-scheme:dark;--bg:#10110f;--panel:#171916;--line:#30332b;--text:#f2f3e9;--muted:#b2b8a6;--accent:#d6f369}
+*{box-sizing:border-box}body{margin:0;color:var(--text);background:var(--bg);font:15px/1.5 Inter,"Segoe UI",sans-serif}
+a{color:var(--text)}button,input,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 12px}button:not(:disabled){cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+main{max-width:1210px;margin:auto;padding:35px clamp(16px,4vw,50px) 64px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+h1,h2,p{margin:0}h1{font-size:33px;letter-spacing:-.05em}h2{font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+nav,.tools,.actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.tools{margin:20px 0;justify-content:space-between}nav button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+input[type=search]{width:min(100%,265px)}small,.muted,#status,#feedback{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:12px}
+.card{text-align:left;padding:0;overflow:hidden;min-width:0;display:grid;align-content:start;gap:6px}
+.card[aria-current=true],.card:hover{border-color:var(--accent)}.card img{aspect-ratio:4/5;width:100%;object-fit:cover;background:#22251e}
+.card strong,.card small{overflow-wrap:anywhere;padding-inline:10px}.card small{padding-bottom:10px}
+.layout[data-open=true]{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,360px);gap:18px;align-items:start}
+aside{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:13px;min-width:0;position:sticky;top:12px}
+aside header{border:0;padding-bottom:8px}video{max-height:min(57vh,640px);width:100%;display:block;background:#080908;border-radius:6px}
+.meta,.actions,.notes{margin-top:10px}.notes{display:grid;gap:5px}textarea{min-height:62px;width:100%;resize:vertical}
+#status:empty{display:none}#feedback:not(:empty){margin-top:8px}.decision[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#compare:empty{display:none}#compare{margin-top:9px}
+@media(max-width:730px){.layout[data-open=true]{display:flex;flex-direction:column-reverse}.layout>div,aside{width:100%}aside{position:static}video{max-height:50vh}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Galerie</h1><a href="/">Revue podcast</a></header>
+<div class="tools">
+<nav aria-label="Collection">
+<button type="button" data-category="all" aria-pressed="true">Tous</button>
+<button type="button" data-category="exports" aria-pressed="false">Exports</button>
+<button type="button" data-category="experiments" aria-pressed="false">Expérimentations</button>
+</nav>
+<input type="search" id="search" aria-label="Rechercher un clip" placeholder="Titre, source ou dossier">
+</div>
+<div class="layout" id="layout">
+<div><p id="status" role="status">Chargement des clips…</p><div id="grid" class="grid"></div></div>
+<aside id="detail" hidden aria-label="Lecteur du clip">
+<header><h2 id="title" tabindex="-1"></h2><button id="close" type="button" aria-label="Fermer le lecteur">Fermer</button></header>
+<video id="player" controls playsinline preload="metadata"></video>
+<p id="meta" class="meta muted"></p>
+<div class="actions">
+<button id="next" type="button">Suivant</button>
+<a id="source" href="#" target="_blank" rel="noopener" hidden>Voir dans la source</a>
+</div>
+<div class="actions" id="compare"></div>
+<label class="notes">Note à cet instant<textarea id="note" maxlength="2000"></textarea></label>
+<div class="actions">
+<button class="decision" type="button" data-verdict="keep" aria-pressed="false">À garder</button>
+<button class="decision" type="button" data-verdict="revise" aria-pressed="false">À reprendre</button>
+</div>
+<p role="status" id="feedback"></p>
+</aside>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const grid = byId('grid'), player = byId('player'), decisions = [...document.querySelectorAll('.decision')];
+const categories = [...document.querySelectorAll('[data-category]')];
+let clips = [], visible = [], current = null, activeCategory = 'all';
+const duration = value => Number.isFinite(value) ? new Intl.NumberFormat('fr', {maximumFractionDigits:1}).format(value) + ' s' : '';
+const reviewLabel = value => value === 'keep' ? 'À garder' : value === 'revise' ? 'À reprendre' : '';
+function render() {
+  const query = byId('search').value.trim().toLocaleLowerCase();
+  visible = clips.filter(c => (activeCategory === 'all' || activeCategory === c.category)
+    && [c.title, c.source, c.folder].join(' ').toLocaleLowerCase().includes(query));
+  byId('status').textContent = visible.length ? '' : 'Aucun clip dans cette vue.';
+  grid.replaceChildren(...visible.map(c => {
+    const button = document.createElement('button');
+    button.className = 'card'; button.type = 'button'; button.id = 'clip-' + c.id;
+    button.setAttribute('aria-current', String(c === current));
+    const poster = new Image();
+    poster.alt = ''; poster.loading = 'lazy'; poster.src = c.poster_url;
+    const title = document.createElement('strong'); title.textContent = c.title;
+    const meta = document.createElement('small');
+    meta.textContent = [duration(c.duration), c.folder, reviewLabel(c.review.verdict)].filter(Boolean).join(' · ');
+    button.append(poster, title, meta);
+    button.onclick = () => open(c);
+    return button;
+  }));
+  byId('next').disabled = !current || visible.indexOf(current) === -1 || visible.indexOf(current) === visible.length - 1;
+}
+function refreshSource() {
+  const source = byId('source');
+  if (current && current.source_url) source.href = current.source_url + '#t=' + (current.start + (player.currentTime || 0)).toFixed(3);
+}
+function open(clip, focus=true) {
+  current = clip;
+  byId('title').textContent = clip.title;
+  byId('meta').textContent = [clip.source, clip.folder, duration(clip.duration)].filter(Boolean).join(' · ');
+  byId('note').value = clip.review.note || '';
+  byId('feedback').textContent = clip.review.verdict ? 'Avis enregistré à ' + duration(clip.review.at) : '';
+  decisions.forEach(b => b.setAttribute('aria-pressed', String(clip.review.verdict === b.dataset.verdict)));
+  player.src = clip.video_url; player.poster = clip.poster_url;
+  byId('source').hidden = !clip.source_url;
+  refreshSource();
+  byId('compare').replaceChildren(...clips.filter(c => c !== clip && c.source && c.source === clip.source && c.title === clip.title).slice(0, 4).map(c => {
+    const button = document.createElement('button');
+    const corrected = c.modified > clip.modified;
+    button.textContent = corrected ? 'Rendu plus récent' : 'Rendu précédent';
+    button.title = c.folder; button.type = 'button'; button.onclick = () => open(c);
+    return button;
+  }));
+  byId('layout').dataset.open = 'true'; byId('detail').hidden = false;
+  render();
+  if (focus) byId('title').focus();
+}
+function close() {
+  if (!current) return;
+  const id = current.id;
+  current = null;
+  player.pause(); player.removeAttribute('src'); player.load();
+  byId('detail').hidden = true; byId('layout').dataset.open = 'false';
+  render();
+  (byId('clip-' + id) || byId('search')).focus();
+}
+categories.forEach(button => button.onclick = () => {
+  activeCategory = button.dataset.category;
+  categories.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  render();
+});
+byId('search').oninput = render;
+byId('next').onclick = () => { const item = visible[visible.indexOf(current)+1]; if (item) open(item); };
+byId('close').onclick = close;
+byId('source').onclick = refreshSource;
+player.onloadedmetadata = refreshSource;
+player.onseeked = refreshSource;
+player.onerror = () => { if (current) byId('feedback').textContent = 'Lecture indisponible.'; };
+document.addEventListener('keydown', event => {if (event.key === 'Escape' && current) close();});
+decisions.forEach(button => button.onclick = async () => {
+  if (!current) return;
+  const clip = current;
+  decisions.forEach(b => b.disabled = true);
+  try {
+    const response = await fetch('/api/gallery/' + clip.id + '/review?revision=' + clip.revision, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({verdict:button.dataset.verdict, note:byId('note').value, at:player.currentTime || 0})});
+    if (!response.ok) throw new Error(response.status === 409 ? 'Ce fichier a changé. Recharge la galerie.' : 'Enregistrement impossible.');
+    clip.review = await response.json();
+    if (clip === current) {
+      byId('feedback').textContent = 'Avis enregistré à ' + duration(clip.review.at);
+      decisions.forEach(b => b.setAttribute('aria-pressed', String(clip.review.verdict === b.dataset.verdict)));
+    }
+    render();
+  } catch (error) {
+    if (clip === current) byId('feedback').textContent = error.message;
+  } finally { decisions.forEach(b => b.disabled = false); }
+});
+fetch('/api/gallery').then(r => {if (!r.ok) throw Error(); return r.json();})
+  .then(data => {clips = data; render();})
+  .catch(() => byId('status').textContent = 'La galerie est momentanément indisponible.');
+</script>
+</body>
+</html>

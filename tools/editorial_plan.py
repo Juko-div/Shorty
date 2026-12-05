@@ -1,7 +1,13 @@
-"""Validation of editorial plans before expensive rendering or API acceptance."""
+"""Validation of caption plans before rendering."""
 
 import math
 from copy import deepcopy
+
+
+EDITORIAL_STYLES = {"editorial", "editorial_hybrid", "editorial_cinema"}
+KINETIC_STYLES = {"kinetic", "kinetic_stack", "belmar_stack"}
+MOTION_STYLES = {"motion", "motion_broll", "broll", "typo_broll"}
+COMPOSED_CAPTION_STYLES = EDITORIAL_STYLES | KINETIC_STYLES | MOTION_STYLES
 
 
 def apply_animation_policy(plan, source_words=None):
@@ -42,6 +48,19 @@ def apply_animation_policy(plan, source_words=None):
             used += 1
     result["animation_policy_applied"] = True
     return result
+
+
+def validate_caption_plan(plan, template=None):
+    style = template or plan.get("style")
+    if style in MOTION_STYLES:
+        from tools.motion_subtitles import validate_motion_plan
+
+        return validate_motion_plan(plan)
+    if style in KINETIC_STYLES:
+        from tools.kinetic_subtitles import validate_kinetic_plan
+
+        return validate_kinetic_plan(plan)
+    return validate_editorial_plan(plan)
 
 
 def validate_editorial_plan(plan):

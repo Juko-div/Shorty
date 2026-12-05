@@ -1,7 +1,6 @@
 """
 Module de nettoyage et gestion des fichiers temporaires pour Shorty AI.
-Détecte les changements de vidéo et purge automatiquement les fichiers temporaires
-(images de titres, fichiers ASS, WAV intermédiaires, previews) pour garder l'espace disque propre.
+Mémorise la source en cours et fournit une commande de purge explicite.
 """
 
 import os
@@ -103,21 +102,11 @@ def cleanup_temp_files(
 
 def check_and_clean_on_video_switch(new_video_stem: str, verbose: bool = True) -> None:
     """
-    Vérifie si la vidéo demandée diffère de la précédente.
-    Si oui, déclenche un nettoyage automatique des résidus de la précédente.
+    Enregistre le changement de source. Les rendus nettoient leurs propres fichiers.
     """
     last_stem = get_last_processed_video()
     new_stem_clean = new_video_stem.strip()
 
-    if last_stem and last_stem.lower() != new_stem_clean.lower():
-        if verbose:
-            msg1 = f"\n[Shorty Cleaner] Changement de video detecte : '{last_stem}' -> '{new_stem_clean}'"
-            msg2 = "[Shorty Cleaner] Purge automatique des fichiers temporaires de la session precedente..."
-            try:
-                print(msg1)
-                print(msg2)
-            except Exception:
-                pass
-        cleanup_temp_files(current_video_stem=new_stem_clean, force_all=False, keep_transcripts=True, verbose=verbose)
-
+    if verbose and last_stem and last_stem.lower() != new_stem_clean.lower():
+        print(f"[Shorty] Source : {new_stem_clean}")
     set_current_video(new_stem_clean)

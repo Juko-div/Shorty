@@ -694,7 +694,7 @@ def create_title_overlay(
                     font=font,
                     fill=col,
                     stroke_width=2,
-                    stroke_fill=(0, 0, 0, 240)
+                    stroke_fill=(0, 0, 0, 255)
                 )
 
         current_y += lh + line_spacing

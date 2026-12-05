@@ -9,6 +9,7 @@
   "total_budget": 10500.0,
   "min_duration": 15.0,
   "max_duration": 60.0,
+  "genre": "podcast",
   "default_mode": "crop_card_title",
   "duo_mode": "speaker",
   "sub_template": "advercase_yellow",
@@ -19,7 +20,6 @@
   "exposure": null,
   "video_filter": "eq=contrast=1.08:brightness=-0.01:saturation=0.98",
   "watermark": null,
-  "end_cta": "assets/campaigns/let_him_mansplain/Full Show on YouTube @LetHimMansplain.png",
   "mentions": ["@lethimmansplain"],
   "mentions_platforms": {
     "youtube": ["@lethimmansplain"],

@@ -1,46 +1,6 @@
-# Architecture Hybride de Shorty AI (Zéro API • Sub-Agent Native)
+# Architecture de Shorty
 
-## Sources de vérité
-
-| Sujet | Référence |
-|---|---|
-| Cerveau opérationnel & workflow complet | [RUNBOOK.md](../RUNBOOK.md) |
-| Contrat portable des agents | [AGENTS.md](../AGENTS.md) |
-| Contrats JSON, artefacts et garanties techniques | Ce document |
-| Rôle sélection et titres | [shortform-curator](agents/shortform-curator.md) |
-| Rôle composition des captions | [shorty-editorial-director](agents/shorty-editorial-director.md) |
-| Chartes machine captions (`editorial` / `kinetic` / `motion`) | [styles/editorial.json](../styles/editorial.json), [styles/kinetic.json](../styles/kinetic.json), [styles/motion.json](../styles/motion.json) |
-| Invariants de cadrage (`card` vs `crop_card_title`, etc.) | [formats_spec.json](../formats_spec.json) |
-| Priorités et audit qualité | [ROADMAP.md](../ROADMAP.md), [QUALITY_AUDIT.md](../QUALITY_AUDIT.md) |
-
-Les points d'entrée (`AGENTS.md`, `GEMINI.md`, `agent.md`) renvoient tous à `RUNBOOK.md`.
-Aucune divergence d'instructions : un seul workflow, un seul format de charte par style.
-
----
-
-## Répartition des décisions (Zéro API externe)
-
-```text
-Source + brief campagne
-  → Moteur Local (Python/Whisper) : transcription mot-à-mot + pack de délégation
-      (curator_prompt.md + curation_view.md chapitrée + transcript.json + request.json)
-  → Agent Principal (Antigravity / Codex) : délègue obligatoirement à `shortform-curator`
-  → Sous-Agent `shortform-curator` : lecture complète en 2 passes → plan.json approuvé
-  → Guardrail Python (`curate-check --fix`) : auto-réparation technique + validation stricte
-      + score qualité éditoriale (`plan_quality_score` 0–100 + warnings non bloquants)
-  → [Si editorial/kinetic/motion] `prepare-captions` → Sous-Agent `shorty-editorial-director`
-      → plans de captions clip-relatifs conformes à la charte machine unique
-  → Moteur Local (FFmpeg/OpenCV/Pillow) : rendu batch broadcast déterministe
-      (yuv420p, seeking frame-exact -t, -14 LUFS, micro-fondues afade anti-clics)
-  → Audit post-rendu (`qa --contact-sheets`) → publication
-```
-
-Le moteur Python/FFmpeg ne dépend d'**aucune API LLM externe** :
-- `transcriber.py` utilise `faster-whisper` 100 % local (`gemini_refine=False` par défaut).
-- `cmd_curate` / `cmd_analyze` / `cmd_auto` produisent un pack de délégation sous-agent clé-en-main (`delegation_required: true`, `delegate_to: "shortform-curator"`).
-- `editorial_subtitles.py` utilise le plan produit par `shorty-editorial-director` (ou son planificateur local déterministe `use_api=False` en fallback).
-
----
+Le [runbook](../RUNBOOK.md) décrit le workflow. Ce document décrit les fichiers que le moteur et les sous-agents échangent.
 
 ## Dossier de curation & Handoff Sous-Agents
 
@@ -108,31 +68,16 @@ campaigns/curation/<stem>/
 
 ---
 
-## Garanties de Rendu Broadcast (`tools/cutter.py`)
+## Montage et manifeste
 
-Chaque export produit par `batch` respecte des garanties techniques strictes :
-- **Pixel format universel `yuv420p`** imposé sur le flux vidéo final `[v]` (zéro écran noir ni dérive colorimétrique sur iOS, TikTok, Reels, YouTube Shorts même depuis une source 10-bit/HDR/4:2:2).
-- **Seeking frame-exact** : découpe via `-ss <start> -t <dur>` en entrée + `-t <dur>` en sortie pour éviter les dérives d'horloge AAC/H.264.
-- **Audio broadcast propre** : normalisation `-14 LUFS` (`loudnorm`, désactivable via `--no-loudnorm`) suivie de micro-fondues transparentes (`afade` in `35 ms` / out `60 ms`) supprimant tout clic/pop numérique aux points de coupe.
-- **Séparation stricte des variantes Card** (`formats_spec.json`) :
-  - `--mode card` (`crop_card_1to1`, `rounded`) : **sans titre**, bandes noires vierges, texte confiné dans le carré 1000×1000.
-  - `--mode crop_card_title` (`card_title`) : **avec bandeau de titre permanent** dans la bande noire supérieure.
-- **Manifeste cryptographique (`shorty.manifest/v1`)** : `--skip-existing` vérifie l'identité complète (source, bornes, titre, options, plan éditorial et fichier exporté) avant tout bypass.
-- **Bac à sable préviews** : `render`, `render-editorial` et `--preview-legacy` restent cantonnés à `experiments/previews/`.
+Un plan de montage facultatif se référence par le champ `edit_plan` du clip. Le schéma `shorty.edit/v1` contient `source_start`, la base de temps `clip_relative` et des intervalles contigus couvrant la durée du passage. Les compositions prises en charge incluent le plan large, le cadrage centré, le duo, les panneaux et le B-roll local selon le mode. L'audio source continue pendant un B-roll.
 
----
+Sans plan fourni, le pipeline podcast combine les tours de parole de Sherpa-ONNX avec le suivi des visages et les changements de plan. Les poids locaux sont dans models/podcast/. Une installation de pyannote peut utiliser des poids locaux via `SHORTY_DIARIZATION_MODEL`. Le rapport du montage peut inclure `approved_bounds`, `audio_boundaries`, `shots`, `turns`, `visual_evidence` et les intervalles de rendu effectifs.
 
-## Captions : charte machine unique
+Le fichier `shorty.manifest/v1` consigne l'identité des entrées, le montage, les options pertinentes et le SHA-256 de l'export. `--skip-existing` vérifie l'identité et le contenu de l'export avant de le réutiliser.
 
-Les fichiers JSON sont la seule source de vérité typographique et d'animation :
-- `editorial` / `editorial_hybrid` : [styles/editorial.json](../styles/editorial.json)
-- `kinetic` / `kinetic_stack` : [styles/kinetic.json](../styles/kinetic.json)
-- `motion` / `motion_broll` : [styles/motion.json](../styles/motion.json)
+## Captions avancées
 
-`prepare-captions` génère le dossier `captions_handoff/` pour le sous-agent `shorty-editorial-director` avec les mots clip-relatifs et la référence directe à la charte JSON correspondante.
+Le plan de captions référencé par `editorial_plan` décrit des scènes ordonnées et des mots horodatés en temps relatif au clip. `source_start` correspond à la borne approuvée. Le handoff fournit aussi les changements de plan et les indices d'attribution voix–visage quand ils sont disponibles. Les compositions et les réglages de chaque style sont définis par les trois chartes dans [styles/](../styles/).
 
-Règles structurelles communes :
-- Recalculer le tracking proportionnel à la taille effective après réduction.
-- Respecter les largeurs max (900 px en `card`, 980 px en `full`) et les safe zones.
-- Zig-Zag : 1–2 mots d'amorce / un héros significatif / 1–2 mots de résolution ; phrases longues en `narrative_flow`. Afficher chaque mot à son attaque vocale.
-- `neon_flicker` facultatif : 0–1 (max 2 par clip) uniquement sur un mot fort avec pause attestée `>= 0.22s`.
+Les formats et les zones de texte sont définis par [formats_spec.json](../formats_spec.json).

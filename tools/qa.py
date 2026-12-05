@@ -73,6 +73,7 @@ def probe_audio_and_black_frames(
         "mean_volume_db": None,
         "max_volume_db": None,
         "black_segments": [],
+        "freeze_starts": [],
         "error": None,
     }
 
@@ -87,7 +88,7 @@ def probe_audio_and_black_frames(
         "-hide_banner",
         "-nostats",
         "-i", str(video_path),
-        "-vf", "blackdetect=d=0.4:pix_th=0.10",
+        "-vf", "blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=2",
         "-af", "volumedetect",
         "-f", "null",
         "-",
@@ -104,6 +105,9 @@ def probe_audio_and_black_frames(
         )
         stderr = proc.stderr or ""
         result["probed"] = proc.returncode == 0
+        result["freeze_starts"] = [
+            float(start) for start in re.findall(r"freeze_start:\s*([\d.]+)", stderr)
+        ]
 
         m_mean = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", stderr)
         m_max = re.search(r"max_volume:\s*([-\d.]+)\s*dB", stderr)
@@ -204,6 +208,10 @@ def audit_export_clip(
             metrics["mean_volume_db"] = mean_db
             metrics["max_volume_db"] = max_db
             metrics["black_segments_count"] = len(probe["black_segments"])
+            freeze_starts = probe.get("freeze_starts", [])
+            metrics["freeze_segments_count"] = len(freeze_starts)
+            for start in freeze_starts:
+                warnings.append(f"Image quasi fixe pendant au moins 2 s à partir de {start:.2f} s.")
 
             if mean_db is None or mean_db < -45.0:
                 errors.append(f"Piste audio quasi-muette détectée (mean_volume={mean_db} dB).")
@@ -219,9 +227,11 @@ def audit_export_clip(
                     warnings.append(f"Écran noir prolongé en fin de clip ({blk['duration']:.2f}s).")
                 elif blk["duration"] >= 1.5:
                     warnings.append(f"Écran noir détecté au milieu du clip ({blk['start']:.1f}s -> {blk['end']:.1f}s).")
+        else:
+            errors.append("Contrôle FFmpeg audio et images noires indisponible.")
 
     # Conformité légende
-    if campaign_data and caption is not None:
+    if campaign_data:
         cap_audit = audit_caption_compliance(caption, campaign_data)
         errors.extend(cap_audit["errors"])
         warnings.extend(cap_audit["warnings"])
@@ -263,25 +273,9 @@ def audit_exports_folder(
     target = Path(target_path)
     campaign_data = load_campaign_profile(campaign_name) if campaign_name else None
 
-    if target.is_file():
-        clip_report = audit_export_clip(
-            video_path=target,
-            campaign_data=campaign_data,
-            check_ffmpeg=check_ffmpeg,
-            contact_sheet_dir=(target.parent / ".qa_sheets") if generate_sheets else None,
-            samples=samples,
-        )
-        return {
-            "status": "passed" if clip_report["passed"] else "failed",
-            "passed": clip_report["passed"],
-            "target": str(target.resolve()),
-            "campaign": campaign_name,
-            "total_clips": 1,
-            "failed_clips": 0 if clip_report["passed"] else 1,
-            "warnings_count": len(clip_report["warnings"]),
-            "folder_warnings": [],
-            "clips": [clip_report],
-        }
+    single_file = target if target.is_file() else None
+    if single_file is not None:
+        target = target.parent
 
     if not target.exists() or not target.is_dir():
         raise FileNotFoundError(f"Dossier ou fichier introuvable pour le QA : {target}")
@@ -314,12 +308,12 @@ def audit_exports_folder(
     if not found_cap_file:
         folder_warnings.append("Fichier captions_ready_to_post.json absent.")
 
-    mp4_files = sorted(target.glob("*.mp4"))
+    mp4_files = [single_file] if single_file is not None else sorted(target.glob("*.mp4"))
     if not mp4_files:
         return {
             "status": "failed",
             "passed": False,
-            "target": str(target.resolve()),
+            "target": str((single_file or target).resolve()),
             "campaign": campaign_name,
             "total_clips": 0,
             "failed_clips": 0,
@@ -349,7 +343,7 @@ def audit_exports_folder(
     return {
         "status": "passed" if all_passed else "failed",
         "passed": all_passed,
-        "target": str(target.resolve()),
+        "target": str((single_file or target).resolve()),
         "campaign": campaign_name,
         "total_clips": len(clip_reports),
         "failed_clips": failed_clips,
