@@ -1,5 +1,48 @@
 # Runbook Shorty AI
 
+## Lancer ou reprendre un lot de campagne
+
+Une fois le profil prêt, donne les vidéos et le nombre minimal au moteur.
+
+~~~powershell
+& ./.venv/Scripts/python.exe shorty.py campaign run hunter_vess hunter_vess_reels --source 'https://www.youtube.com/watch?v=aYRzWlX4kNY' --source './input/autre_video.mp4' --count 10
+~~~
+
+Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
+
+La réponse structurée indique le nombre de clips prêts, les chemins absolus des MP4 validés dans `exports` et les actions éditoriales attendues. Les détails sont dans `output/<lot>/.campaign.log`.
+
+### Attendre le résultat dans un chat Codex actif
+
+Lance la commande et attends son résultat dans le même appel à l’outil d’exécution. Sous Windows, depuis la racine du dépôt, utilise ce modèle dans `functions.exec` en adaptant la commande au lot. Utilise la même attente à chaque reprise.
+
+~~~javascript
+// @exec: {"yield_time_ms": 1000}
+let result = await tools.exec_command({
+  cmd: "& ./.venv/Scripts/python.exe shorty.py campaign run vexssa vexssa_test --count 5",
+  workdir: "C:/Users/LENOVO/workspace/shorty",
+  yield_time_ms: 1000,
+});
+const output = [result.output];
+while (result.session_id != null) {
+  result = await tools.write_stdin({
+    session_id: result.session_id,
+    chars: "",
+    yield_time_ms: 45000,
+  });
+  output.push(result.output);
+}
+text({ exit_code: result.exit_code, output: output.join("") });
+~~~
+
+Quand l’appel retourne un identifiant de cellule, attends cette même cellule avec `functions.wait`, par fenêtres de 60 secondes maximum. Si la fenêtre expire, continue d’attendre la cellule. Le code dans la cellule gère lui-même les attentes du processus. Les arguments de la commande et les autorisations éventuelles suivent les règles habituelles de l’environnement.
+
+- `awaiting_decisions` indique une demande de curation ou de sous-titres. Traite la demande dans `sources`, puis reprends le même lot.
+- `failed` indique un blocage. Lis l’étape et le message dans `sources`, puis le journal si nécessaire.
+- `incomplete` indique que les exports validés sont sous le quota. Cherche de nouveaux passages ou ajoute une source autorisée.
+- `completed` indique que le quota est atteint. Livre les MP4 indiqués dans `exports`.
+- Si la commande se termine sans réponse structurée, traite le code de sortie et le diagnostic comme un échec d’exécution.
+
 ## Identifier la source et le brief
 
 Depuis la racine du dépôt, utilise `./.venv/Scripts/python.exe` sous PowerShell ou `./.venv/bin/python` sous Linux. Pour préparer l’environnement, suis le [README](README.md#démarrer-sous-windows). Lis la demande pour repérer les sources indiquées, la campagne, le nombre de clips et le livrable. Rassemble les indices dans le chat et le projet avant de demander une précision.
@@ -96,7 +139,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du 
 
 - Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` et `render-editorial` servent aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
 - `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
-- En podcast, le moteur suit le locuteur et garde un cadre à deux quand l’échange le justifie. Le profil peut activer `preserve_illustrations`. Les plans approuvés gardent leurs repères. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
+- Le cadrage automatique suit le visage principal quand il est seul. Si plusieurs personnes participent, ou si aucun visage n’est visible, Shorty centre la composition source dans le format de sortie avec des bandes noires. Les plans approuvés gardent leurs repères. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
 - `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
 
 ### 6. Auditer, reprendre et livrer

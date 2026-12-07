@@ -70,8 +70,11 @@ def _prepare_agent_curation(args, video_path, transcript_data):
     from tools.source_timeline import enrich_speaker_timeline
 
     with redirect_stdout(sys.stderr) if getattr(args, "json", False) else nullcontext():
-        enrich_speaker_timeline(video_path, transcript_data)
-    destination = Path("campaigns/curation") / Path(video_path).stem
+        if getattr(args, "curation_directory", None) is None or args.genre == "podcast":
+            enrich_speaker_timeline(video_path, transcript_data)
+        else:
+            transcript_data["speaker_analysis"] = {"status": "not_requested"}
+    destination = getattr(args, "curation_directory", None) or Path("campaigns/curation") / Path(video_path).stem
     request = prepare_curation(
         video_path,
         transcript_data,
@@ -212,9 +215,9 @@ def cmd_analyze(args):
             use_youtube_subs=getattr(args, "use_yt_subs", False),
         )
 
-    cli._prepare_agent_curation(args, video_path, transcript_data)
+    request = cli._prepare_agent_curation(args, video_path, transcript_data)
     if not getattr(args, "heuristic_hints", False):
-        return
+        return request
     print("Indices heuristiques NON APPROUVÉS, jamais un plan de production.")
     user_genre = getattr(args, "genre", "auto")
     clips = cli.detect_viral_segments(

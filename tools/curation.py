@@ -218,9 +218,9 @@ def build_curator_delegation_prompt(
         "> **Pour l'Agent Principal (Orchestrateur)** : délègue cette mission à un sous-agent dédié (`shortform-curator`) avec un contexte propre.",
         "> Ne sélectionne PAS les clips toi-même dans le fil principal et n'utilise JAMAIS de score heuristique comme critère final.",
         "",
-        "## 1. Fichiers à lire intégralement (obligatoire)",
+        "## 1. Sources pour la sélection",
         f"1. `{view_path}` — Vue éditoriale complète chapitrée avec pauses et balises (à lire du début à la fin).",
-        f"2. `{transcript_path}` — Timestamps mot-à-mot exacts pour vérifier chaque borne `start` et `end`.",
+        f"2. Pour chaque coupe retenue, utilisez `shorty.py campaign words \"{folder / 'request.json'}\" --start S --end E` afin de lire la fenêtre autour de la coupe.",
         "3. `.agents/skills/kallaway-shortform/SKILL.md` — Règles de sélection et méthode pour composer le titre à l’écran.",
         "4. `docs/agents/shortform-curator.md` — Contrat de rôle du curateur.",
         "",
@@ -254,6 +254,7 @@ def build_curator_delegation_prompt(
         "- Ne conserve que les meilleurs candidats (> **7.5/10** sur chaque axe) qui ne se chevauchent pas.",
         "",
         "## 5. Contraintes sur les bornes et titres",
+        "- **`visual_only`** : mettre à true pour une scène autonome sans parole, après vérification à l’image.",
         "- **`start` / `end`** : secondes exactes sur la source, alignées sur les bornes de mots dans `transcript.json` (zéro mot tronqué).",
         "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**. Vérifie `request.json` pour l’affichage. Si le format affiche un titre, applique la section « Titre à l’écran » du skill. Pars de la chute, compare plusieurs angles et choisis le titre qui ouvre une question précise à laquelle le clip répond. Écarte la paraphrase de la première phrase, les résumés plats, les doublons et la surenchère. Dans `title_reason`, explique ce que le spectateur veut découvrir et où le clip le révèle. Pour les formats sans titre, le champ sert de libellé interne.",
         "",
@@ -623,7 +624,7 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         "render_options": render_options or {},
         "instructions_path": "instructions.md",
         "instruction_sha256": file_digest(folder / "instructions.md"),
-        "rule": "Delegate clip selection to sub-agent shortform-curator using curator_prompt.md + curation_view.md + transcript.json. Local satisfying payoff; partial resolution allowed. Fewer clips allowed. No heuristic approval."
+        "rule": "Delegate clip selection to sub-agent shortform-curator using curator_prompt.md, the complete editorial view and word windows around the selected cuts. Local satisfying payoff; partial resolution allowed. Fewer clips allowed. No heuristic approval."
     }
     destination = folder / "request.json"
     destination.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -698,7 +699,9 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
         ):
             raise ValueError("Durée de titre invalide")
         included = [w for w in words if w["start"] < end and w["end"] > start]
-        if not included or included[0]["start"] < start - 0.01 or included[-1]["end"] > end + 0.01:
+        if not included and clip.get("visual_only") is not True:
+            raise ValueError("Aucun mot dans le passage approuvé")
+        if included and (included[0]["start"] < start - 0.01 or included[-1]["end"] > end + 0.01):
             raise ValueError("Mot tronqué par les bornes approuvées")
         if clip.get("edit_plan"):
             from tools.edit_plan import load_edit_plan

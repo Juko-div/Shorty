@@ -175,14 +175,14 @@ def diagnose_clip(
     if words:
         # Trouver les mots chevauchants
         included_words = [w for w in words if w["start"] < end and w["end"] > start]
-        if not included_words:
+        if not included_words and clip.get("visual_only") is not True:
             diagnostics.append({
                 "clip_index": clip_index,
                 "code": "NO_WORDS_IN_CLIP",
                 "field": "start_end",
                 "message": f"Aucun mot prononcé dans l'intervalle [{start}s - {end}s]."
             })
-        else:
+        elif included_words:
             first_w = included_words[0]
             last_w = included_words[-1]
 

@@ -353,7 +353,10 @@ def cmd_batch(args):
     def _render_batch_clip(item):
         idx, c = item
         clip_idx = c.get("index", idx)
-        if "output" in c:
+        if getattr(args, "campaign_run", False):
+            slug = f"{clean_base}_{idx:03d}"
+            out_filename = out_dir / f"{slug}.mp4"
+        elif "output" in c:
             out_filename = Path(c["output"])
             if not out_filename.is_absolute() and not str(out_filename).startswith("output"):
                 out_filename = out_dir / out_filename.name
@@ -425,7 +428,9 @@ def cmd_batch(args):
             "render_library_sha256": library_digest,
             "preparation": {
                 "source_caption_policy": caption_policy,
+                "face_framing_version": 6,
                 "micro_snap": bool(getattr(args, "micro_snap", False)),
+                "visual_only": c.get("visual_only") is True,
                 "podcast": podcast,
                 "preview_legacy": preview_legacy,
                 "min_duration": (campaign_data or {}).get("min_duration"),
@@ -448,11 +453,11 @@ def cmd_batch(args):
                         with print_lock:
                             print(f"⏩ [{idx}] {slug} déjà conforme au manifeste.")
                         return {"index": clip_idx, "slug": slug, "title": title, "file": str(out_filename),
-                                "caption": metadata.get("caption", clip_caption)}
+                                "caption": clip_caption}
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
 
-        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan")) and transcript_path and os.path.exists(transcript_path):
+        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan") or c.get("visual_only")) and transcript_path and os.path.exists(transcript_path):
             try:
                 from tools.boundary import load_all_words, micro_snap_approved_boundaries
                 all_words = load_all_words(transcript_data)
@@ -471,14 +476,14 @@ def cmd_batch(args):
                 pass
 
         from tools.edit_plan import PODCAST_MODES
-        if edit_plan is None and podcast and meta and resolved_opts["mode"] in PODCAST_MODES:
+        if edit_plan is None and meta and resolved_opts["mode"] in PODCAST_MODES and not preview_legacy:
             from tools.podcast import prepare_podcast
 
             evidence = transcript_data
             simple_captions = enable_subs and args.sub_template not in COMPOSED_CAPTION_STYLES
             clip_start, clip_end, edit_plan = prepare_podcast(
                 video_path, clip_start, clip_end, evidence, meta,
-                align=not preview_legacy and not c.get("_editorial_plan"),
+                align=not (preview_legacy or c.get("_editorial_plan") or c.get("visual_only")),
                 captions=simple_captions,
                 preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
                 min_duration=(campaign_data or {}).get("min_duration", 0),
@@ -588,7 +593,8 @@ def cmd_batch(args):
         except Exception:
             pass
 
-    combined = {item.get("slug", item.get("file")): item for item in existing_caps}
+    combined = {item.get("slug", item.get("file")): item for item in existing_caps
+                if item.get("file") and Path(item["file"]).is_file()}
     for item in rendered_files:
         combined[item.get("slug", item.get("file"))] = item
     all_rendered = sorted(combined.values(), key=lambda x: x.get("index", 0))
@@ -1295,6 +1301,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_camp_show.add_argument("name", help="Nom campagne")
     p_camp_show.add_argument("--json", action="store_true", help="Sortie JSON")
     p_camp_show.set_defaults(func=cmd_campaign)
+    from tools.commands.campaign_run import read_campaign_words, run_campaign
+
+    p_camp_run = p_camp_sub.add_parser("run", help="Lance ou reprend une production de campagne.")
+    p_camp_run.add_argument("profile", help="Profil de campagne")
+    p_camp_run.add_argument("run_id", help="Identifiant du lot")
+    p_camp_run.add_argument("--source", action="append", help="Vidéo ou URL, répétable")
+    p_camp_run.add_argument("--count", type=int, help="Nombre minimal d’exports")
+    p_camp_run.set_defaults(func=run_campaign, json=True)
+    p_camp_words = p_camp_sub.add_parser("words", help="Affiche les mots horodatés d’une fenêtre de curation.")
+    p_camp_words.add_argument("request", help="Chemin vers request.json")
+    p_camp_words.add_argument("--start", type=float, required=True)
+    p_camp_words.add_argument("--end", type=float, required=True)
+    p_camp_words.set_defaults(func=read_campaign_words, json=True)
     p_camp.set_defaults(func=cmd_campaign)
 
     # 13. Commande detect-subs

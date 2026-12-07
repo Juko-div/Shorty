@@ -1832,6 +1832,7 @@ class MotionSubtitleRenderer:
         plan: Dict[str, Any],
         start: float = 0.0,
         duration: Optional[float] = None,
+        excluded_intervals=(),
     ) -> bool:
         """
         Lit la vidéo source via PyAV, composite les scènes Motion (Talking-Head + B-Roll Motion Graphic)
@@ -1928,7 +1929,10 @@ class MotionSubtitleRenderer:
                         break
 
                     pil_img = frame.to_image()
-                    out_img = self.render_frame_at_time(pil_img, plan, max(0.0, t_sec))
+                    out_img = (
+                        pil_img.convert("RGB") if any(left <= t_sec < right for left, right in excluded_intervals)
+                        else self.render_frame_at_time(pil_img, plan, max(0.0, t_sec))
+                    )
                     assert proc.stdin is not None
                     proc.stdin.write(out_img.tobytes())
                     frame_idx += 1

@@ -139,10 +139,6 @@ def cut_and_reframe(
         if source_caption_intervals:
             if source_caption_policy == "preserve":
                 enable_subtitles = False
-            else:
-                # Keep the added lines close to the white captions usually used by the source.
-                sub_template = "simple"
-                editorial_plan = None
 
     # Détermination du fichier de sortie
     if output_path is None:
@@ -550,7 +546,7 @@ def cut_and_reframe(
                 raise ValueError("Les sous-titres avancés nécessitent une transcription.")
             clip_words, language = _prepare_clip_words()
             plan = _mask_plan_profanities(editorial_plan, lang=language) if editorial_plan and bleep else editorial_plan
-            overlay_options = {}
+            overlay_options = {'excluded_intervals': source_caption_intervals}
             if is_editorial_mode:
                 from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
 

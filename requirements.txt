@@ -8,6 +8,7 @@ pillow>=10.0.0
 yt-dlp>=2024.0.0
 numpy>=1.24.0
 scipy>=1.11.0
+filelock>=3.12
 
 # Optionnel (recommandé pour PC portable CPU type ThinkPad E580 — zéro GPU requis) :
 # mediapipe>=0.10.14      # Ouverture géométrique des lèvres (FaceMesh MAR, anti-hochement de tête)

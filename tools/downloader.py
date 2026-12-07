@@ -18,7 +18,7 @@ def sanitize_filename(name: str) -> str:
     cleaned = re.sub(r"_+", "_", cleaned)
     return cleaned[:90].strip("._ ")
 
-def download_youtube_video(url: str, output_dir: str | Path = "input", max_height: int = 1080) -> str:
+def download_youtube_video(url: str, output_dir: str | Path = "input", max_height: int = 1080, *, subtitles: bool = True) -> str:
     """
     Télécharge une vidéo YouTube (ou podcast/interview) en qualité optimale MP4.
     Retourne le chemin absolu du fichier téléchargé.
@@ -88,8 +88,8 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
         "quiet": False,
         "no_warnings": True,
         "prefer_ffmpeg": True,
-        "writeautomaticsub": True,
-        "writesubtitles": True,
+        "writeautomaticsub": subtitles,
+        "writesubtitles": subtitles,
         "subtitleslangs": ["en-orig", "en"],
         "subtitlesformat": "json3",
     }

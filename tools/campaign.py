@@ -29,6 +29,8 @@ def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
 
     # Recherche partielle
     matches = list(CAMPAIGNS_DIR.glob(f"*{campaign_identifier}*.json"))
+    if len(matches) > 1:
+        raise ValueError(f"Profil de campagne ambigu : {campaign_identifier}")
     if matches:
         return matches[0]
 
@@ -38,15 +40,13 @@ def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
     """Charge un profil de campagne JSON."""
     c_path = get_campaign_path(campaign_identifier)
     if not c_path:
-        return None
-    try:
-        with open(c_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            data["_file_path"] = str(c_path.resolve())
-            return data
-    except Exception as e:
-        print(f"[Shorty Campaign] ⚠️ Erreur lors de la lecture de la campagne : {e}")
-        return None
+        raise FileNotFoundError(f"Profil de campagne introuvable : {campaign_identifier}")
+    with c_path.open(encoding="utf-8-sig") as stream:
+        data = json.load(stream)
+    if not isinstance(data, dict) or not data.get("name"):
+        raise ValueError(f"Profil de campagne invalide : {c_path}")
+    data["_file_path"] = str(c_path.resolve())
+    return data
 
 def format_campaign_caption(
     campaign_data: Dict[str, Any],

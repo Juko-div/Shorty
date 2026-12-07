@@ -748,7 +748,7 @@ class EditorialSubtitleRenderer:
 
     def render_overlay(self, input_video: str, output_video: str, plan: Dict[str, Any],
                        start: float = 0.0, duration: Optional[float] = None,
-                       reframe: bool = False, source_words=None) -> bool:
+                       reframe: bool = False, source_words=None, excluded_intervals=()) -> bool:
         """
         Rend les sous-titres éditoriaux et compose directement la vidéo finale via FFmpeg.
         Diffuse les calques RGBA vectoriels directement en flux mémoire (stdin rawvideo),
@@ -858,7 +858,10 @@ class EditorialSubtitleRenderer:
                 try:
                     for i in range(total_frames):
                         t = i / self.fps
-                        elements = self.get_frame_elements(plan, t)
+                        elements = (
+                            [] if any(left <= t < right for left, right in excluded_intervals)
+                            else self.get_frame_elements(plan, t)
+                        )
                         key = tuple(elements)
                         if key in raw_cache:
                             raw_bytes = raw_cache[key]

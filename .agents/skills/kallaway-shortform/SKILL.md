@@ -16,7 +16,7 @@ description: Règles éditoriales de clipping short-form (inspirées de Kane Kal
 ## ⚡ LOI #0 — Zéro algorithme, 100 % compréhension humaine
 
 Un algorithme de mots-clés ne comprend ni l'ironie, ni une chute, ni une tension émotionnelle.
-**Tu es le seul décideur éditorial** : lis le transcript dans son intégralité (`curation_view.md` + `transcript.json`), comprends le sens, et ne sélectionne un extrait que si un spectateur qui scrolle aurait réellement envie de le regarder jusqu'au bout. Mieux vaut **2 excellents clips** que 5 clips moyens.
+**Tu es le seul décideur éditorial** : lis toute la vue éditoriale (`curation_view.md`), puis consulte les mots horodatés autour des coupes retenues avec `campaign words`, comprends le sens, et ne sélectionne un extrait que si un spectateur qui scrolle aurait réellement envie de le regarder jusqu'au bout. Mieux vaut **2 excellents clips** que 5 clips moyens.
 
 ---
 

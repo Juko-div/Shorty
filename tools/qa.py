@@ -308,7 +308,7 @@ def audit_exports_folder(
     if not found_cap_file:
         folder_warnings.append("Fichier captions_ready_to_post.json absent.")
 
-    mp4_files = [single_file] if single_file is not None else sorted(target.glob("*.mp4"))
+    mp4_files = [single_file] if single_file is not None else sorted(path for path in target.glob("*.mp4") if not path.name.startswith(".") and not path.name.endswith(".part.mp4"))
     if not mp4_files:
         return {
             "status": "failed",
