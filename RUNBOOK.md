@@ -9,6 +9,13 @@
 5. **Rendu** — appliquer le cadrage et les sous-titres adaptés au master. Sur une source déjà sous-titrée, vérifier la largeur du texte et la présence d’une deuxième couche dès le premier export.
 6. **Livraison** — contrôler image, son, légendes et nombre de MP4 prêts.
 
+### Décisions à prendre avant le rendu
+
+- Lis le brief et regarde ce qui attire réellement l’attention sur la source. Pour une réponse de podcast, ouvre sur la réplique qui crée une attente et garde la nuance qui la satisfait. Pour une recette, ouvre sur le geste ou la transformation et laisse voir le résultat. Utilise le repère de durée du profil pour départager deux coupes aussi bonnes.
+- Choisis le cadrage selon ce que le spectateur doit voir. Si l’expression ou la parole porte le passage, privilégie le locuteur. Si le geste, le plat, un échange entre plusieurs personnes ou le texte incrusté porte le passage, préserve la composition. Un changement de voix ne justifie une coupe caméra que si l’attention change aussi.
+- Consigne les demandes particulières dans le profil. Utilise les préférences éditoriales pour orienter la sélection et les bornes de durée pour les exigences explicites du brief. Si un lot est sous quota, indique les angles ou passages encore exploitables avant de demander un autre média.
+- En cas de défaut, reprends à la première étape concernée. Une mauvaise accroche relève du plan, un sujet rogné du cadrage, une légende manquante de la publication. Réutilise les étapes déjà valides. Pendant une campagne, réserve les diagnostics et rendus supplémentaires au problème observé.
+
 ## Lancer ou reprendre un lot de campagne
 
 Une fois le profil prêt, donne les vidéos et le nombre minimal au moteur.
