@@ -13,7 +13,6 @@ import math
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
 
-from config import NARRATIVE_CLIP_GENRES
 from tools.boundary import load_all_words
 from tools.curation import file_digest
 
@@ -37,19 +36,6 @@ VAGUE_TITLE_PATTERNS = (
     "amazing clip", "best moment", "best podcast moment", "crazy moment", "great advice",
 )
 
-MULTI_IDEA_CONNECTORS = (
-    " and then he talks about ", " and then she talks about ", " also talks about ",
-    " also discusses ", " then pivots to ", " puis il parle de ", " puis elle parle de ",
-    " et aussi il parle de ", " et ensuite il explique ", " avant de passer à ",
-)
-
-TRANSCRIPT_TOPIC_PIVOTS = (
-    " speaking of which ", " on another note ", " changing the subject ",
-    " completely different topic ", " by the way another thing ",
-    " pour changer de sujet ", " sur un autre sujet ", " d'ailleurs autre chose ",
-)
-
-
 TRANSCRIPT_REVIEW_CODES = {
     "WEAK_COLD_OPEN_WARNING",
     "DEAD_AIR_WARNING",
@@ -60,7 +46,6 @@ WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
     "CLIP_OVERLAP_WARNING",
     "DUPLICATE_TITLE_WARNING",
     "VAGUE_TITLE_WARNING",
-    "MULTI_IDEA_RISK_WARNING",
 }
 
 
@@ -285,24 +270,6 @@ def diagnose_clip(
                     ),
                 })
 
-            # Contrôle Kallaway "1 clip = 1 seule idée atomique" (résumé local_idea + pivots de sujet dans l'audio)
-            local_idea_low = f" {' '.join(str(clip.get('local_idea', '')).strip().lower().split())} "
-            spoken_low = f" {' '.join(str(w.get('word', '')).strip().lower() for w in included_words)} " if included_words else " "
-            pivot_hits = sum(1 for piv in TRANSCRIPT_TOPIC_PIVOTS if piv in spoken_low)
-            if (
-                len(local_idea_low) > 220
-                or any(conn in local_idea_low for conn in MULTI_IDEA_CONNECTORS)
-                or pivot_hits >= 2
-            ):
-                diagnostics.append({
-                    "clip_index": clip_index,
-                    "code": "MULTI_IDEA_RISK_WARNING",
-                    "field": "local_idea",
-                    "message": (
-                        "Risque d'empilement de plusieurs idées dans un même clip (loi Kallaway : "
-                        "1 clip = 1 seule thèse atomique). Recoupez sur l'unique idée la plus forte."
-                    ),
-                })
 
     # 5. Cohérence du contrat éditorial
     if clip.get("cuts_required_response") is True:
@@ -529,7 +496,7 @@ def validate_curated_plan_strict(
         q_score -= len(clip_errors) * 35
         for wd in clip_warnings:
             w_code = wd.get("code")
-            if genre in ("auto", *NARRATIVE_CLIP_GENRES) and w_code in TRANSCRIPT_REVIEW_CODES:
+            if genre != "podcast" and w_code in TRANSCRIPT_REVIEW_CODES:
                 continue
             if w_code == "SUSPICIOUS_DANGLING_ENDING":
                 q_score -= 20

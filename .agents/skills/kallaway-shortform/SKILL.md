@@ -1,6 +1,6 @@
 ---
 name: kallaway-shortform
-description: Règles éditoriales de clipping short-form (inspirées de Kane Kallaway, adaptées au clipping réel) — 1 idée par clip, hook natif fort, rétention maximale, format court et titres qui créent une curiosité fidèle au clip.
+description: Règles éditoriales de clipping short-form (inspirées de Kane Kallaway, adaptées au clipping réel) — hook natif fort, rétention maximale, format court et titres qui créent une curiosité fidèle au clip.
 ---
 
 # 🎬 Constitution Éditoriale de Clipping Short-Form (Shorty AI)
@@ -20,21 +20,9 @@ Un algorithme de mots-clés ne comprend ni l'ironie, ni une chute, ni une tensio
 
 ---
 
-## 🎯 LOI #1 — 1 Clip = 1 Seule Idée / 1 Seul Moment
+## Choisir une coupe selon son format
 
-- Un clip ne traite **JAMAIS** deux sujets différents.
-- Tu dois pouvoir résumer l'extrait en **une seule phrase claire** (`local_idea`).
-- Si le locuteur enchaîne sur un deuxième sujet, **coupe juste après la chute de la première idée**.
-
----
-
-## ⏱️ LOI #2 — Adapter la durée au moment
-
-- **Podcast, interview et valeur**. Vise **20 à 30 secondes** pour une idée autonome. Garde une version plus courte si l’idée est complète. Prolonge quand une démonstration ou une réponse essentielle le justifie.
-- **Divertissement, TV et talk-show**. Vise **30 à 50 secondes** pour une scène qui se développe. Un passage bref peut suffire pour une repartie ou un gag. Jusqu’à **60 secondes**, exige une progression continue et un résultat ou une réaction qui répond à l’attente créée au départ. Dans `ending_reason`, explique ce que la version courte ferait perdre.
-- Applique les bornes strictes de la requête. Un plafond autorise une durée. Chaque seconde conservée doit aider à comprendre, anticiper ou ressentir la chute. Dépasse une minute uniquement si une consigne de durée l’exige.
-
----
+Lis le repère de format fourni dans le pack. Compare au moins deux entrées possibles. Pour chacune, nomme ce que le spectateur voit ou entend immédiatement, ce qui renouvelle son attention et l’effet du dernier plan. Une question laissée ouverte fonctionne si le spectateur comprend l’enjeu. Une phrase coupée par accident reste à corriger.
 
 ## 🪝 LOI #3 — Bon Hook Natif (0–2s) & Rétention
 
@@ -81,7 +69,7 @@ Cherche la **vélocité émotionnelle** (rire, choc, gêne, clash, suspense) :
 ## ✅ Checklist rapide avant d'approuver un clip
 
 1. **Hook (0–2s)** : Est-ce que la toute première seconde donne envie de rester sans connaître la vidéo complète ?
-2. **Idée unique** : Est-ce un seul sujet / un seul moment du début à la fin ?
+2. **Progression** : Quel changement d’image, de situation ou de ton relance l’attention ?
 3. **Durée**. Quelle est la coupe la plus courte qui conserve ce qui rend le passage intéressant jusqu’à la chute, dans les bornes de la requête ?
 4. **Rétention & Chute** : Est-ce que ça avance vite jusqu'à une vraie résolution / réaction finale ?
 5. **Propreté** : Aucun mot coupé aux bords, aucune réponse tronquée et, si le titre est affiché, une curiosité précise satisfaite par le clip ?

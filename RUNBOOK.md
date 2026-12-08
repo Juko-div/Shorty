@@ -1,5 +1,14 @@
 # Runbook Shorty AI
 
+## Parcours d’une campagne
+
+1. **Brief et source** — consigner les médias autorisés, le quota et les exigences explicites dans le profil.
+2. **Analyse** — préparer les mots horodatés et les images nécessaires à la sélection.
+3. **Curation** — choisir les coupes selon le format et justifier l’accroche, la progression et la fin dans le plan.
+4. **Validation** — contrôler la source, les bornes et les contraintes explicites avant l’encodage.
+5. **Rendu** — appliquer le cadrage et les sous-titres adaptés au master. Sur une source déjà sous-titrée, vérifier la largeur du texte et la présence d’une deuxième couche dès le premier export.
+6. **Livraison** — contrôler image, son, légendes et nombre de MP4 prêts.
+
 ## Lancer ou reprendre un lot de campagne
 
 Une fois le profil prêt, donne les vidéos et le nombre minimal au moteur.
@@ -8,9 +17,11 @@ Une fois le profil prêt, donne les vidéos et le nombre minimal au moteur.
 & ./.venv/Scripts/python.exe shorty.py campaign run hunter_vess hunter_vess_reels --source 'https://www.youtube.com/watch?v=aYRzWlX4kNY' --source './input/autre_video.mp4' --count 10
 ~~~
 
-Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
+Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Une reprise conserve le pack et les contraintes de sa création. Pour appliquer un nouveau brief ou de nouvelles consignes de curation à la même source, démarre un lot avec un nouvel identifiant. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
 
 La réponse structurée indique le nombre de clips prêts, les chemins absolus des MP4 validés dans `exports` et les actions éditoriales attendues. Les détails sont dans `output/<lot>/.campaign.log`.
+
+Pendant le traitement ou après une interruption, `shorty.py campaign status IDENTIFIANT` lit le dernier état enregistré, le nombre validé et les erreurs de chaque source. `in_progress` indique la dernière étape commencée. Une interruption peut laisser cet état sur disque. Reprends avec `shorty.py campaign run PROFIL IDENTIFIANT`. Pour un échec FFmpeg, consulte `details` et le journal du lot. Pour un échec de contrôle qualité, `qa_errors` donne les motifs par MP4.
 
 ### Attendre le résultat dans un chat Codex actif
 
@@ -72,9 +83,28 @@ Depuis la racine du dépôt, utilise `./.venv/Scripts/python.exe` sous PowerShel
 | Durée et format | `genre`, `min_duration` et `max_duration` en secondes, `default_mode`, `sub_template`, `no_title` et `title_duration` selon les règles et préférences |
 | Légende | `mentions`, `hashtags`, `caption_lines`, `caption_format` |
 | Overlay fourni | `watermark` avec son chemin local et ses paramètres. Conserve l’obligation dans `rules` si l’asset manque, et signale-la dans la livraison |
+| Préférences de sélection | `editorial_preferences` pour l’angle, l’accroche, la progression, la fin et le repère de durée indicatif |
 | Sélection, plateformes et conditions éditoriales | `rules` pour les règles utiles qui n’ont pas de champ dédié, notamment sujets autorisés, angle, exemples et musique demandée |
 
 Utilise [le profil DannyGrubs](campaigns/danny_grubs.json) comme exemple de structure. Les règles de la campagne courante viennent de son propre brief.
+
+### Orienter la sélection par campagne
+
+Ajoute au profil les préférences utiles à la sélection. Voici un exemple de campagne de cuisine qui suit la préparation jusqu’au résultat.
+
+~~~json
+{
+  "editorial_preferences": {
+    "angle": "Suivre la transformation d’un ingrédient en plat.",
+    "hook": "Ouvrir sur un geste visuel ou une question précise sur le résultat.",
+    "retention": "Garder les étapes qui changent visiblement l’état du plat.",
+    "ending": "Aller jusqu’au plat dressé ou jusqu’à la réaction à la dégustation si elle conclut le passage.",
+    "duration_hint": "Environ 40 secondes, avec la latitude d’aller jusqu’au résultat."
+  }
+}
+~~~
+
+Renseigne uniquement les clés de l’exemple qui s’appliquent à la campagne avec un texte non vide. Le prompt du curateur et la vue éditoriale reprennent ces préférences. `duration_hint` remplace le repère général lié au genre. Les bornes obligatoires viennent de `min_duration`, `max_duration`, des options CLI et de la durée source.
 
 ### Acquérir une vidéo à partir d’une URL
 
@@ -105,7 +135,7 @@ $shortyPlan = $shortyPack.plan_destination
 ~~~
 
 - La réponse donne `request_path`, `curator_prompt_path`, `curation_view_path`, `transcript_path` et `plan_destination`. `curation_requested` signifie que le pack est prêt pour le curateur. La vidéo finale vient après `batch`.
-- Avec une campagne, reprends son genre ou passe `--genre podcast`, `entertainment`, `tv_show` ou `talk_show` si le contenu le justifie. `auto` convient si le registre varie. Le plafond par défaut est de 30 s en podcast et de 60 s en divertissement, TV, talk-show et auto. Les bornes du profil et `--min-duration` / `--max-duration` déterminent la requête effective.
+- Le champ `genre` du profil choisit le format éditorial. Utilise `trailer` pour une bande-annonce, `comedy` pour de l’humour et `auto` pour une source mixte. Sans repère de campagne, le podcast vise environ 20 s et les autres formats ont un repère souple de 15 à 60 s. Seules les bornes demandées par le brief ou la commande limitent les coupes dans la durée disponible. Le champ `default_mode` règle séparément le cadrage.
 - Whisper transcrit localement sur la chronologie source. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
 - Si un plan approuvé existe déjà pour cette source et ces contraintes, valide-le et saute directement au rendu ou à la reprise du clip demandé. Conserve le plan et son transcript ensemble. Utilise `curate VIDEO --transcript TRANSCRIPT` pour préparer un pack à partir d’une transcription locale choisie. `auto VIDEO` prépare également un pack.
 
@@ -113,7 +143,7 @@ $shortyPlan = $shortyPack.plan_destination
 
 Confie au [sous-agent shortform-curator](docs/agents/shortform-curator.md) le prompt, la vue complète, le transcript, la requête et le [skill Kallaway](.agents/skills/kallaway-shortform/SKILL.md). Sol en effort moyen convient à une sélection ordinaire. L’agent lit la source dans l’ordre, vérifie les finalistes à l’image et à l’écoute, puis livre `plan.json` à la destination prévue. Le nombre est une cible. Garde les extraits qui ont une entrée autonome et une chute entière.
 
-Pour le divertissement et les scènes où l’image donne le sens, prépare les planches avec `curation-frames REQUEST`. La commande retourne le chemin de `context.md` et les images sont dans le même dossier. Demande à Luna en effort faible de décrire les actions horodatées. Enregistre ses observations dans `observations.md` à côté du contexte. Pour chaque finaliste, relance `curation-frames REQUEST --start SECONDES --end SECONDES` et vérifie l’action et la parole avant et après les coupes. Le curateur décide du passage et du titre à partir de ces indices. Une scène développée tient souvent en 30 à 50 s, ou jusqu’à 60 s si elle continue de progresser vers le résultat. `title_duration` permet de retirer un titre temporaire au moment choisi.
+Pour le divertissement et les scènes où l’image donne le sens, prépare les planches avec `curation-frames REQUEST`. La commande retourne le chemin de `context.md` et les images sont dans le même dossier. Demande à Luna en effort faible de décrire les actions horodatées. Enregistre ses observations dans `observations.md` à côté du contexte. Pour chaque finaliste, relance `curation-frames REQUEST --start SECONDES --end SECONDES` et vérifie l’action et la parole avant et après les coupes. Le curateur décide du passage et du titre à partir de ces indices. Vérifie ce que chaque plan apporte au hook, à la progression ou à la dernière réaction. `title_duration` permet de retirer un titre temporaire au moment choisi.
 
 ### 3. Valider et corriger le plan
 
@@ -121,7 +151,7 @@ Pour le divertissement et les scènes où l’image donne le sens, prépare les 
 & $shortyPython shorty.py curate-check $shortyPlan --video $shortySource @shortyCampaignArgs --fix
 ~~~
 
-`--fix` règle les métadonnées et les ajustements de mots pris en charge. Si le plan est refusé ou si le score est inférieur à 80, transmets les diagnostics précis au curateur, puis valide sa correction. Utilise `--json` pour lire les codes. Le score signale des passages à revoir. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
+`--fix` règle les métadonnées et les ajustements de mots pris en charge. Corrige les erreurs bloquantes. Pour une alerte éditoriale, revois le passage signalé avec le curateur. Le score technique ne mesure pas la rétention du public. Utilise `--json` pour lire les codes. Le score signale des passages à revoir. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
 
 ### 4. Préparer les sous-titres si le style le demande
 

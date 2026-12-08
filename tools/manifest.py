@@ -140,6 +140,7 @@ def build_clip_identity(
         "mode": render_params.get("mode"),
         "sub_template": render_params.get("sub_template"),
         "duo_mode": render_params.get("duo_mode"),
+        "framing_focus": render_params.get("framing_focus"),
         "enable_subtitles": bool(render_params.get("enable_subtitles", True)),
         "enable_title": bool(render_params.get("enable_title", True)),
         "title_duration": render_params.get("title_duration"),

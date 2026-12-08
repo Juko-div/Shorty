@@ -380,6 +380,21 @@
         "Pas de split screen"
       ]
     },
+    "stream_split": {
+      "id": "stream_split",
+      "name": "Stream vertical",
+      "description": "Action en haut, webcam du coin haut gauche en bas.",
+      "source_webcam": {"x": 0.025, "y": 0.025, "width": 0.24, "height": 0.30},
+      "video_zone": {
+        "width": 1080, "height": 1920,
+        "sub_zones": {
+          "top": {"x": 0, "y": 0, "width": 1080, "height": 1280},
+          "bottom": {"x": 0, "y": 1280, "width": 1080, "height": 640}
+        }
+      },
+      "capabilities": {"supported_duo_modes": ["split"], "default_duo_mode": "split"},
+      "rules": {"title": {"allowed": true, "permanent_banner_allowed": false, "max_duration_seconds": 3}}
+    },
     "split": {
       "id": "split",
       "aliases": [

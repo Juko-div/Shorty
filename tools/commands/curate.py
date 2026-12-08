@@ -15,14 +15,10 @@ from config import (
     DEFAULT_TEMP_DIR,
     DEFAULT_WHISPER_MODEL,
     DEFAULT_WHISPER_BEAM_SIZE,
-    DEFAULT_CLIP_MIN_DURATION,
-    DEFAULT_CLIP_MAX_DURATION,
-    DEFAULT_NARRATIVE_CLIP_MAX_DURATION,
-    NARRATIVE_CLIP_GENRES,
 )
 from tools.cleanup import check_and_clean_on_video_switch
 from tools.transcriber import process_video_to_transcript
-from tools.campaign import load_campaign_profile, apply_campaign_and_layout_defaults
+from tools.campaign import load_campaign_profile, apply_campaign_and_layout_defaults, resolve_framing_focus
 from tools.layout_specs import validate_and_sanitize_layout_options
 from tools.ffmpeg import get_video_metadata
 from tools.captions import clean_topic_name
@@ -33,47 +29,52 @@ from tools.curation import (
     prepare_captions_handoff,
 )
 from tools.curation_guard import validate_curated_plan_strict
+from tools.editorial_policy import read_editorial_preferences
 
 
-def _apply_curation_constraints(args, campaign):
+def _apply_curation_constraints(args, campaign, source_duration):
     campaign = campaign or {}
+    read_editorial_preferences(campaign)
     genre = (getattr(args, "genre", None) or "auto").lower()
     if genre == "auto":
         genre = (campaign.get("genre") or "auto").lower()
 
-    default_max = (
-        DEFAULT_NARRATIVE_CLIP_MAX_DURATION
-        if genre in ("auto", *NARRATIVE_CLIP_GENRES)
-        else DEFAULT_CLIP_MAX_DURATION
-    )
     campaign_min = float(campaign["min_duration"]) if "min_duration" in campaign else None
     campaign_max = float(campaign["max_duration"]) if "max_duration" in campaign else None
     minimum = getattr(args, "min_duration", None)
     maximum = getattr(args, "max_duration", None)
     if minimum is None:
-        minimum = campaign_min if campaign_min is not None else DEFAULT_CLIP_MIN_DURATION
+        minimum = campaign_min if campaign_min is not None else 0.0
     elif campaign_min is not None:
         minimum = max(minimum, campaign_min)
     if maximum is None:
-        maximum = campaign_max if campaign_max is not None else default_max
+        maximum = campaign_max if campaign_max is not None else source_duration
     elif campaign_max is not None:
         maximum = min(maximum, campaign_max)
 
-    if not (math.isfinite(minimum) and math.isfinite(maximum) and 0 < minimum <= maximum):
+    maximum = min(maximum, source_duration)
+    if not (math.isfinite(minimum) and math.isfinite(maximum) and 0 <= minimum <= maximum and maximum > 0):
         raise ValueError(f"Bornes de curation incompatibles : {minimum:g} s à {maximum:g} s")
     args.genre = genre
     args.min_duration = minimum
     args.max_duration = maximum
 
 
-def _prepare_agent_curation(args, video_path, transcript_data):
+def _enrich_source_speakers(args, video_path, transcript_data, campaign):
     from tools.source_timeline import enrich_speaker_timeline
 
+    focus = resolve_framing_focus(args, campaign)
+    campaign_pack = getattr(args, "curation_directory", None) is not None
+    if focus == "scene" or (campaign_pack and args.genre != "podcast" and focus != "speaker"):
+        transcript_data["speaker_analysis"] = {"status": "not_requested"}
+        return
     with redirect_stdout(sys.stderr) if getattr(args, "json", False) else nullcontext():
-        if getattr(args, "curation_directory", None) is None or args.genre == "podcast":
-            enrich_speaker_timeline(video_path, transcript_data)
-        else:
-            transcript_data["speaker_analysis"] = {"status": "not_requested"}
+        enrich_speaker_timeline(video_path, transcript_data)
+
+
+def _prepare_agent_curation(args, video_path, transcript_data):
+    campaign = load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None
+    _enrich_source_speakers(args, video_path, transcript_data, campaign)
     destination = getattr(args, "curation_directory", None) or Path("campaigns/curation") / Path(video_path).stem
     request = prepare_curation(
         video_path,
@@ -83,13 +84,13 @@ def _prepare_agent_curation(args, video_path, transcript_data):
         args.min_duration,
         args.max_duration,
         getattr(args, "genre", "auto"),
-        campaign=load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None,
+        campaign=campaign,
         render_options={
             key: getattr(args, key, None)
             for key in (
                 "mode", "sub_template", "no_subs", "no_title", "watermark",
                 "guest_name", "title_duration", "bleep", "bleep_sound", "duo_mode",
-                "source_captions",
+                "source_captions", "framing_focus",
             )
         }
     )
@@ -162,8 +163,8 @@ def cmd_auto(args):
 
     # Profil de campagne (Whop Content Rewards, sponsors, etc.)
     campaign_data = load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None
-    _apply_curation_constraints(args, campaign_data)
     meta = cli.get_video_metadata(video_path)
+    _apply_curation_constraints(args, campaign_data, meta['duration'])
     aspect_ratio = meta.get("aspect_ratio", meta["width"] / max(1, meta["height"]))
     is_vertical = aspect_ratio <= 0.65
     if not is_json:
@@ -196,11 +197,11 @@ def cmd_analyze(args):
     import tools.cli as cli
 
     campaign = load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None
-    _apply_curation_constraints(args, campaign)
     if not getattr(args, "prompt", None) and campaign:
         args.prompt = campaign.get("initial_prompt")
     with redirect_stdout(sys.stderr) if getattr(args, "json", False) else nullcontext():
         video_path = cli.resolve_video_path(args.video)
+        _apply_curation_constraints(args, campaign, cli.get_video_metadata(video_path)['duration'])
         stem = Path(video_path).stem
         cli.check_and_clean_on_video_switch(stem, verbose=not getattr(args, "json", False))
         transcript_file = DEFAULT_TEMP_DIR / f"{stem}_transcript.json"
@@ -222,7 +223,7 @@ def cmd_analyze(args):
     user_genre = getattr(args, "genre", "auto")
     clips = cli.detect_viral_segments(
         transcript_data=transcript_data,
-        min_duration=args.min_duration,
+        min_duration=args.min_duration or min(15.0, args.max_duration),
         max_duration=args.max_duration,
         max_clips=args.count,
         genre=user_genre
@@ -435,7 +436,7 @@ def cmd_curate(args):
         return result
 
     # Mode préparation (zéro API externe) : transcription locale + génération du pack de délégation
-    _apply_curation_constraints(args, campaign_data)
+    _apply_curation_constraints(args, campaign_data, cli.get_video_metadata(video_path)['duration'])
     transcript_file = getattr(args, "transcript", None)
     if not transcript_file:
         cand = DEFAULT_TEMP_DIR / f"{stem}_transcript.json"
@@ -453,10 +454,7 @@ def cmd_curate(args):
         with open(transcript_file, "r", encoding="utf-8") as tf:
             transcript_data = json.load(tf)
 
-    from tools.source_timeline import enrich_speaker_timeline
-
-    with redirect_stdout(sys.stderr) if is_json else nullcontext():
-        enrich_speaker_timeline(video_path, transcript_data)
+    _enrich_source_speakers(args, video_path, transcript_data, campaign_data)
     destination = Path("campaigns/curation") / stem
     request_path = prepare_curation(
         video=video_path,
@@ -472,7 +470,7 @@ def cmd_curate(args):
             for key in (
                 "mode", "sub_template", "no_subs", "no_title", "watermark",
                 "guest_name", "title_duration", "bleep", "bleep_sound", "duo_mode",
-                "source_captions",
+                "source_captions", "framing_focus",
             )
         },
     )

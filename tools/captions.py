@@ -10,6 +10,9 @@ import json
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
+from tools.editorial_policy import NARRATIVE_GENRES
+
+
 # Mots-clés thématiques et hashtags associés
 THEMATIC_HASHTAGS = {
     "love": ["#loveisblind", "#dating", "#relationships", "#love", "#realitytv"],
@@ -149,7 +152,7 @@ def generate_social_caption(
             lines.append("")
 
     # Call-to-action adapté au genre et à la langue
-    is_entertainment = genre in {"entertainment", "talk_show", "tv_show"}
+    is_entertainment = genre in NARRATIVE_GENRES
     if is_entertainment:
         if lang == "fr":
             lines.append("Regarde leur réaction jusqu'au bout 😂 Ton avis en commentaire 👇")

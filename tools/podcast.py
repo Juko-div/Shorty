@@ -160,10 +160,10 @@ def _exchange_zones(turns):
     return zones
 
 
-def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_illustrations=False):
+def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_illustrations=False, allow_split=True):
     """Choose a coherent sequence of layouts from the full scene map."""
     intervals = []
-    exchange = _exchange_zones(turns)
+    exchange = _exchange_zones(turns) if allow_split else []
     last_reaction = -10
     for shot in shots:
         start, end, faces = shot["start"], shot["end"], shot["faces"]
@@ -172,7 +172,7 @@ def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_il
         duo = len(faces) == 2 and faces[1] - faces[0] >= 0.18
         splits = [(max(start, a), min(end, b), "Échange rapide")
                   for a, b in exchange if duo and b > start and a < end]
-        if duo and not splits:
+        if allow_split and duo and not splits:
             for turn in turns:
                 left = max(start, turn["start"] + 5.5)
                 if (turn["end"] - turn["start"] >= 8.5 and left + 2.4 <= min(end, turn["end"])
@@ -251,7 +251,8 @@ MONTAGE_VERSION = 6
 
 
 def prepare_podcast(path, start, end, transcript, metadata, *, align=True, captions=True,
-                    min_duration=0, max_duration=float("inf"), preserve_illustrations=False):
+                    min_duration=0, max_duration=float("inf"), preserve_illustrations=False,
+                    framing_focus=None, duo_mode="speaker"):
     """Prepare one approved passage for either rendering entry point."""
     from tools.clip_boundaries import resolve_clip_boundaries
 
@@ -263,28 +264,43 @@ def prepare_podcast(path, start, end, transcript, metadata, *, align=True, capti
         if not min_duration <= end - start <= max_duration:
             start, end = approved
             notes = {"status": "campaign_duration_limit"}
-    if metadata["width"] / metadata["height"] <= 0.65:
+    if framing_focus == "scene":
+        plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
+                "intervals": [{"start": 0, "end": end - start, "frame": "wide",
+                               "reason": "Scène entière demandée"}]}
+    elif metadata["width"] / metadata["height"] <= 0.65:
         plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
                 "intervals": [{"start": 0, "end": end - start, "frame": "auto",
                                "reason": "Source verticale conservée"}]}
     else:
-        plan = plan_podcast(path, start, end, evidence)
+        plan = plan_podcast(
+            path, start, end, evidence,
+            captions=captions, preserve_illustrations=preserve_illustrations,
+            framing_focus=framing_focus, duo_mode=duo_mode,
+        )
     plan.update(montage_version=MONTAGE_VERSION, approved_bounds=approved, audio_boundaries=notes)
     return start, end, plan
 
 
-def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illustrations=False):
+def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illustrations=False,
+                 framing_focus=None, duo_mode="speaker"):
     import cv2
 
     from tools.ffmpeg import run_ffmpeg
     from tools.reframer import detect_camera_cuts_ffmpeg
+    from tools.source_timeline import analyze_speakers, clip_visual_evidence
+
     cv2.setNumThreads(2)
     duration = round(end - start, 3)
-    speaker = transcript.get("speaker_analysis", {})
+    speaker = transcript.get("speaker_analysis") or {}
+    if framing_focus == "speaker" and speaker.get("status") in (None, "not_requested"):
+        speaker = analyze_speakers(path, start, end)
+    source_turns = [turn for turn in speaker.get("turns", [])
+                    if turn["end"] > start and turn["start"] < end]
     turns = [
         {"start": max(0.0, t["start"] - start), "end": min(duration, t["end"] - start),
          "speaker": t["speaker"]}
-        for t in speaker.get("turns", []) if t["end"] > start and t["start"] < end
+        for t in source_turns
     ]
     with TemporaryDirectory(prefix="shorty-podcast-") as folder:
         proxy = Path(folder) / "analysis.mp4"
@@ -294,8 +310,17 @@ def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illust
             "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-an", str(proxy),
         ])
         cuts = sorted({0.0, duration, *(t for t in detect_camera_cuts_ffmpeg(proxy, 0, duration) if 0 < t < duration)})
-        shots = observe_shots(proxy, 0, duration, cuts)
-    intervals = plan_face_intervals(shots)
+        shots = observe_shots(proxy, 0, duration, cuts,
+                              preserve_illustrations=framing_focus == "speaker" and preserve_illustrations)
+    visual = []
+    if framing_focus == "speaker":
+        if source_turns:
+            visual = clip_visual_evidence(path, start, end, source_turns, cuts)
+        intervals = plan_shot_intervals(shots, turns, visual, has_captions=captions,
+                                        preserve_illustrations=preserve_illustrations,
+                                        allow_split=duo_mode in ("split", "smart"))
+    else:
+        intervals = plan_face_intervals(shots)
     while len(intervals) > 24:
         index = min(range(len(intervals)), key=lambda i: intervals[i]["end"] - intervals[i]["start"])
         short = intervals.pop(index)
@@ -305,4 +330,4 @@ def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illust
             intervals[index - 1]["end"] = short["end"]
     return {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
             "intervals": intervals, "speaker_status": speaker.get("status", "not_configured"),
-            "backend": speaker.get("backend"), "turns": turns, "visual_evidence": [], "shots": shots}
+            "backend": speaker.get("backend"), "turns": turns, "visual_evidence": visual, "shots": shots}

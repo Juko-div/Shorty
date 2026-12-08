@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from typing import Optional
 
-from config import NARRATIVE_CLIP_GENRES
+from tools.editorial_policy import editorial_guidance
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,8 +79,10 @@ def build_curation_view_markdown(
         "- `*[pause X.Xs]*` : Silence naturel (`>= 1.0s`, frontière propre pour démarrer ou conclure un clip)",
         "",
         "## Protocole recommandé (anti-aléatoire en 2 passes)",
+        editorial_guidance(genre, campaign),
+        "",
         f"1. **Passe 1** : Lis l'intégralité du transcript ci-dessous et identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` moments candidats autonomes répartis sur toute la vidéo.",
-        "2. **Passe 2** : Note chaque candidat sur 4 axes (/10) : **Hook natif (0–2s)**, **Idée unique et autonome**, **Rétention et densité**, **Payoff ou réaction complète**. Exige plus de 7,5/10 sur chaque axe.",
+        "2. Compare les ouvertures et décris ce qui renouvelle l’attention jusqu’à la coupe finale.",
         "3. Retiens uniquement le top qualifié dans `plan.json` (mieux vaut livrer moins de clips excellents qu'un quota rempli de clips moyens).",
         "",
         "## Transcript Complet Structuré",
@@ -188,30 +190,6 @@ def build_curator_delegation_prompt(
     else:
         camp_lines.append("- **Campagne** : Aucune campagne sponsor spécifique (standards viraux short-form).")
 
-    podcast_playbook = [
-        "### Podcast, interview et contenu de valeur",
-        "- Vise **20 à 30 secondes** quand les bornes le permettent. Garde un extrait plus bref si l'idée est complète, ou davantage si une démonstration ou une réponse indispensable l'exige et que les bornes le permettent.",
-        "- Cherche une méthode applicable (`value_insight`), un déclic (`inspiration_reframe`) ou une croyance démontée (`myth_shatter`). Termine sur la réponse ou l'idée aboutie.",
-    ]
-    narrative_playbook = [
-        "### Divertissement, TV et talk-show",
-        "- Vise **30 à 50 secondes** pour une scène qui se développe, dans les bornes autorisées. Un gag ou une repartie qui se résout plus vite peut rester court.",
-        "- Cherche aussi une situation, un défi ou une question qui donne envie de voir le résultat (`storytelling_cinema`), une confrontation (`tension_clash`) ou une réaction (`comedy_reaction`).",
-        "- Compare une coupe compacte et une coupe qui suit la progression jusqu'au résultat. Garde les étapes qui changent la situation, font monter l'attente ou donnent son sens à la chute. Vérifie la scène entière à l'image si le résultat dépend d'une action, d'un geste ou d'une réaction.",
-        "- Entre **50 et 60 secondes**, garde la version longue si la scène continue d'avancer et que le résultat ou la réaction répond à la promesse de l'ouverture. Dans `ending_reason`, nomme ce que la version courte perd et pourquoi tu coupes à cet instant. Dépasse une minute uniquement si une consigne de durée l'exige.",
-    ]
-    genre_lower = (genre or "auto").lower()
-    if genre_lower in NARRATIVE_CLIP_GENRES:
-        genre_playbook = narrative_playbook
-    elif genre_lower == "podcast":
-        genre_playbook = podcast_playbook
-    else:
-        genre_playbook = [
-            "Choisis le playbook selon ce qui donne envie de rester dans chaque passage.",
-            *podcast_playbook,
-            *narrative_playbook,
-        ]
-
     return "\n".join([
         "# Mission de délégation — Sous-Agent `shortform-curator` (Clipping Viral • Zéro Algorithme)",
         "",
@@ -232,31 +210,24 @@ def build_curator_delegation_prompt(
         *camp_lines,
         "",
         "## 3. Règles Éditoriales Réalistes de Clipping (Fond & Rétention)",
-        "- **LOI #1 — 1 CLIP = 1 SEULE IDÉE / 1 SEUL MOMENT** : Un extrait ne traite JAMAIS deux sujets différents. Coupe juste après la chute de l'idée principale.",
-        "- **LOI #2 — DURÉE AU SERVICE DU MOMENT** : Choisis les bornes les plus courtes qui gardent l'accroche, les étapes utiles et la chute complète.",
-        "- **LOI #3 — HOOK NATIF (0–2 s)** : Démarre sur la première action lisible, question, affirmation ou tension qui crée une attente autonome. Coupe le préambule si cette attente tarde à apparaître.",
-        "- **LOI #4 — SPÉCIFICITÉ CONTRE CLICHÉS** : Rejette tout passage ou titre générique (*« Le secret du succès »*, *« Best moment »*). Exige un angle concret et fidèle à l'audio.",
-        *genre_playbook,
+        "- Cherche une accroche immédiatement lisible à l’image ou à l’écoute et une progression qui soutient l’attention.",
+        editorial_guidance(genre, campaign),
         "",
         "## 4. Choix en deux passes",
         f"- Pour un registre visuel, lance python shorty.py curation-frames {chr(34)}{folder / 'request.json'}{chr(34)}. Confie les planches et leur contexte à Luna en effort faible. Réutilise ses observations mises en cache dans observations.md, à côté de context.md.",
         "- Pour chaque finaliste, relance curation-frames avec --start et --end. Les images de part et d’autre des bornes servent à vérifier la première action compréhensible, la révélation et la réaction complète.",
         "- Demande à Luna de nommer les actions observables et leurs repères source. Confirme les noms d’ingrédients et de personnes à l’écoute ou dans un texte lisible. Le curateur garde la décision sur le clip et le titre.",
         f"- **Passe 1** : Identifie jusqu'à `{min(count * 2, max(count + 2, 6))}` candidats autonomes répartis sur toute la vidéo (début, milieu, fin).",
-        "- **Passe 2** : Note chaque candidat sur **4 axes (/10)** :",
-        "  1. **Hook natif (0–2s)** : est-ce que la toute première seconde arrête le scroll sans contexte préalable ?",
-        "  2. **Idée Unique** : un seul sujet ou moment du début à la fin, zéro digression.",
-        "  3. **Rétention** : chaque étape apporte du sens, de l'action ou de l'attente. Vérifie les pauses et les moments sans dialogue à l'image.",
-        "  4. **Payoff / Réaction complète** : chute, valeur ou réaction finale nette, zéro réponse coupée.",
-        "- Pour chaque finaliste, examine la source autour des deux bornes. Identifie le premier instant qui donne envie de regarder et l'instant qui répond à cette attente.",
+        "- **Passe 2** : compare le hook, la progression et la fin adaptée au format. Justifie chaque choix avec un instant observable.",
+        "- Pour chaque finaliste, examine la source autour des deux bornes. Identifie le premier instant qui donne envie de regarder et l’effet obtenu à la coupe finale.",
         "- Vérifie à l'écoute les noms douteux et les variantes signalées. En humour et en TV, vérifie à l'image si une pause, un geste ou un contrechamp fait partie de la chute.",
-        "- Note dans chaque finaliste l'accroche réellement prononcée ou visible et l'instant source de la chute. Un titre ne remplace jamais une entrée autonome.",
-        "- Ne conserve que les meilleurs candidats (> **7.5/10** sur chaque axe) qui ne se chevauchent pas.",
+        "- Note dans chaque finaliste l'accroche réellement prononcée ou visible et l'instant source de la chute. Un titre ne remplace jamais une entrée compréhensible.",
+        "- Retiens des passages distincts et indique ce que chacun apporte au lot. Si le quota manque, examine aussi les séquences visuelles et les coupes plus courtes compatibles avec le brief.",
         "",
         "## 5. Contraintes sur les bornes et titres",
         "- **`visual_only`** : mettre à true pour une scène autonome sans parole, après vérification à l’image.",
-        "- **`start` / `end`** : secondes exactes sur la source, alignées sur les bornes de mots dans `transcript.json` (zéro mot tronqué).",
-        "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**. Vérifie `request.json` pour l’affichage. Si le format affiche un titre, applique la section « Titre à l’écran » du skill. Pars de la chute, compare plusieurs angles et choisis le titre qui ouvre une question précise à laquelle le clip répond. Écarte la paraphrase de la première phrase, les résumés plats, les doublons et la surenchère. Dans `title_reason`, explique ce que le spectateur veut découvrir et où le clip le révèle. Pour les formats sans titre, le champ sert de libellé interne.",
+        "- **`start` / `end`** : secondes exactes sur la source, sur une réplique, vérifie les mots dans `transcript.json`. Sur un geste, un silence ou une réaction, cale la coupe à l’image en préservant le son.",
+        "- **`hook_title`** : **2 à 6 mots, maximum 42 caractères (2 lignes max)**. Vérifie `request.json` pour l’affichage. Si le format affiche un titre, applique la section « Titre à l’écran » du skill. Pars de la chute, compare plusieurs angles et choisis le titre qui donne envie de voir ce passage. En trailer, le titre peut annoncer un enjeu que le film laisse ouvert. Écarte la paraphrase de la première phrase, les résumés plats, les doublons et la surenchère. Dans `title_reason`, explique la curiosité créée et le plan qui tient cette promesse. Pour les formats sans titre, le champ sert de libellé interne.",
         "",
         "- **title_duration** (facultatif) : secondes depuis le début du clip. Indique un changement de plan qui justifie un titre plus long que le réglage du format.",
         "",
@@ -279,8 +250,8 @@ def build_curator_delegation_prompt(
         '      "selection_method": "semantic_subagent",',
         '      "title_reason": "Indique la question ouverte par le titre et le moment qui y répond.",',
         '      "title_duration": 4.5,',
-        '      "local_idea": "Thèse unique atomique en une seule phrase claire.",',
-        '      "payoff": "Résolution, révélation ou réaction complète qui clôt l\'idée.",',
+        '      "local_idea": "Ce qui relie les répliques, les plans ou les gags et donne envie de rester.",',
+        '      "payoff": "Effet obtenu à la coupe : réponse, rire, surprise ou suspense.",',
         '      "hook_evidence": "Citation courte de l’ouverture ou action visible précise.",',
         '      "payoff_at": 139.40,',
         '      "closure_kind": "partial_local",',
@@ -571,7 +542,7 @@ def autofix_curated_plan(
 
 
 def prepare_curation(video, transcript, directory, count, minimum, maximum, genre="auto", campaign=None, render_options=None):
-    if count < 1 or not 0 < minimum <= maximum:
+    if count < 1 or not (0 <= minimum <= maximum and maximum > 0):
         raise ValueError("Invalid count or duration constraints")
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
@@ -624,7 +595,7 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         "render_options": render_options or {},
         "instructions_path": "instructions.md",
         "instruction_sha256": file_digest(folder / "instructions.md"),
-        "rule": "Delegate clip selection to sub-agent shortform-curator using curator_prompt.md, the complete editorial view and word windows around the selected cuts. Local satisfying payoff; partial resolution allowed. Fewer clips allowed. No heuristic approval."
+        "rule": "Delegate clip selection to sub-agent shortform-curator using curator_prompt.md, the complete editorial view and word windows around the selected cuts. Explain the hook, retention and ending in the context of the format. Fewer clips allowed. No heuristic approval."
     }
     destination = folder / "request.json"
     destination.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")

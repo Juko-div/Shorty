@@ -12,6 +12,8 @@ from typing import Optional, Dict, Any, List
 
 CAMPAIGNS_DIR = Path("campaigns")
 ASSETS_CAMPAIGNS_DIR = Path("assets/campaigns")
+FRAMING_FOCUS_CHOICES = ("auto", "speaker", "scene")
+ADAPTIVE_FRAMING_MODES = {"full", "smart", "card", "crop_card_title"}
 
 def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
     """Résout le chemin d'un fichier de campagne JSON."""
@@ -45,6 +47,8 @@ def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
         data = json.load(stream)
     if not isinstance(data, dict) or not data.get("name"):
         raise ValueError(f"Profil de campagne invalide : {c_path}")
+    if data.get("framing_focus", "auto") not in FRAMING_FOCUS_CHOICES:
+        raise ValueError(f"{c_path}: framing_focus attend auto, speaker ou scene")
     data["_file_path"] = str(c_path.resolve())
     return data
 
@@ -82,6 +86,11 @@ def format_campaign_caption(
     return caption.strip()
 
 
+def resolve_framing_focus(args: Any, campaign_data: Optional[Dict[str, Any]]) -> Optional[str]:
+    focus = getattr(args, "framing_focus", None) or (campaign_data or {}).get("framing_focus")
+    return focus if focus != "auto" else None
+
+
 def apply_campaign_and_layout_defaults(
     args: Any,
     campaign_data: Optional[Dict[str, Any]],
@@ -94,6 +103,7 @@ def apply_campaign_and_layout_defaults(
     """
     from tools.layout_specs import validate_and_sanitize_layout_options
 
+    explicit_duo = getattr(args, "duo_mode", None)
     if campaign_data:
         if not is_json:
             print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
@@ -135,6 +145,13 @@ def apply_campaign_and_layout_defaults(
     if not is_json:
         for w in fmt_warnings:
             print(f"⚠️ [Shorty Formats] {w}")
+    framing_focus = resolve_framing_focus(args, campaign_data)
+    if fmt_mode not in ADAPTIVE_FRAMING_MODES or (
+        framing_focus == "scene" and getattr(args, "framing_focus", None) is None
+        and explicit_duo in ("split", "smart") and fmt_duo == "split"
+    ):
+        framing_focus = None
+
     args.mode = fmt_mode
     args.duo_mode = fmt_duo
     if not fmt_enable_title:
@@ -170,6 +187,7 @@ def apply_campaign_and_layout_defaults(
     return {
         "mode": args.mode,
         "duo_mode": args.duo_mode,
+        "framing_focus": framing_focus,
         "enable_title": fmt_enable_title,
         "title_duration": resolved_title_duration,
         "source_caption_policy": caption_policy,

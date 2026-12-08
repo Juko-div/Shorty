@@ -87,6 +87,7 @@ def probe_audio_and_black_frames(
         ffmpeg_exe,
         "-hide_banner",
         "-nostats",
+        "-xerror",
         "-i", str(video_path),
         "-vf", "blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=2",
         "-af", "volumedetect",
@@ -104,7 +105,10 @@ def probe_audio_and_black_frames(
             timeout=timeout,
         )
         stderr = proc.stderr or ""
-        result["probed"] = proc.returncode == 0
+        if proc.returncode != 0:
+            result["error"] = "\n".join(stderr.strip().splitlines()[-5:]) or f"Code FFmpeg {proc.returncode}"
+            return result
+        result["probed"] = True
         result["freeze_starts"] = [
             float(start) for start in re.findall(r"freeze_start:\s*([\d.]+)", stderr)
         ]
@@ -188,7 +192,7 @@ def audit_export_clip(
             if duration <= 0.5:
                 errors.append(f"Durée vidéo invalide ({duration:.2f}s).")
         except Exception as exc:
-            warnings.append(f"Impossible de lire les métadonnées vidéo via FFmpeg : {exc}")
+            errors.append(f"Impossible de lire les métadonnées vidéo via FFmpeg : {exc}")
 
     # Vérification des bornes de campagne
     if campaign_data and duration > 0:
@@ -201,7 +205,7 @@ def audit_export_clip(
 
     # Analyse audio + frames noires
     if check_ffmpeg and size_bytes >= 1024:
-        probe = probe_audio_and_black_frames(vp)
+        probe = probe_audio_and_black_frames(vp, timeout=max(45, int(duration * 3) + 15))
         if probe["probed"]:
             mean_db = probe["mean_volume_db"]
             max_db = probe["max_volume_db"]
@@ -228,7 +232,7 @@ def audit_export_clip(
                 elif blk["duration"] >= 1.5:
                     warnings.append(f"Écran noir détecté au milieu du clip ({blk['start']:.1f}s -> {blk['end']:.1f}s).")
         else:
-            errors.append("Contrôle FFmpeg audio et images noires indisponible.")
+            errors.append(f"Échec du contrôle audio/vidéo FFmpeg : {probe.get('error') or 'cause inconnue'}")
 
     # Conformité légende
     if campaign_data:

@@ -41,6 +41,19 @@ def _acquire(source, folder):
     return str(video.resolve())
 
 
+def _set_stage(job, stage, persist):
+    job["stage"] = stage
+    job["result"] = {"status": "in_progress", "stage": stage}
+    persist()
+
+
+def _failure(error, stage):
+    lines = [line.strip() for line in str(error).splitlines() if line.strip()]
+    return {"status": "failed", "stage": stage, "error_type": type(error).__name__,
+            "message": lines[0] if lines else type(error).__name__,
+            "details": lines[-8:]}
+
+
 def _advance(job, folder, profile, target, persist):
     from tools.cli import build_parser
     from tools.curation import autofix_curated_plan, load_curated_plan
@@ -51,13 +64,13 @@ def _advance(job, folder, profile, target, persist):
     pack = folder / "curation"
     plan = pack / "plan.json"
     if not job.get("video") or not Path(job["video"]).is_file():
-        job["stage"] = "download"
+        _set_stage(job, "download", persist)
         job["video"] = _acquire(job["source"], folder / "media")
         persist()
     video = job["video"]
 
     if not (pack / "request.json").is_file():
-        job["stage"] = "analysis"
+        _set_stage(job, "analysis", persist)
         args = command.parse_args(["analyze", video, "--campaign", campaign, "--count", str(target)])
         args.curation_directory = pack
         args.func(args)
@@ -65,7 +78,7 @@ def _advance(job, folder, profile, target, persist):
         return {"status": "curation_requested", "prompt": str(pack / "curator_prompt.md"),
                 "view": str(pack / "curation_view.md"), "plan": str(plan)}
 
-    job["stage"] = "validation"
+    _set_stage(job, "validation", persist)
     request = json.loads((pack / "request.json").read_text(encoding="utf-8"))
     if request["source_sha256"] != get_cached_file_digest(video):
         raise ValueError("La source a changé depuis sa préparation.")
@@ -82,6 +95,7 @@ def _advance(job, folder, profile, target, persist):
     if style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
         aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
                    "editorial_hybrid": "editorial", "editorial_cinema": "editorial", "motion_broll": "motion", "broll": "motion", "typo_broll": "motion"}
+        _set_stage(job, "captions", persist)
         args = command.parse_args(["prepare-captions", str(plan), "--video", video,
                                    "--style", aliases.get(style, style), "--json"])
         result = args.func(args)
@@ -89,17 +103,19 @@ def _advance(job, folder, profile, target, persist):
                 "plan": str(plan)}
 
     output = folder / "clips"
-    job["stage"] = "render"
+    _set_stage(job, "render", persist)
     args = command.parse_args(["batch", video, "--campaign", campaign, "--clips", str(plan),
                                "--out-dir", str(output), "--workers", "1", "--skip-existing"])
     args.campaign_run = True
     args.prefix = folder.name
     args.func(args)
-    job["stage"] = "qa"
+    _set_stage(job, "qa", persist)
     report = audit_exports_folder(output, campaign)
     expected = {f"{folder.name}_{i:03d}.mp4" for i in range(1, len(clips) + 1)}
     ready = {item["name"] for item in report["clips"] if item["passed"]} & expected
-    return {"status": "completed" if ready == expected else "qa_failed",
+    qa_errors = {item["name"]: item["errors"] for item in report["clips"]
+                 if item["name"] in expected and not item["passed"]}
+    return {"qa_errors": qa_errors, "status": "completed" if ready == expected else "qa_failed",
             "ready": len(ready), "expected": len(expected), "missing_or_invalid": sorted(expected - ready),
             "output": str(output), "exports": [str(output / name) for name in sorted(ready)]}
 
@@ -121,16 +137,32 @@ def read_campaign_words(args):
     print(json.dumps({"columns": ["start", "end", "word"], "words": words}, ensure_ascii=False))
 
 
+def _run_root(run_id):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", run_id):
+        raise ValueError("L’identifiant du lot doit contenir des lettres, chiffres, tirets ou underscores.")
+    return Path("output", run_id).resolve()
+
+
+def campaign_status(args):
+    root = _run_root(args.run_id)
+    state = json.loads((root / ".campaign.json").read_text(encoding="utf-8"))
+    jobs = [{"source": i, "stage": job.get("stage"),
+             **job.get("result", {"status": "pending"})}
+            for i, job in enumerate(state["jobs"], 1)]
+    print(json.dumps({"run_id": args.run_id, "target": state["target"],
+                      "ready": sum(job.get("ready", 0) for job in jobs),
+                      "sources": jobs, "log": str(root / ".campaign.log")}, ensure_ascii=False))
+
+
 def run_campaign(args):
     profile = load_campaign_profile(args.profile)
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.run_id):
-        raise ValueError("L’identifiant du lot doit contenir des lettres, chiffres, tirets ou underscores.")
-    if profile.get("rules", {}).get("watermark_required"):
+    root = _run_root(args.run_id)
+    rules = profile.get("rules") or {}
+    if isinstance(rules, dict) and rules.get("watermark_required"):
         watermark = profile.get("watermark")
         file = watermark.get("file") if isinstance(watermark, dict) else watermark
         if not file or not Path(file).is_file():
             raise ValueError("Le profil exige un filigrane. Renseignez le fichier dans le profil.")
-    root = Path("output", args.run_id).resolve()
     root.mkdir(parents=True, exist_ok=True)
     state_path = root / ".campaign.json"
     with FileLock(str(root / ".campaign.lock"), timeout=0):
@@ -163,9 +195,9 @@ def run_campaign(args):
                         remaining = max(1, state["target"] - sum(item.get("ready", 0) for item in results))
                         result = _advance(job, folder, profile, ceil(remaining / (len(state["jobs"]) - index + 1)),
                                           lambda: _save(state_path, state))
-                    except Exception as error:
+                    except (Exception, SystemExit) as error:
                         traceback.print_exc()
-                        result = {"status": "failed", "stage": job.get("stage"), "message": (str(error).splitlines() or [type(error).__name__])[0]}
+                        result = _failure(error, job.get("stage"))
                     job["result"] = result
                     _save(state_path, state)
                     results.append({"source": index, **result})
