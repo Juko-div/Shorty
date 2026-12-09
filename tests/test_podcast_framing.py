@@ -58,3 +58,19 @@ class PodcastFraming(unittest.TestCase):
         self.assertEqual([span["frame"] for span in plan], ["wide", "split", "wide"])
         self.assertAlmostEqual(plan[1]["end"] - plan[1]["start"], 2.4)
         self.assertEqual([span["frame"] for span in plan_shot_intervals(solo, dialogue, [])], ["focus"])
+
+
+class AutomaticFaceFraming(unittest.TestCase):
+    def test_solo_group_and_object_are_mapped_without_audio(self):
+        from tools.podcast import plan_face_intervals
+
+        track = [[0.4, 0.23], [1.4, 0.4]]
+        shots = [
+            {"start": 0, "end": 2, "faces": [0.23], "track": track},
+            {"start": 2, "end": 4, "faces": [0.23, 0.75]},
+            {"start": 4, "end": 6, "faces": []},
+        ]
+        plan = plan_face_intervals(shots)
+        self.assertEqual([interval["frame"] for interval in plan], ["focus", "wide"])
+        self.assertEqual(plan[0]["track"], track)
+        self.assertEqual((plan[1]["start"], plan[1]["end"]), (2, 6))

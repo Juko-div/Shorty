@@ -45,13 +45,6 @@ DEFAULT_SILERO_VAD_MODEL = MODELS_DIR / "silero_vad.onnx"
 DEFAULT_SPEAKER_EMBEDDING_MODEL = MODELS_DIR / "speaker_embedding.onnx"
 DEFAULT_SUBJECT_DETECTOR_MODEL = MODELS_DIR / "yolov8n.onnx"
 
-# Durées recommandées par défaut en clipping viral (sauf contrainte contraire d'une campagne)
-DEFAULT_CLIP_MIN_DURATION = 12.0
-DEFAULT_CLIP_TARGET_MAX_DURATION = 25.0
-DEFAULT_CLIP_MAX_DURATION = 30.0
-DEFAULT_NARRATIVE_CLIP_MAX_DURATION = 60.0
-NARRATIVE_CLIP_GENRES = ("entertainment", "tv_show", "talk_show")
-
 # Encoders vidéo ordonnés par préférence de performance
 SUPPORTED_ENCODERS = ["auto", "qsv", "nvenc", "videotoolbox", "cpu"]
 

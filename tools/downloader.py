@@ -18,7 +18,7 @@ def sanitize_filename(name: str) -> str:
     cleaned = re.sub(r"_+", "_", cleaned)
     return cleaned[:90].strip("._ ")
 
-def download_youtube_video(url: str, output_dir: str | Path = "input", max_height: int = 1080) -> str:
+def download_youtube_video(url: str, output_dir: str | Path = "input", max_height: int = 1080, *, subtitles: bool = True) -> str:
     """
     Télécharge une vidéo YouTube (ou podcast/interview) en qualité optimale MP4.
     Retourne le chemin absolu du fichier téléchargé.
@@ -88,10 +88,6 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
         "quiet": False,
         "no_warnings": True,
         "prefer_ffmpeg": True,
-        "writeautomaticsub": True,
-        "writesubtitles": True,
-        "subtitleslangs": ["en-orig", "en"],
-        "subtitlesformat": "json3",
     }
 
     print(f"[Shorty Downloader] 📥 Téléchargement en cours...")
@@ -102,6 +98,20 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
     for suffix in (".mp4", ".webm", ".mkv", ".mov"):
         candidate = out_dir / f"{safe_title}{suffix}"
         if candidate.is_file() and candidate.stat().st_size > 0:
+            if subtitles:
+                available = info.get("automatic_captions") or {}
+                original = next((lang for lang in available if lang.endswith("-orig")), None)
+                language = info.get("language") or (original.removesuffix("-orig") if original else "en")
+                tracks = list(dict.fromkeys(filter(None, (original, language))))
+                if not any(p.stat().st_size for track in tracks if (p := out_dir / f"{safe_title}.{track}.json3").is_file()):
+                    caption_opts = {**extract_opts, "outtmpl": output_template, "skip_download": True,
+                                    "writeautomaticsub": True, "writesubtitles": True,
+                                    "subtitleslangs": tracks, "subtitlesformat": "json3", "retries": 0}
+                    try:
+                        with yt_dlp.YoutubeDL(caption_opts) as ydl:
+                            ydl.download([url])
+                    except yt_dlp.utils.DownloadError:
+                        print("[Shorty Downloader] Pistes facultatives indisponibles. Vidéo conservée.")
             size_mb = candidate.stat().st_size / (1024 * 1024)
             print(f"[Shorty Downloader] ✅ Téléchargement terminé : {candidate} ({size_mb:.1f} Mo)")
             return str(candidate.resolve())

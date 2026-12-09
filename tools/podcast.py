@@ -160,10 +160,10 @@ def _exchange_zones(turns):
     return zones
 
 
-def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_illustrations=False):
+def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_illustrations=False, allow_split=True):
     """Choose a coherent sequence of layouts from the full scene map."""
     intervals = []
-    exchange = _exchange_zones(turns)
+    exchange = _exchange_zones(turns) if allow_split else []
     last_reaction = -10
     for shot in shots:
         start, end, faces = shot["start"], shot["end"], shot["faces"]
@@ -172,7 +172,7 @@ def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_il
         duo = len(faces) == 2 and faces[1] - faces[0] >= 0.18
         splits = [(max(start, a), min(end, b), "Échange rapide")
                   for a, b in exchange if duo and b > start and a < end]
-        if duo and not splits:
+        if allow_split and duo and not splits:
             for turn in turns:
                 left = max(start, turn["start"] + 5.5)
                 if (turn["end"] - turn["start"] >= 8.5 and left + 2.4 <= min(end, turn["end"])
@@ -231,14 +231,30 @@ def plan_shot_intervals(shots, turns, visual, has_captions=False, *, preserve_il
     return intervals
 
 
-MONTAGE_VERSION = 5
+def plan_face_intervals(shots):
+    intervals = []
+    for shot in shots:
+        interval = {"start": shot["start"], "end": shot["end"],
+                    "frame": "wide", "reason": "Composition source conservée"}
+        if len(shot["faces"]) == 1:
+            interval.update(frame="focus", x=shot["faces"][0], reason="Un visage principal")
+            if shot.get("track"):
+                interval["track"] = shot["track"]
+        if intervals and interval["frame"] == intervals[-1]["frame"] == "wide":
+            intervals[-1]["end"] = interval["end"]
+        else:
+            intervals.append(interval)
+    return intervals
+
+
+MONTAGE_VERSION = 6
 
 
 def prepare_podcast(path, start, end, transcript, metadata, *, align=True, captions=True,
-                    min_duration=0, max_duration=float("inf"), preserve_illustrations=False):
+                    min_duration=0, max_duration=float("inf"), preserve_illustrations=False,
+                    framing_focus=None, duo_mode="speaker"):
     """Prepare one approved passage for either rendering entry point."""
     from tools.clip_boundaries import resolve_clip_boundaries
-    from tools.source_timeline import analyze_speakers
 
     evidence = dict(transcript)
     approved = [start, end]
@@ -248,63 +264,63 @@ def prepare_podcast(path, start, end, transcript, metadata, *, align=True, capti
         if not min_duration <= end - start <= max_duration:
             start, end = approved
             notes = {"status": "campaign_duration_limit"}
-    if metadata["width"] / metadata["height"] <= 0.65:
+    if framing_focus == "scene":
+        plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
+                "intervals": [{"start": 0, "end": end - start, "frame": "wide",
+                               "reason": "Scène entière demandée"}]}
+    elif metadata["width"] / metadata["height"] <= 0.65:
         plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
                 "intervals": [{"start": 0, "end": end - start, "frame": "auto",
                                "reason": "Source verticale conservée"}]}
     else:
-        existing = evidence.get("speaker_analysis", {})
-        if existing.get("status") != "available" or not any(
-                t["start"] < end and t["end"] > start for t in existing.get("turns", [])):
-            evidence["speaker_analysis"] = analyze_speakers(path, start, end)
-        plan = plan_podcast(path, start, end, evidence, captions=captions,
-                            preserve_illustrations=preserve_illustrations)
+        plan = plan_podcast(
+            path, start, end, evidence,
+            captions=captions, preserve_illustrations=preserve_illustrations,
+            framing_focus=framing_focus, duo_mode=duo_mode,
+        )
     plan.update(montage_version=MONTAGE_VERSION, approved_bounds=approved, audio_boundaries=notes)
     return start, end, plan
 
 
-def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illustrations=False):
+def plan_podcast(path, start, end, transcript, *, captions=True, preserve_illustrations=False,
+                 framing_focus=None, duo_mode="speaker"):
     import cv2
 
     from tools.ffmpeg import run_ffmpeg
     from tools.reframer import detect_camera_cuts_ffmpeg
-    from tools.source_timeline import assign_words, clip_visual_evidence
+    from tools.source_timeline import analyze_speakers, clip_visual_evidence
 
     cv2.setNumThreads(2)
     duration = round(end - start, 3)
-    speaker = transcript.get("speaker_analysis", {})
-    turns = sorted([
-        {"start": max(0.0, round(t["start"] - start, 3)), "end": min(duration, round(t["end"] - start, 3)),
-         "speaker": t["speaker"]} for t in speaker.get("turns", []) if t["end"] > start and t["start"] < end
-    ], key=lambda t: t["start"])
-    words = transcript.get("words") or [
-        w for segment in transcript.get("segments", []) for w in segment.get("words", [])
+    speaker = transcript.get("speaker_analysis") or {}
+    if framing_focus == "speaker" and speaker.get("status") in (None, "not_requested"):
+        speaker = analyze_speakers(path, start, end)
+    source_turns = [turn for turn in speaker.get("turns", [])
+                    if turn["end"] > start and turn["start"] < end]
+    turns = [
+        {"start": max(0.0, t["start"] - start), "end": min(duration, t["end"] - start),
+         "speaker": t["speaker"]}
+        for t in source_turns
     ]
-    if words:
-        words = [dict(word) for word in words if word["start"] < end and word["end"] > start]
-        active_turns = [t for t in speaker.get("turns", []) if t["start"] < end and t["end"] > start]
-        assign_words({"words": words}, active_turns)
-        for turn in turns:
-            turn["words"] = int(sum(
-                w["speaker"] == turn["speaker"]
-                and start + turn["start"] <= (w["start"] + w["end"]) / 2 < start + turn["end"]
-                for w in words
-            ))
     with TemporaryDirectory(prefix="shorty-podcast-") as folder:
         proxy = Path(folder) / "analysis.mp4"
         run_ffmpeg([
             "-y", "-threads", "2", "-ss", str(start), "-t", str(duration), "-i", str(path),
             "-vf", "fps=12,scale='min(640,iw)':-2", "-filter_threads", "2",
-            "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-c:a", "aac", str(proxy),
+            "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-an", str(proxy),
         ])
         cuts = sorted({0.0, duration, *(t for t in detect_camera_cuts_ffmpeg(proxy, 0, duration) if 0 < t < duration)})
-        changes = _divider_changes(proxy, duration)
-        cuts = sorted(set(cuts + [t for t in changes if all(abs(t - cut) > 0.18 for cut in cuts)]))
         shots = observe_shots(proxy, 0, duration, cuts,
-                              preserve_illustrations=preserve_illustrations)
-        visual = clip_visual_evidence(proxy, 0, duration, turns, cuts=cuts)
-    intervals = plan_shot_intervals(shots, turns, visual, has_captions=captions and bool(words),
-                                    preserve_illustrations=preserve_illustrations)
+                              preserve_illustrations=framing_focus == "speaker" and preserve_illustrations)
+    visual = []
+    if framing_focus == "speaker":
+        if source_turns:
+            visual = clip_visual_evidence(path, start, end, source_turns, cuts)
+        intervals = plan_shot_intervals(shots, turns, visual, has_captions=captions,
+                                        preserve_illustrations=preserve_illustrations,
+                                        allow_split=duo_mode in ("split", "smart"))
+    else:
+        intervals = plan_face_intervals(shots)
     while len(intervals) > 24:
         index = min(range(len(intervals)), key=lambda i: intervals[i]["end"] - intervals[i]["start"])
         short = intervals.pop(index)

@@ -12,6 +12,8 @@ from typing import Optional, Dict, Any, List
 
 CAMPAIGNS_DIR = Path("campaigns")
 ASSETS_CAMPAIGNS_DIR = Path("assets/campaigns")
+FRAMING_FOCUS_CHOICES = ("auto", "speaker", "scene")
+ADAPTIVE_FRAMING_MODES = {"full", "smart", "card", "crop_card_title"}
 
 def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
     """Résout le chemin d'un fichier de campagne JSON."""
@@ -19,6 +21,10 @@ def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
     if p.exists() and p.is_file():
         return p
     
+    for folder in (p, CAMPAIGNS_DIR / campaign_identifier):
+        if (folder / "profile.json").is_file():
+            return folder / "profile.json"
+
     cand = CAMPAIGNS_DIR / f"{campaign_identifier}.json"
     if cand.exists():
         return cand
@@ -29,24 +35,44 @@ def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
 
     # Recherche partielle
     matches = list(CAMPAIGNS_DIR.glob(f"*{campaign_identifier}*.json"))
+    if len(matches) > 1:
+        raise ValueError(f"Profil de campagne ambigu : {campaign_identifier}")
     if matches:
         return matches[0]
 
     return None
 
+def campaign_sources(profile):
+    """Resolve a new lot's local paths relative to the original profile."""
+    path = Path(profile["_file_path"])
+    inputs = profile.get("inputs", [])
+    urls = profile.get("source_urls", [])
+    if any(not isinstance(items, list) or any(not isinstance(item, str) or not item.strip() for item in items)
+           for items in (inputs, urls)):
+        raise ValueError("inputs et source_urls doivent contenir des listes de chemins ou de liens.")
+    sources = [str((path.parent / item).resolve()) for item in inputs] + urls
+    if not sources and path.name == "profile.json":
+        root = path.parent / "input"
+        extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".ts"}
+        sources = [str(item.resolve()) for item in sorted(root.rglob("*"))
+                   if item.is_file() and item.suffix.lower() in extensions
+                   and not any(part.startswith(".") for part in item.relative_to(root).parts)]
+    return sources
+
+
 def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
     """Charge un profil de campagne JSON."""
     c_path = get_campaign_path(campaign_identifier)
     if not c_path:
-        return None
-    try:
-        with open(c_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            data["_file_path"] = str(c_path.resolve())
-            return data
-    except Exception as e:
-        print(f"[Shorty Campaign] ⚠️ Erreur lors de la lecture de la campagne : {e}")
-        return None
+        raise FileNotFoundError(f"Profil de campagne introuvable : {campaign_identifier}")
+    with c_path.open(encoding="utf-8-sig") as stream:
+        data = json.load(stream)
+    if not isinstance(data, dict) or not data.get("name"):
+        raise ValueError(f"Profil de campagne invalide : {c_path}")
+    if data.get("framing_focus", "auto") not in FRAMING_FOCUS_CHOICES:
+        raise ValueError(f"{c_path}: framing_focus attend auto, speaker ou scene")
+    data["_file_path"] = str(c_path.resolve())
+    return data
 
 def format_campaign_caption(
     campaign_data: Dict[str, Any],
@@ -82,6 +108,11 @@ def format_campaign_caption(
     return caption.strip()
 
 
+def resolve_framing_focus(args: Any, campaign_data: Optional[Dict[str, Any]]) -> Optional[str]:
+    focus = getattr(args, "framing_focus", None) or (campaign_data or {}).get("framing_focus")
+    return focus if focus != "auto" else None
+
+
 def apply_campaign_and_layout_defaults(
     args: Any,
     campaign_data: Optional[Dict[str, Any]],
@@ -94,6 +125,7 @@ def apply_campaign_and_layout_defaults(
     """
     from tools.layout_specs import validate_and_sanitize_layout_options
 
+    explicit_duo = getattr(args, "duo_mode", None)
     if campaign_data:
         if not is_json:
             print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
@@ -135,6 +167,13 @@ def apply_campaign_and_layout_defaults(
     if not is_json:
         for w in fmt_warnings:
             print(f"⚠️ [Shorty Formats] {w}")
+    framing_focus = resolve_framing_focus(args, campaign_data)
+    if fmt_mode not in ADAPTIVE_FRAMING_MODES or (
+        framing_focus == "scene" and getattr(args, "framing_focus", None) is None
+        and explicit_duo in ("split", "smart") and fmt_duo == "split"
+    ):
+        framing_focus = None
+
     args.mode = fmt_mode
     args.duo_mode = fmt_duo
     if not fmt_enable_title:
@@ -170,6 +209,7 @@ def apply_campaign_and_layout_defaults(
     return {
         "mode": args.mode,
         "duo_mode": args.duo_mode,
+        "framing_focus": framing_focus,
         "enable_title": fmt_enable_title,
         "title_duration": resolved_title_duration,
         "source_caption_policy": caption_policy,

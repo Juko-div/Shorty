@@ -32,6 +32,20 @@ from tools.money_sfx import (
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT, SUBTITLE_TEMPLATES
 
 
+def _compose_ass(input_stream: str, output_label: str, ass_filters: list[str], caption_enable: str) -> str:
+    filters = ",".join(ass_filters)
+    if not caption_enable:
+        return f"{input_stream}{filters}[{output_label}]"
+
+    # ASS has no timeline support. Blend passes through the clean video when disabled.
+    return (
+        f"{input_stream}split[{output_label}_clean][{output_label}_ass];"
+        f"[{output_label}_ass]{filters}[{output_label}_rendered];"
+        f"[{output_label}_clean][{output_label}_rendered]"
+        f"blend=all_mode=normal:all_opacity=0{caption_enable}[{output_label}]"
+    )
+
+
 def _mask_plan_profanities(plan: dict, lang: Optional[str] = None) -> dict:
     """Masque récursivement les grossièretés dans un plan éditorial/kinetic/motion sans altérer l'original."""
     import copy
@@ -100,6 +114,8 @@ def cut_and_reframe(
     loudnorm: bool = True,
     edit_plan: Optional[dict] = None,
     podcast_sfx: bool = False,
+    framing_focus: Optional[str] = None,
+    preserve_illustrations: bool = False,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -139,10 +155,6 @@ def cut_and_reframe(
         if source_caption_intervals:
             if source_caption_policy == "preserve":
                 enable_subtitles = False
-            else:
-                # Keep the added lines close to the white captions usually used by the source.
-                sub_template = "simple"
-                editorial_plan = None
 
     # Détermination du fichier de sortie
     if output_path is None:
@@ -161,6 +173,21 @@ def cut_and_reframe(
     meta = get_video_metadata(v_path)
     width = meta["width"]
     height = meta["height"]
+    if edit_plan is None and framing_focus:
+        import json
+
+        from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+        from tools.podcast import prepare_podcast
+
+        transcript = {}
+        if framing_focus == "speaker" and transcript_path and Path(transcript_path).is_file():
+            transcript = json.loads(Path(transcript_path).read_text(encoding="utf-8"))
+        _, _, edit_plan = prepare_podcast(
+            v_path, start_time, end_time, transcript, meta, align=False,
+            captions=enable_subtitles and sub_template not in COMPOSED_CAPTION_STYLES,
+            preserve_illustrations=preserve_illustrations, framing_focus=framing_focus,
+            duo_mode=duo_mode,
+        )
     special_captions = []
     caption_source = transcript_path
     if edit_plan:
@@ -388,6 +415,8 @@ def cut_and_reframe(
         font_dir = assets_fonts if os.path.exists(assets_fonts) else user_fonts
         fonts_arg = f":fontsdir='{font_dir.replace(':', chr(92) + ':')}'" if os.path.exists(font_dir) else ""
 
+        ass_filter = f"ass='{ass_escaped}'{fonts_arg}"
+        ass_layers = []
         if special_captions:
             from tools.montage_captions import write_montage_captions
 
@@ -395,23 +424,26 @@ def cut_and_reframe(
             write_montage_captions(montage_ass, caption_source, edit_plan, mode, sub_template, bleep)
             caption_files.append(montage_ass)
             montage_path = montage_ass.resolve().as_posix().replace(":", "\\:")
-            filter_chain += f";{last_stream}ass='{montage_path}'{fonts_arg}[montage_text]"
-            last_stream = "[montage_text]"
+            ass_layers.append(f"ass='{montage_path}'{fonts_arg}")
 
-        visibility = "+".join(f"gte(t,{a:.3f})*lt(t,{b:.3f})" for a, b in source_caption_intervals)
-        ass_enable = f":enable='not({visibility})'" if visibility else ""
+        source_visible = "+".join(f"gte(t,{a:.3f})*lt(t,{b:.3f})" for a, b in source_caption_intervals)
+        caption_enable = f":enable='not({source_visible})'" if source_visible else ""
         cfg_template = SUBTITLE_TEMPLATES.get(sub_template, {})
         is_diff_mode = sub_template.startswith("difference") or cfg_template.get("style_mode") == "difference"
 
         if is_diff_mode:
-            clip_dur = max(0.5, end_time - start_time)
+            if ass_layers:
+                filter_chain += ";" + _compose_ass(last_stream, "montage_text", ass_layers, caption_enable)
+                last_stream = "[montage_text]"
             filter_chain += (
-                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={clip_dur:.2f},ass='{ass_escaped}'{fonts_arg}{ass_enable},format=gbrp[subs];"
+                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={duration:.3f},{ass_filter},format=gbrp[subs];"
                 f"{last_stream}format=gbrp[vid];"
-                f"[vid][subs]blend=all_mode=difference,format=yuv420p[v]"
+                f"[vid][subs]blend=all_mode=difference{caption_enable},format=yuv420p[v]"
             )
         else:
-            filter_chain += f";{last_stream}ass='{ass_escaped}'{fonts_arg}{ass_enable},format=yuv420p[v]"
+            ass_layers.append(ass_filter)
+            filter_chain += ";" + _compose_ass(last_stream, "with_captions", ass_layers, caption_enable)
+            filter_chain += ";[with_captions]format=yuv420p[v]"
     else:
         filter_chain += f";{last_stream}format=yuv420p[v]"
 
@@ -550,7 +582,7 @@ def cut_and_reframe(
                 raise ValueError("Les sous-titres avancés nécessitent une transcription.")
             clip_words, language = _prepare_clip_words()
             plan = _mask_plan_profanities(editorial_plan, lang=language) if editorial_plan and bleep else editorial_plan
-            overlay_options = {}
+            overlay_options = {'excluded_intervals': source_caption_intervals}
             if is_editorial_mode:
                 from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
 

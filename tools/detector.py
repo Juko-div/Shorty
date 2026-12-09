@@ -14,6 +14,9 @@ from typing import List, Dict, Any, Optional, Set, Tuple
 from tools.boundary import load_all_words, snap_short_boundaries, clean_word
 from tools.captions import generate_social_caption, clean_topic_name
 
+from tools.editorial_policy import NARRATIVE_GENRES
+
+
 # Mots déclencheurs émotionnels / curiosité
 HOOK_TRIGGER_WORDS = {
     # Anglais
@@ -491,7 +494,7 @@ def generate_hook_title(words: List[Dict[str, Any]], genre: str = "auto") -> str
             return title
 
     # 2. Vérification des patterns psychologiques de Hooks viraux (Contexte + Suspense)
-    entertainment = genre in {"entertainment", "talk_show", "tv_show"}
+    entertainment = genre in NARRATIVE_GENRES
     for pattern, title in VIRAL_HOOK_PATTERNS if entertainment else []:
         if re.search(pattern, full_text, re.IGNORECASE):
             return title
@@ -551,7 +554,7 @@ def generate_hook_title(words: List[Dict[str, Any]], genre: str = "auto") -> str
             if re.search(pat, full_text[:140], re.IGNORECASE):
                 return q_title
 
-        if genre in {"entertainment", "talk_show", "tv_show"}:
+        if genre in NARRATIVE_GENRES:
             return "THE QUESTION NOBODY SAW COMING"
         return "NOBODY EXPECTED THIS QUESTION"
 
@@ -665,7 +668,7 @@ def detect_viral_segments(
     # Résolution du genre vidéo
     if genre == "auto":
         resolved_genre = detect_video_genre(transcript_data, transcript_data.get("video_name", ""))
-    elif genre in {"talk_show", "tv_show", "show", "entertainment"}:
+    elif genre in (*NARRATIVE_GENRES, "show"):
         resolved_genre = "entertainment"
     else:
         resolved_genre = "podcast"

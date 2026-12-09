@@ -250,6 +250,7 @@ def parse_youtube_json3(
     segments = []
     all_words = []
     seg_id = 0
+    word_timing_usable = True
 
     for ev in events:
         t_start_ms = ev.get("tStartMs", 0)
@@ -270,13 +271,15 @@ def parse_youtube_json3(
             if not clean_text or clean_text == "\n":
                 continue
 
+            if len(clean_text.split()) > 1 or (ev_words and "tOffsetMs" not in s):
+                word_timing_usable = False
             offset_ms = s.get("tOffsetMs", 0)
             w_start = (t_start_ms + offset_ms) / 1000.0
             ev_words.append({
                 "word": clean_text,
                 "start": round(w_start, 3),
                 "end": round(w_start + 0.35, 3),
-                "probability": 1.0
+                "timing_estimated": True
             })
 
         seg_text = "".join(full_text_parts).strip()
@@ -287,6 +290,8 @@ def parse_youtube_json3(
             next_start = ev_words[i + 1]["start"]
             if next_start > ev_words[i]["start"]:
                 ev_words[i]["end"] = min(ev_words[i]["start"] + 1.2, next_start)
+            else:
+                word_timing_usable = False
         if ev_words:
             ev_words[-1]["end"] = max(ev_words[-1]["start"] + 0.2, min(seg_end, ev_words[-1]["start"] + 0.8))
 
@@ -321,6 +326,7 @@ def parse_youtube_json3(
         "language_probability": 1.0,
         "duration": round(max_dur, 2),
         "source": "youtube_captions",
+        "word_timing_usable": word_timing_usable,
         "segments": segments,
         "words": all_words
     }
@@ -490,8 +496,8 @@ def process_video_to_transcript(
     Pipeline complet haute performance : Vidéo -> Décodage Audio RAM -> Transcription Whisper -> Supervision Gemini -> JSON.
     Utilise un WAV temporaire pour borner la mémoire de transcription.
     Réutilise la transcription lorsque la source et les paramètres correspondent.
-    Les sous-titres YouTube .json3 ne court-circuitent plus Whisper par défaut (opt-in via use_youtube_subs=True)
-    afin de garantir une ponctuation fiable et des timestamps mot-à-mot précis.
+    Essaie Scribe, Groq, une piste YouTube exploitable, puis Whisper local.
+    use_youtube_subs donne explicitement la priorité à une piste YouTube.
     """
     v_path = Path(video_path)
     if output_json is None:
@@ -499,9 +505,19 @@ def process_video_to_transcript(
     else:
         target_json = Path(output_json)
 
+    from tools.transcription_providers import configured_keys, transcribe_cloud
+
+    local_only = os.environ.get("SHORTY_LOCAL_STT") == "1"
+    keys = {} if local_only else configured_keys()
+    yt_candidates = sorted(
+        {p for folder in (v_path.parent, DEFAULT_TEMP_DIR) for p in folder.glob(f"{v_path.stem}.*.json3")},
+        key=lambda p: (p.parent != v_path.parent, "-orig." not in p.name, p.name),
+    )
     source_stat = v_path.stat()
     cache_key = {
-        "version": 3, "source": str(v_path.resolve()), "size": source_stat.st_size,
+        "version": 4, "providers": sorted(name for name, key in keys.items() if key),
+        "local_only": local_only,
+        "youtube_tracks": [[str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns] for p in yt_candidates], "source": str(v_path.resolve()), "size": source_stat.st_size,
         "mtime_ns": source_stat.st_mtime_ns, "model": model_size, "language": language,
         "beam_size": beam_size, "prompt": initial_prompt, "youtube_subs": use_youtube_subs,
         "gemini_refine": gemini_refine,
@@ -509,7 +525,8 @@ def process_video_to_transcript(
     if not force_recompute:
         try:
             cached = json.loads(target_json.read_text(encoding="utf-8"))
-            if cached.get("cache_key") == cache_key and isinstance(cached.get("segments"), list):
+            if (cached.get("cache_key") == cache_key and isinstance(cached.get("segments"), list)
+                    and (cached.get("source") != "youtube_captions" or cached.get("word_timing_usable") is True)):
                 return cached
         except (OSError, ValueError):
             pass
@@ -534,32 +551,52 @@ def process_video_to_transcript(
             temp_path.unlink(missing_ok=True)
         return data
 
-    # 2. Optionnel (opt-in) : Sous-titres natifs YouTube (json3)
-    if use_youtube_subs:
-        yt_candidates = (
-            list(v_path.parent.glob(f"{v_path.stem}*.json3")) +
-            list(DEFAULT_TEMP_DIR.glob(f"{v_path.stem}*.json3"))
-        )
-        if yt_candidates:
-            cand = yt_candidates[0]
-            try:
-                from tools.ffmpeg import get_video_metadata
-                v_meta = get_video_metadata(str(v_path))
-                parsed = parse_youtube_json3(cand, duration=v_meta.get("duration"), language=language)
-                max_w_end = max((w.get("end", 0.0) for w in parsed.get("words", [])), default=0.0)
-                v_dur = float(v_meta.get("duration") or 0.0)
-                if v_dur <= 0 or abs(max_w_end - v_dur) <= max(15.0, v_dur * 0.15):
-                    print(f"[Shorty Transcriber] 🎯 Mode YouTube JSON3 activé ({cand.name})...")
-                    if gemini_refine:
-                        parsed = refine_transcript_with_gemini(parsed)
-                    return save(parsed)
-            except Exception as e:
-                print(f"[Shorty Transcriber] ⚠️ Erreur conversion sous-titres YouTube : {e}")
+    def youtube_transcript():
+        if not yt_candidates:
+            return None
+        from tools.ffmpeg import get_video_metadata
 
-    # Un WAV temporaire permet de ne charger qu'une fenêtre en mémoire.
+        duration = get_video_metadata(v_path)["duration"]
+        for candidate in yt_candidates:
+            track_lang = candidate.name[len(v_path.stem) + 1:].split(".")[0].split("-")[0]
+            if language and track_lang.lower() != language.lower().split("-")[0]:
+                continue
+            try:
+                parsed = parse_youtube_json3(candidate, duration=duration, language=language or track_lang)
+                if not parsed["word_timing_usable"]:
+                    print(f"[Shorty Transcriber] Piste YouTube sans temps par mot : {candidate.name}")
+                    continue
+                words = parsed["words"]
+                if not words or abs(max(w["end"] for w in words) - duration) > max(15.0, duration * 0.15):
+                    continue
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+            parsed["caption_track"] = candidate.name
+            print(f"[Shorty Transcriber] Piste YouTube utilisée : {candidate.name}")
+            return parsed
+        return None
+
+    def save_external(data):
+        return save(refine_transcript_with_gemini(data) if gemini_refine else data)
+
+    if use_youtube_subs:
+        data = youtube_transcript()
+        if data is not None:
+            return save_external(data)
+
     target_json.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="shorty-audio-", dir=target_json.parent) as scratch:
         wav_file = extract_audio(v_path, Path(scratch) / "source.wav")
+        if any(keys.values()):
+            with wave.open(wav_file, "rb") as wav:
+                duration = wav.getnframes() / wav.getframerate()
+            data = transcribe_cloud(wav_file, keys, duration, language, initial_prompt)
+            if data is not None:
+                return save_external(data)
+        if not local_only and not use_youtube_subs:
+            data = youtube_transcript()
+            if data is not None:
+                return save_external(data)
         data = transcribe_audio(
             wav_file,
             model_size=model_size,
@@ -569,4 +606,5 @@ def process_video_to_transcript(
             gemini_refine=gemini_refine,
             bounded_pcm=True,
         )
+    data.setdefault("source", "whisper_local")
     return save(data)

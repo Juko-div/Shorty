@@ -13,9 +13,8 @@ import math
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
 
-from config import NARRATIVE_CLIP_GENRES
 from tools.boundary import load_all_words
-from tools.curation import file_digest
+from tools.curation import file_digest, title_counts
 
 # Mots de liaison ou conjonctions interdites en fin de clip (signe de réponse tronquée)
 DANGLING_END_WORDS = {
@@ -37,19 +36,6 @@ VAGUE_TITLE_PATTERNS = (
     "amazing clip", "best moment", "best podcast moment", "crazy moment", "great advice",
 )
 
-MULTI_IDEA_CONNECTORS = (
-    " and then he talks about ", " and then she talks about ", " also talks about ",
-    " also discusses ", " then pivots to ", " puis il parle de ", " puis elle parle de ",
-    " et aussi il parle de ", " et ensuite il explique ", " avant de passer à ",
-)
-
-TRANSCRIPT_TOPIC_PIVOTS = (
-    " speaking of which ", " on another note ", " changing the subject ",
-    " completely different topic ", " by the way another thing ",
-    " pour changer de sujet ", " sur un autre sujet ", " d'ailleurs autre chose ",
-)
-
-
 TRANSCRIPT_REVIEW_CODES = {
     "WEAK_COLD_OPEN_WARNING",
     "DEAD_AIR_WARNING",
@@ -60,7 +46,6 @@ WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
     "CLIP_OVERLAP_WARNING",
     "DUPLICATE_TITLE_WARNING",
     "VAGUE_TITLE_WARNING",
-    "MULTI_IDEA_RISK_WARNING",
 }
 
 
@@ -91,7 +76,7 @@ def diagnose_clip(
 
     # 2. Contrôle du titre d'accroche (hook_title)
     title = str(clip.get("hook_title", "")).strip()
-    words_in_title = title.split()
+    word_count, emoji_count = title_counts(title)
     if len(title) > 42:
         diagnostics.append({
             "clip_index": clip_index,
@@ -99,15 +84,23 @@ def diagnose_clip(
             "field": "hook_title",
             "value": title,
             "message": f"Le titre dépasse 42 caractères ({len(title)} car.). Il risque de masquer la vidéo ou d'être tronqué.",
-            "suggestion": "Raccourcir à une accroche percutante de 4 à 6 mots."
+            "suggestion": "Raccourcir à une accroche de 2 à 6 mots hors emojis."
         })
-    if not (2 <= len(words_in_title) <= 6):
+    if not (2 <= word_count <= 6):
         diagnostics.append({
             "clip_index": clip_index,
             "code": "TITLE_WORD_COUNT_INVALID",
             "field": "hook_title",
             "value": title,
-            "message": f"Le titre doit compter entre 2 et 6 mots ({len(words_in_title)} mots détectés)."
+            "message": f"Le titre doit compter entre 2 et 6 mots hors emojis ({word_count} mots détectés)."
+        })
+    if emoji_count > 2:
+        diagnostics.append({
+            "clip_index": clip_index,
+            "code": "TITLE_TOO_MANY_EMOJIS",
+            "field": "hook_title",
+            "value": title,
+            "message": f"Le titre accepte deux emojis au maximum ({emoji_count} détectés)."
         })
 
     # 3. Contrôle des bornes temporelles
@@ -175,14 +168,14 @@ def diagnose_clip(
     if words:
         # Trouver les mots chevauchants
         included_words = [w for w in words if w["start"] < end and w["end"] > start]
-        if not included_words:
+        if not included_words and clip.get("visual_only") is not True:
             diagnostics.append({
                 "clip_index": clip_index,
                 "code": "NO_WORDS_IN_CLIP",
                 "field": "start_end",
                 "message": f"Aucun mot prononcé dans l'intervalle [{start}s - {end}s]."
             })
-        else:
+        elif included_words:
             first_w = included_words[0]
             last_w = included_words[-1]
 
@@ -285,24 +278,6 @@ def diagnose_clip(
                     ),
                 })
 
-            # Contrôle Kallaway "1 clip = 1 seule idée atomique" (résumé local_idea + pivots de sujet dans l'audio)
-            local_idea_low = f" {' '.join(str(clip.get('local_idea', '')).strip().lower().split())} "
-            spoken_low = f" {' '.join(str(w.get('word', '')).strip().lower() for w in included_words)} " if included_words else " "
-            pivot_hits = sum(1 for piv in TRANSCRIPT_TOPIC_PIVOTS if piv in spoken_low)
-            if (
-                len(local_idea_low) > 220
-                or any(conn in local_idea_low for conn in MULTI_IDEA_CONNECTORS)
-                or pivot_hits >= 2
-            ):
-                diagnostics.append({
-                    "clip_index": clip_index,
-                    "code": "MULTI_IDEA_RISK_WARNING",
-                    "field": "local_idea",
-                    "message": (
-                        "Risque d'empilement de plusieurs idées dans un même clip (loi Kallaway : "
-                        "1 clip = 1 seule thèse atomique). Recoupez sur l'unique idée la plus forte."
-                    ),
-                })
 
     # 5. Cohérence du contrat éditorial
     if clip.get("cuts_required_response") is True:
@@ -529,7 +504,7 @@ def validate_curated_plan_strict(
         q_score -= len(clip_errors) * 35
         for wd in clip_warnings:
             w_code = wd.get("code")
-            if genre in ("auto", *NARRATIVE_CLIP_GENRES) and w_code in TRANSCRIPT_REVIEW_CODES:
+            if genre != "podcast" and w_code in TRANSCRIPT_REVIEW_CODES:
                 continue
             if w_code == "SUSPICIOUS_DANGLING_ENDING":
                 q_score -= 20

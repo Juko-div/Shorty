@@ -108,7 +108,14 @@ def create_app(
                 manifest = json.loads(get_manifest_path(output).read_text(encoding="utf-8"))
                 plan = manifest["clip"].get("edit_plan") or {}
                 start, end = manifest["clip"]["start"], manifest["clip"]["end"]
-                (folder / "preview.mp4").symlink_to(output)
+                import os
+                import shutil
+
+                preview = folder / "preview.mp4"
+                try:
+                    os.link(output, preview)
+                except OSError:
+                    shutil.copy2(output, preview)
                 words = [w for w in load_all_words(transcript) if w["end"] > start and w["start"] < end]
                 text = [{"start": max(0, group[0]["start"] - start), "end": min(end, group[-1]["end"]) - start,
                          "text": " ".join(w["word"] for w in group)}

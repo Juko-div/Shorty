@@ -1949,6 +1949,32 @@ def get_smart_reframing_filter(
             return "[0:v]null[v]", "native_vertical_passthrough"
         return "[0:v]scale=1080:1920:flags=bicubic[v]", "native_vertical_passthrough"
 
+    if mode_lower == "stream_split":
+        from tools.layout_specs import get_format_spec
+
+        # Normalized webcam bounds for the top-left overlay in the source.
+        inset = get_format_spec(mode_lower)["source_webcam"]
+        x = int(width * inset["x"] / 2) * 2
+        y = int(height * inset["y"] / 2) * 2
+        w = max(2, int(width * inset["width"] / 2) * 2)
+        h = max(2, int(height * inset["height"] / 2) * 2)
+        # Center the action, shifting right only when the webcam overlaps it.
+        action_w = min(width - x - w, int(height * 1080 / 1280)) // 2 * 2
+        if action_w < 2:
+            raise ValueError("Source trop petite pour stream_split.")
+        action_x = max(x + w, (width - action_w) // 2) // 2 * 2
+        graph = (
+            f"[0:v]split=2[action][cam];"
+            f"[action]crop={action_w}:ih:{action_x}:0,"
+            "scale=1080:1280:force_original_aspect_ratio=increase,"
+            "crop=1080:1280,setsar=1[top];"
+            f"[cam]crop={w}:{h}:{x}:{y},"
+            "scale=1080:640:force_original_aspect_ratio=increase,"
+            "crop=1080:640,setsar=1[bottom];"
+            "[top][bottom]vstack=inputs=2[v]"
+        )
+        return graph, "stream_split"
+
     if mode_lower == "split":
         return get_split_screen_filter(width, height), "split_forced"
 

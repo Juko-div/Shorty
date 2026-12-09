@@ -2,6 +2,19 @@
 
 Le [runbook](../RUNBOOK.md) décrit le workflow. Ce document décrit les fichiers que le moteur et les sous-agents échangent.
 
+## Où intégrer une fonctionnalité
+
+| Décision | Couche qui en est responsable | Contrat avec l’étape suivante |
+|---|---|---|
+| Sources autorisées, quota, durées imposées | Profil et préparation de campagne | `request.json` fige les contraintes du lot |
+| Préférences par format | `tools/editorial_policy.py` | Le prompt et la vue présentent le même repère au curateur |
+| Choix des passages | Curateur | `plan.json` contient les bornes et les observations qui motivent les coupes |
+| Acceptation du plan | Validation | Les erreurs techniques bloquent. Les alertes orientent la relecture |
+| Cadrage, texte, audio | Rendu | MP4 et manifeste décrivent la sortie réelle |
+| Conformité et livraison | QA et orchestration | Le lot compte les exports effectivement validés |
+
+Pour ajouter un format éditorial, ajoute son repère au catalogue puis vérifie la préparation du pack. Un effet vidéo relève du moteur de rendu. Une nouvelle étape qui produit un fichier doit identifier son entrée et sa sortie pour que la reprise puisse retrouver le travail déjà effectué.
+
 ## Dossier de curation & Handoff Sous-Agents
 
 `python shorty.py analyze VIDEO` (ou `curate VIDEO` / `auto VIDEO`) prépare :
@@ -73,6 +86,10 @@ campaigns/curation/<stem>/
 Un plan de montage facultatif se référence par le champ `edit_plan` du clip. Le schéma `shorty.edit/v1` contient `source_start`, la base de temps `clip_relative` et des intervalles contigus couvrant la durée du passage. Les compositions prises en charge incluent le plan large, le cadrage centré, le duo, les panneaux et le B-roll local selon le mode. L'audio source continue pendant un B-roll.
 
 Sans plan fourni, le pipeline podcast combine les tours de parole de Sherpa-ONNX avec le suivi des visages et les changements de plan. Les poids locaux sont dans models/podcast/. Une installation de pyannote peut utiliser des poids locaux via `SHORTY_DIARIZATION_MODEL`. Le rapport du montage peut inclure `approved_bounds`, `audio_boundaries`, `shots`, `turns`, `visual_evidence` et les intervalles de rendu effectifs.
+
+Un profil de campagne peut définir `"framing_focus": "scene"` pour une démonstration de cuisine, de produit ou une action qui occupe l’image. Le moteur ajuste le plan entier au cadre de sortie avec des bandes si nécessaire. `"framing_focus": "speaker"` permet de suivre l’orateur visible sur la base de la concordance entre la voix et le mouvement des lèvres. Lorsque cette concordance manque, le rendu garde le plan large ou cadre le seul visage visible. Le profil peut aussi omettre ce champ ou utiliser `"auto"` pour les réglages automatiques habituels.
+
+`batch`, y compris via `campaign run`, applique le réglage aux modes `full`, `smart`, `card` et `crop_card_title`. Un plan de montage fourni ou un mode fixe comme `stream_split` prévaut. Les commandes `batch` et `render` acceptent `--framing-focus` pour surcharger le profil. Un `--duo-mode split` compatible prévaut sur la préférence `scene` du profil.
 
 Le fichier `shorty.manifest/v1` consigne l'identité des entrées, le montage, les options pertinentes et le SHA-256 de l'export. `--skip-existing` vérifie l'identité et le contenu de l'export avant de le réutiliser.
 

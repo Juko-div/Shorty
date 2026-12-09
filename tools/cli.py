@@ -34,6 +34,7 @@ from config import (
     DEFAULT_WHISPER_MODEL,
     DEFAULT_WHISPER_BEAM_SIZE,
 )
+from tools.editorial_policy import GENRE_CHOICES
 from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder, get_video_metadata, test_encoder_support
 from tools.downloader import download_youtube_video
 from tools.source_files import iter_local_videos
@@ -48,7 +49,10 @@ from tools.captions import (
     extract_text_from_transcript,
     clean_topic_name
 )
-from tools.campaign import load_campaign_profile, format_campaign_caption, apply_campaign_and_layout_defaults, CAMPAIGNS_DIR
+from tools.campaign import (
+    CAMPAIGNS_DIR, FRAMING_FOCUS_CHOICES, apply_campaign_and_layout_defaults,
+    format_campaign_caption, load_campaign_profile,
+)
 from tools.subtitles_detector import detect_burned_in_subtitles
 from tools.bleeper import audit_transcript_profanities, BLEEP_SOUND_REGISTRY
 from tools.layout_specs import (
@@ -189,6 +193,8 @@ def cmd_render(args):
         enable_subtitles=enable_subs,
         enable_title=enable_title,
         duo_mode=resolved_opts["duo_mode"],
+        framing_focus=resolved_opts["framing_focus"],
+        preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
         watermark_path=resolved_opts["watermark_path"],
         watermark_config=resolved_opts["watermark_config"],
         end_cta=resolved_opts["end_cta"],
@@ -251,6 +257,49 @@ def cmd_render(args):
     print("-" * 60)
     print(f"💾 Sauvegardée dans : {cap_file}")
     print("=" * 60 + "\n")
+
+def write_batch_publication(out_dir, camp_title, stem, mode, sub_template, records):
+    manifest_dir = out_dir / ".manifests"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    captions_file = manifest_dir / "captions_ready_to_post.json"
+    captions_file.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Génération du fichier Markdown unique de publication (captions, mentions, hashtags)
+    posts_md_file = out_dir / "POSTS.md"
+    md_lines = [
+        f"# {camp_title} — Publications prêtes à poster",
+        "",
+        f"> **Source** : `{stem}`  ",
+        f"> **Nombre d'exports** : {len(records)}  ",
+        f"> **Format** : `{mode}` | **Style sous-titres** : `{sub_template}`",
+        "",
+        "---",
+        ""
+    ]
+    for item in records:
+        c_idx = item.get("index", 1)
+        c_slug = item.get("slug", "")
+        c_title = item.get("title", "")
+        c_file = Path(item.get("file", "")).name
+        c_cap = item.get("caption", "").strip()
+
+        md_lines.append(f"## {c_idx:02d}. {c_title}")
+        md_lines.append(f"- **Fichier vidéo** : `{c_file}`")
+        if c_slug:
+            md_lines.append(f"- **Identifiant** : `{c_slug}`")
+        md_lines.append("")
+        md_lines.append("### 📋 Légende & Hashtags à copier-coller :")
+        md_lines.append("```text")
+        md_lines.append(c_cap)
+        md_lines.append("```")
+        md_lines.append("")
+        md_lines.append("---")
+        md_lines.append("")
+
+    with open(posts_md_file, "w", encoding="utf-8") as f:
+        f.write("\n".join(md_lines).strip() + "\n")
+
+    return posts_md_file
+
 
 def cmd_batch(args):
     """Exécute le rendu d'une liste complète d'extraits définie dans un fichier JSON."""
@@ -353,7 +402,10 @@ def cmd_batch(args):
     def _render_batch_clip(item):
         idx, c = item
         clip_idx = c.get("index", idx)
-        if "output" in c:
+        if getattr(args, "campaign_run", False):
+            slug = f"{clean_base}_{idx:03d}"
+            out_filename = out_dir / f"{slug}.mp4"
+        elif "output" in c:
             out_filename = Path(c["output"])
             if not out_filename.is_absolute() and not str(out_filename).startswith("output"):
                 out_filename = out_dir / out_filename.name
@@ -402,6 +454,7 @@ def cmd_batch(args):
             "mode": resolved_opts["mode"],
             "sub_template": args.sub_template,
             "duo_mode": resolved_opts["duo_mode"],
+            "framing_focus": resolved_opts["framing_focus"],
             "enable_subtitles": enable_subs,
             "enable_title": enable_title,
             "title_duration": title_duration,
@@ -425,7 +478,9 @@ def cmd_batch(args):
             "render_library_sha256": library_digest,
             "preparation": {
                 "source_caption_policy": caption_policy,
+                "face_framing_version": 6,
                 "micro_snap": bool(getattr(args, "micro_snap", False)),
+                "visual_only": c.get("visual_only") is True,
                 "podcast": podcast,
                 "preview_legacy": preview_legacy,
                 "min_duration": (campaign_data or {}).get("min_duration"),
@@ -438,7 +493,8 @@ def cmd_batch(args):
             video_path, clip_start, clip_end, title if enable_title else None,
             render_params_for_manifest, editorial_plan=c.get("_editorial_plan"), edit_plan=edit_plan,
         )["identity_hash"]
-        if args.skip_existing and out_filename.is_file():
+        if (args.skip_existing and out_filename.is_file()
+                and out_filename.name not in getattr(args, "retry_exports", ())):
             try:
                 saved = json.loads(get_manifest_path(out_filename).read_text(encoding="utf-8"))
                 metadata = saved.get("metadata", {})
@@ -448,11 +504,11 @@ def cmd_batch(args):
                         with print_lock:
                             print(f"⏩ [{idx}] {slug} déjà conforme au manifeste.")
                         return {"index": clip_idx, "slug": slug, "title": title, "file": str(out_filename),
-                                "caption": metadata.get("caption", clip_caption)}
+                                "caption": clip_caption}
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
 
-        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan")) and transcript_path and os.path.exists(transcript_path):
+        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan") or c.get("visual_only")) and transcript_path and os.path.exists(transcript_path):
             try:
                 from tools.boundary import load_all_words, micro_snap_approved_boundaries
                 all_words = load_all_words(transcript_data)
@@ -471,15 +527,17 @@ def cmd_batch(args):
                 pass
 
         from tools.edit_plan import PODCAST_MODES
-        if edit_plan is None and podcast and meta and resolved_opts["mode"] in PODCAST_MODES:
+        if edit_plan is None and meta and resolved_opts["mode"] in PODCAST_MODES and not preview_legacy:
             from tools.podcast import prepare_podcast
 
             evidence = transcript_data
             simple_captions = enable_subs and args.sub_template not in COMPOSED_CAPTION_STYLES
             clip_start, clip_end, edit_plan = prepare_podcast(
                 video_path, clip_start, clip_end, evidence, meta,
-                align=not preview_legacy and not c.get("_editorial_plan"),
+                align=not (preview_legacy or c.get("_editorial_plan") or c.get("visual_only")),
                 captions=simple_captions,
+                framing_focus=resolved_opts["framing_focus"],
+                duo_mode=resolved_opts["duo_mode"],
                 preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
                 min_duration=(campaign_data or {}).get("min_duration", 0),
                 max_duration=(campaign_data or {}).get("max_duration", float("inf")),
@@ -517,6 +575,8 @@ def cmd_batch(args):
             enable_subtitles=enable_subs,
             enable_title=enable_title,
             duo_mode=resolved_opts["duo_mode"],
+            framing_focus=resolved_opts["framing_focus"],
+            preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
             watermark_path=watermark_path,
             watermark_config=watermark_config,
             end_cta=end_cta,
@@ -559,7 +619,28 @@ def cmd_batch(args):
             "caption": clip_caption
         }
 
-    if workers > 1:
+    render_errors = {}
+    camp_title = (campaign_data.get("name") if campaign_data else clean_topic_name(stem)) or stem
+    if getattr(args, "campaign_run", False):
+        import traceback
+
+        # The campaign only publishes entries after its QA pass.
+        write_batch_publication(out_dir, camp_title, stem, args.mode, args.sub_template, [])
+
+        rendered_files = []
+        for task in tasks:
+            if task[0] in getattr(args, "duration_blocked", {}):
+                continue
+            try:
+                rendered_files.append(_render_batch_clip(task))
+            except (RuntimeError, OSError, ValueError) as error:
+                index = task[0]
+                details = [line.strip() for line in str(error).splitlines() if line.strip()]
+                render_errors[index] = {"type": type(error).__name__, "details": details[-4:]}
+                print(f"[Shorty Batch] Clip {index:03d} en échec. Le reste du lot continue.")
+                traceback.print_exc()
+        return {"render_errors": render_errors, "records": rendered_files, "title": camp_title}
+    elif workers > 1:
         print(f"\n⚡ Rendu multi-threads actif : {workers} workers simultanés.")
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             rendered_files = list(executor.map(_render_batch_clip, tasks))
@@ -588,13 +669,11 @@ def cmd_batch(args):
         except Exception:
             pass
 
-    combined = {item.get("slug", item.get("file")): item for item in existing_caps}
+    combined = {item.get("slug", item.get("file")): item for item in existing_caps
+                if item.get("file") and Path(item["file"]).is_file()}
     for item in rendered_files:
         combined[item.get("slug", item.get("file"))] = item
     all_rendered = sorted(combined.values(), key=lambda x: x.get("index", 0))
-
-    with open(captions_file, "w", encoding="utf-8") as f:
-        json.dump(all_rendered, f, ensure_ascii=False, indent=2)
 
     # Migration/nettoyage des éventuels manifestes .manifest.json résiduels vers .manifests/
     for legacy_m in out_dir.glob("*.manifest.json"):
@@ -604,41 +683,7 @@ def cmd_batch(args):
         except Exception:
             pass
 
-    # Génération du fichier Markdown unique de publication (captions, mentions, hashtags)
-    posts_md_file = out_dir / "POSTS.md"
-    camp_title = (campaign_data.get("name") if campaign_data else clean_topic_name(stem)) or stem
-    md_lines = [
-        f"# {camp_title} — Publications prêtes à poster",
-        "",
-        f"> **Source** : `{stem}`  ",
-        f"> **Nombre d'exports** : {len(all_rendered)}  ",
-        f"> **Format** : `{args.mode}` | **Style sous-titres** : `{args.sub_template}`",
-        "",
-        "---",
-        ""
-    ]
-    for item in all_rendered:
-        c_idx = item.get("index", 1)
-        c_slug = item.get("slug", "")
-        c_title = item.get("title", "")
-        c_file = Path(item.get("file", "")).name
-        c_cap = item.get("caption", "").strip()
-
-        md_lines.append(f"## {c_idx:02d}. {c_title}")
-        md_lines.append(f"- **Fichier vidéo** : `{c_file}`")
-        if c_slug:
-            md_lines.append(f"- **Identifiant** : `{c_slug}`")
-        md_lines.append("")
-        md_lines.append("### 📋 Légende & Hashtags à copier-coller :")
-        md_lines.append("```text")
-        md_lines.append(c_cap)
-        md_lines.append("```")
-        md_lines.append("")
-        md_lines.append("---")
-        md_lines.append("")
-
-    with open(posts_md_file, "w", encoding="utf-8") as f:
-        f.write("\n".join(md_lines).strip() + "\n")
+    posts_md_file = write_batch_publication(out_dir, camp_title, stem, args.mode, args.sub_template, all_rendered)
 
     if getattr(args, "json", False):
         print(json.dumps({
@@ -794,7 +839,8 @@ def cmd_campaign(args):
     is_json = getattr(args, "json", False)
     if action == "list":
         CAMPAIGNS_DIR.mkdir(parents=True, exist_ok=True)
-        files = list(CAMPAIGNS_DIR.glob("*.json"))
+        scoped = {path.parent.name: path for path in CAMPAIGNS_DIR.glob("*/profile.json")}
+        files = sorted([*scoped.values(), *(path for path in CAMPAIGNS_DIR.glob("*.json") if path.stem not in scoped)])
         campaigns_list = []
         for f in files:
             try:
@@ -802,7 +848,7 @@ def cmd_campaign(args):
                     data = json.load(jf)
                 if isinstance(data, dict):
                     campaigns_list.append({
-                        "id": f.stem,
+                        "id": f.parent.name if f in scoped.values() else f.stem,
                         "name": data.get("name", "Sans nom"),
                         "sponsor": data.get("sponsor", "N/A"),
                         "type": "profile"
@@ -843,7 +889,13 @@ def cmd_campaign(args):
         print("\n" + "=" * 60)
         print(f"📢 CAMPAGNE : {profile.get('name', args.name)}")
         print(f"🏢 Sponsor : {profile.get('sponsor', 'N/A')}")
-        print(f"⏱️  Durée requise : {profile.get('min_duration', 15)}s - {profile.get('max_duration', 180)}s")
+        bounds = [f"{profile[key]} s {label}" for key, label in
+                  (("min_duration", "minimum"), ("max_duration", "maximum"))
+                  if profile.get(key) is not None]
+        print("Durée imposée par le profil : " + (", ".join(bounds) or "aucune"))
+        hint = (profile.get("editorial_preferences") or {}).get("duration_hint")
+        if hint:
+            print(f"Repère éditorial : {hint}")
         print(f"🏷️  Hashtags : {' '.join(profile.get('hashtags', []))}")
         print(f"👤 Mentions : {' '.join(profile.get('mentions', []))}")
         wm = profile.get("watermark", {})
@@ -1088,10 +1140,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto = subparsers.add_parser("auto", help="Prépare la source, transcrit localement (Whisper) et génère le pack de délégation shortform-curator.")
     p_auto.add_argument("video", help="Fichier vidéo dans input/ ou URL YouTube")
     p_auto.add_argument("--count", "-c", type=int, default=25, help="Nombre de shorts à générer")
-    p_auto.add_argument("--min-duration", type=float, help="Durée minimale d'un short (12 s par défaut, selon la campagne)")
-    p_auto.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
-    p_auto.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial de la vidéo")
-    p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de recadrage visuel")
+    p_auto.add_argument("--min-duration", type=float, help="Durée minimale d'un short imposée par le brief ou la commande")
+    p_auto.add_argument("--max-duration", type=float, help="Plafond de durée imposé par le brief ou la commande")
+    p_auto.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial de la vidéo")
+    p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de recadrage visuel")
     p_auto.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan pour le format carré 1:1")
     p_auto.add_argument("--podcast", action="store_true", help="Active le mode podcast si 2 personnes éloignées")
     p_auto.add_argument("--sub-template", default="karaoke", choices=list(SUBTITLE_TEMPLATES.keys()), help="Style de sous-titres")
@@ -1132,7 +1184,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--start", "-s", type=float, required=True, help="Début en secondes")
     p_render.add_argument("--end", "-e", type=float, required=True, help="Fin en secondes")
     p_render.add_argument("--title", "-t", default="", help="Titre d'accroche viral dans la bande noire supérieure")
-    p_render.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
+    p_render.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
     p_render.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
     p_render.add_argument("--podcast", action="store_true", help="Bascule en split-screen si 2 personnes éloignées")
     p_render.add_argument("--transcript", default=None, help="Chemin du JSON de transcription")
@@ -1173,8 +1225,8 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Limiter au numéro de passage dans le plan approuvé (répétable)")
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
-    p_batch.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial")
-    p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
+    p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")
+    p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
     p_batch.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
     p_batch.add_argument("--podcast", action="store_true", help="Active le mode podcast")
     p_batch.add_argument("--sub-template", choices=list(SUBTITLE_TEMPLATES.keys()), default="karaoke", help="Style de sous-titres")
@@ -1210,11 +1262,11 @@ def build_parser() -> argparse.ArgumentParser:
     # 4. Commande analyze
     p_analyze = subparsers.add_parser("analyze", help="Prépare le transcript complet et une demande de curation sous-agent.")
     p_analyze.add_argument("video", help="Fichier vidéo dans input/ ou URL YouTube")
-    p_analyze.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial")
+    p_analyze.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")
     p_analyze.add_argument("--count", "-c", type=int, default=25, help="Nombre de suggestions")
     p_analyze.add_argument("--heuristic-hints", action="store_true", help="Afficher des indices non approuvés")
-    p_analyze.add_argument("--min-duration", type=float, help="Durée minimale (12 s par défaut, selon la campagne)")
-    p_analyze.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
+    p_analyze.add_argument("--min-duration", type=float, help="Durée minimale imposée par le brief ou la commande")
+    p_analyze.add_argument("--max-duration", type=float, help="Plafond de durée imposé par le brief ou la commande")
     p_analyze.add_argument("--model", "-m", default=DEFAULT_WHISPER_MODEL, choices=["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3", "large"], help="Modèle Whisper")
     p_analyze.add_argument("--beam-size", type=int, default=DEFAULT_WHISPER_BEAM_SIZE, help="Faisceaux Whisper")
     p_analyze.add_argument("--no-gemini", action="store_true", help="Désactive Gemini")
@@ -1295,6 +1347,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_camp_show.add_argument("name", help="Nom campagne")
     p_camp_show.add_argument("--json", action="store_true", help="Sortie JSON")
     p_camp_show.set_defaults(func=cmd_campaign)
+    from tools.commands.campaign_run import campaign_status, read_campaign_words, run_campaign
+
+    p_camp_run = p_camp_sub.add_parser("run", help="Lance ou reprend une production de campagne.")
+    p_camp_run.add_argument("profile", help="Profil de campagne")
+    p_camp_run.add_argument("run_id", help="Identifiant du lot")
+    p_camp_run.add_argument("--source", action="append", help="Vidéo ou URL, répétable")
+    p_camp_run.add_argument("--count", type=int, help="Nombre minimal d’exports")
+    p_camp_run.set_defaults(func=run_campaign, json=True)
+    p_status = p_camp_sub.add_parser("status", help="Lit la dernière étape enregistrée pour chaque source.")
+    p_status.add_argument("run_id", help="Identifiant du lot")
+    p_status.set_defaults(func=campaign_status, json=True)
+    p_camp_words = p_camp_sub.add_parser("words", help="Affiche les mots horodatés d’une fenêtre de curation.")
+    p_camp_words.add_argument("request", help="Chemin vers request.json")
+    p_camp_words.add_argument("--start", type=float, required=True)
+    p_camp_words.add_argument("--end", type=float, required=True)
+    p_camp_words.set_defaults(func=read_campaign_words, json=True)
     p_camp.set_defaults(func=cmd_campaign)
 
     # 13. Commande detect-subs
@@ -1355,17 +1423,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--plan", default=None, help="Chemin d'un plan.json produit par shortform-curator pour valider/reprendre")
     p_curate.add_argument("--fix", action="store_true", help="Applique curate-fix automatiquement sur --plan avant validation")
     p_curate.add_argument("--count", "-c", type=int, default=5, help="Nombre de shorts qualifiés à retenir (défaut: 5)")
-    p_curate.add_argument("--min-duration", type=float, help="Durée minimale d'un short (12 s par défaut, selon la campagne)")
-    p_curate.add_argument("--max-duration", type=float, help="Plafond de durée (30 s en podcast, 60 s en divertissement ou auto par défaut)")
+    p_curate.add_argument("--min-duration", type=float, help="Durée minimale d'un short imposée par le brief ou la commande")
+    p_curate.add_argument("--max-duration", type=float, help="Plafond de durée imposé par le brief ou la commande")
     p_curate.add_argument("--campaign", default=None, help="Profil de campagne ou sponsor (ex: ladbible_snack_wars)")
-    p_curate.add_argument("--genre", default="auto", choices=["auto", "podcast", "entertainment", "tv_show", "talk_show"], help="Genre éditorial de la vidéo")
+    p_curate.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial de la vidéo")
     p_curate.add_argument("--transcript", default=None, help="Chemin vers le transcript JSON existant")
     p_curate.add_argument("--model", default=DEFAULT_WHISPER_MODEL, choices=["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3", "large"], help="Modèle Whisper si transcription requise")
     p_curate.add_argument("--prompt", default=None, help="Noms propres et termes probables dans la source")
     p_curate.add_argument("--lang", default=None, help="Langue fixe. Par défaut, transcription multilingue.")
     p_curate.add_argument("--use-yt-subs", action="store_true", help="Autorise l'utilisation d'un fichier .json3 YouTube au lieu de Whisper")
     p_curate.add_argument("--render", action="store_true", help="Enchaîne automatiquement le rendu batch si --plan est validé")
-    p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage si --render (None = défaut campagne)")
+    p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage si --render (None = défaut campagne)")
     p_curate.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré si --render")
     p_curate.add_argument("--podcast", action="store_true", help="Active le mode podcast si --render")
     p_curate.add_argument("--sub-template", choices=list(SUBTITLE_TEMPLATES.keys()), default="karaoke", help="Style de sous-titres si --render")
@@ -1451,6 +1519,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_studio = subparsers.add_parser("podcast-studio", help="Ouvre le banc de revue podcast FastAPI sur localhost.")
     p_studio.add_argument("--port", type=int, default=8765)
     p_studio.set_defaults(func=serve_podcast)
+
+    for command in (p_auto, p_render, p_batch, p_analyze, p_curate):
+        command.add_argument("--framing-focus", choices=FRAMING_FOCUS_CHOICES,
+                             help="Priorité de cadrage : suivi du locuteur, scène entière ou réglage automatique")
 
     return parser
 

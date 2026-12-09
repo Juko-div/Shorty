@@ -500,6 +500,7 @@ class KineticSubtitleRenderer:
         start: float = 0.0,
         duration: Optional[float] = None,
         reframe: bool = False,
+        excluded_intervals=(),
     ) -> bool:
         """
         Rend le flux RGBA Kinetic Stack directement vers FFmpeg via stdin rawvideo (zéro PNG sur disque).
@@ -578,7 +579,10 @@ class KineticSubtitleRenderer:
                 try:
                     for i in range(total_frames):
                         t = i / self.fps
-                        elements = self.get_frame_elements(plan, t)
+                        elements = (
+                            [] if any(left <= t < right for left, right in excluded_intervals)
+                            else self.get_frame_elements(plan, t)
+                        )
                         if not elements:
                             raw_bytes = empty_bytes
                         else:
