@@ -66,7 +66,10 @@ def _enrich_source_speakers(args, video_path, transcript_data, campaign):
     focus = resolve_framing_focus(args, campaign)
     campaign_pack = getattr(args, "curation_directory", None) is not None
     if focus == "scene" or (campaign_pack and args.genre != "podcast" and focus != "speaker"):
-        transcript_data["speaker_analysis"] = {"status": "not_requested"}
+        has_source_speakers = any(word.get("speaker") for word in transcript_data.get("words", []))
+        transcript_data["speaker_analysis"] = {
+            "status": "provided_by_transcriber" if has_source_speakers else "not_requested"
+        }
         return
     with redirect_stdout(sys.stderr) if getattr(args, "json", False) else nullcontext():
         enrich_speaker_timeline(video_path, transcript_data)

@@ -1,34 +1,28 @@
 # Runbook Shorty AI
 
-## Parcours d’une campagne
+## Parcours par défaut
 
-1. **Brief et source** — consigner les médias autorisés, le quota et les exigences explicites dans le profil.
-2. **Analyse** — préparer les mots horodatés et les images nécessaires à la sélection.
-3. **Curation** — choisir les coupes selon le format et justifier l’accroche, la progression et la fin dans le plan.
-4. **Validation** — contrôler la source, les bornes et les contraintes explicites avant l’encodage.
-5. **Rendu** — appliquer le cadrage et les sous-titres adaptés au master. Sur une source déjà sous-titrée, vérifier la largeur du texte et la présence d’une deuxième couche dès le premier export.
-6. **Livraison** — contrôler image, son, légendes et nombre de MP4 prêts.
+1. Identifie la source et le brief, puis lance campaign run avec le profil, la source et le nombre demandé.
+2. Traite les demandes éditoriales retournées par Shorty, puis reprends le même lot.
+3. Livre les exports validés et indique les éventuels clips bloqués.
 
-### Décisions à prendre avant le rendu
-
-- Lis le brief et regarde ce qui attire réellement l’attention sur la source. Pour une réponse de podcast, ouvre sur la réplique qui crée une attente et garde la nuance qui la satisfait. Pour une recette, ouvre sur le geste ou la transformation et laisse voir le résultat. Utilise le repère de durée du profil pour départager deux coupes aussi bonnes.
-- Choisis le cadrage selon ce que le spectateur doit voir. Si l’expression ou la parole porte le passage, privilégie le locuteur. Si le geste, le plat, un échange entre plusieurs personnes ou le texte incrusté porte le passage, préserve la composition. Un changement de voix ne justifie une coupe caméra que si l’attention change aussi.
-- Consigne les demandes particulières dans le profil. Utilise les préférences éditoriales pour orienter la sélection et les bornes de durée pour les exigences explicites du brief. Si un lot est sous quota, indique les angles ou passages encore exploitables avant de demander un autre média.
-- En cas de défaut, reprends à la première étape concernée. Une mauvaise accroche relève du plan, un sujet rogné du cadrage, une légende manquante de la publication. Réutilise les étapes déjà valides. Pendant une campagne, réserve les diagnostics et rendus supplémentaires au problème observé.
+Le moteur enchaîne acquisition, transcription, validation du plan, rendu et QA. N'exécute une commande isolée que si le lot remonte un problème précis ou si la demande porte sur une étape seule. Les sections détaillées servent de référence selon l'étape. En mode automatique, cadre le sujet si l'action reste lisible. Garde le plan large avec bandes noires si nécessaire. Le flou de fond se choisit sur demande.
 
 ## Lancer ou reprendre un lot de campagne
 
-Une fois le profil prêt, donne les vidéos et le nombre minimal au moteur.
+Pour une nouvelle campagne, mets les réglages dans campaigns/<id>/profile.json et les médias dans campaigns/<id>/input/. Tu peux énumérer des fichiers dans inputs (chemins relatifs au profil) et des liens dans source_urls. Sans liste, Shorty découvre les vidéos dans le dossier input de cette campagne. Les sources données via --source prennent la priorité. Les profils campaigns/<id>.json restent utilisables. L'état du lot et ses exports restent dans output/<lot>/.
+
+Une fois le profil prêt, indique le nombre minimal au moteur.
 
 ~~~powershell
 & ./.venv/Scripts/python.exe shorty.py campaign run hunter_vess hunter_vess_reels --source 'https://www.youtube.com/watch?v=aYRzWlX4kNY' --source './input/autre_video.mp4' --count 10
 ~~~
 
-Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Une reprise conserve le pack et les contraintes de sa création. Pour appliquer un nouveau brief ou de nouvelles consignes de curation à la même source, démarre un lot avec un nouvel identifiant. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
+Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Une reprise conserve le pack et utilise la copie du profil enregistrée pour le lot. Les anciens lots sans copie figent le profil courant à leur première reprise. Pour appliquer un nouveau brief ou de nouvelles consignes de curation à la même source, démarre un lot avec un nouvel identifiant. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
 
 La réponse structurée indique le nombre de clips prêts, les chemins absolus des MP4 validés dans `exports` et les actions éditoriales attendues. Les détails sont dans `output/<lot>/.campaign.log`.
 
-Pendant le traitement ou après une interruption, `shorty.py campaign status IDENTIFIANT` lit le dernier état enregistré, le nombre validé et les erreurs de chaque source. `in_progress` indique la dernière étape commencée. Une interruption peut laisser cet état sur disque. Reprends avec `shorty.py campaign run PROFIL IDENTIFIANT`. Pour un échec FFmpeg, consulte `details` et le journal du lot. Pour un échec de contrôle qualité, `qa_errors` donne les motifs par MP4.
+Pendant le traitement ou après une interruption, `shorty.py campaign status IDENTIFIANT` lit le dernier état enregistré, le nombre validé et les erreurs de chaque source. `in_progress` indique la dernière étape commencée. Une interruption peut laisser cet état sur disque. Reprends avec `shorty.py campaign run PROFIL IDENTIFIANT`. Un échec de rendu sur un clip laisse les autres avancer. Consulte render_errors ou qa_errors pour les seuls fichiers touchés. Une reprise réutilise les exports dont le manifeste est encore valide. Les rejets de durée sont signalés dans duration_rejections : révise la coupe ou écarte le clip, sans relancer l’encodage de la même coupe. Ouvre le journal seulement si le résultat ne suffit pas à résoudre un blocage.
 
 ### Attendre le résultat dans un chat Codex actif
 
@@ -53,7 +47,7 @@ while (result.session_id != null) {
 text({ exit_code: result.exit_code, output: output.join("") });
 ~~~
 
-Quand l’appel retourne un identifiant de cellule, attends cette même cellule avec `functions.wait`, par fenêtres de 60 secondes maximum. Si la fenêtre expire, continue d’attendre la cellule. Le code dans la cellule gère lui-même les attentes du processus. Les arguments de la commande et les autorisations éventuelles suivent les règles habituelles de l’environnement.
+Quand l’appel retourne un identifiant de cellule, attends cette même cellule avec `functions.wait`, par fenêtres de 60 secondes maximum. Fais un point sur un changement utile et évite les sondages parallèles du journal. Si la fenêtre expire, continue d’attendre la cellule. Le code dans la cellule gère lui-même les attentes du processus. Les arguments de la commande et les autorisations éventuelles suivent les règles habituelles de l’environnement.
 
 - `awaiting_decisions` indique une demande de curation ou de sous-titres. Traite la demande dans `sources`, puis reprends le même lot.
 - `failed` indique un blocage. Lis l’étape et le message dans `sources`, puis le journal si nécessaire.
@@ -143,7 +137,7 @@ $shortyPlan = $shortyPack.plan_destination
 
 - La réponse donne `request_path`, `curator_prompt_path`, `curation_view_path`, `transcript_path` et `plan_destination`. `curation_requested` signifie que le pack est prêt pour le curateur. La vidéo finale vient après `batch`.
 - Le champ `genre` du profil choisit le format éditorial. Utilise `trailer` pour une bande-annonce, `comedy` pour de l’humour et `auto` pour une source mixte. Sans repère de campagne, le podcast vise environ 20 s et les autres formats ont un repère souple de 15 à 60 s. Seules les bornes demandées par le brief ou la commande limitent les coupes dans la durée disponible. Le champ `default_mode` règle séparément le cadrage.
-- Whisper transcrit localement sur la chronologie source. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
+- Shorty transcrit sur la chronologie source dans cet ordre : Scribe v3, Groq Whisper Large v3, piste YouTube JSON3 exploitable, puis Whisper local. Les API sont utilisées si leur clé est présente dans l’environnement ou dans .env (ELEVENLABS_API_KEY et GROQ_API_KEY). SHORTY_LOCAL_STT=1 désactive les appels de transcription cloud et le repli automatique YouTube. Groq est sauté si l’audio compressé dépasse 25 Mo. La vue de curation affiche les repères sonores de Scribe quand ils sont disponibles. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
 - Si un plan approuvé existe déjà pour cette source et ces contraintes, valide-le et saute directement au rendu ou à la reprise du clip demandé. Conserve le plan et son transcript ensemble. Utilise `curate VIDEO --transcript TRANSCRIPT` pour préparer un pack à partir d’une transcription locale choisie. `auto VIDEO` prépare également un pack.
 
 ### 2. Déléguer la sélection éditoriale

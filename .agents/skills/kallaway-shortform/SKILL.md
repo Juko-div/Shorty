@@ -34,15 +34,16 @@ Puisqu'on ne contrôle pas le tournage, le "hook" en clipping vient de **l'endro
 
 ## Titre à l’écran
 
-Quand le format affiche un titre, traite-le comme une accroche que le spectateur lit avant de connaître l’histoire. Le titre indique un détail concret et laisse une question précise que le clip résout.
+Quand le format affiche un titre, écris une accroche qu'on comprend d'un coup d'œil. Fais sentir qu'il se passe quelque chose de précis et donne envie de voir comment ça tourne. Garde le détail qui pique la curiosité et laisse la chute à la vidéo.
 
-1. Pars de la chute réelle. Repère la surprise, la contradiction, le risque ou le contraste que l’extrait permet de promettre.
-2. Compare deux ou trois formulations qui testent des angles distincts. Selon le passage, ouvre sur une croyance renversée, un détail inhabituel, un enjeu concret ou une question dont la réponse a de la valeur.
-3. Lis le titre à froid avec les deux premières secondes. Garde la version qui donne envie de connaître la suite, ajoute quelque chose à l’ouverture et tient sa promesse dans le clip. Refuse le résumé plat, la répétition de la première phrase et toute exagération. Une citation convient si elle crée à elle seule cette curiosité.
+1. Repère le geste, l'objet, la réplique ou le contraste qui rend ce passage différent des autres.
+2. Essaie deux ou trois angles. En humour ou en divertissement, écris comme dans une réaction spontanée : une taquinerie légère, une absurdité relevée ou une formule complice. Moque-toi de la situation ou du décalage. Pour une scène sérieuse, un témoignage ou un trailer, adapte le ton à l'enjeu et garde la tension ou l'émotion de la scène.
+3. Lis l'accroche avec les deux premières secondes. Si elle pourrait servir à plusieurs clips du lot, réécris-la autour d'un détail propre à celui-ci. Évite le résumé, la question vague, le ton trop formel et la promesse exagérée. Alterne affirmations, réactions et questions selon le passage.
+4. Choisis en général un emoji rendu en style Apple quand il ajoute une réaction ou un indice. Deux au maximum, zéro si ça alourdit le titre ou détonne avec la scène. Privilégie les visages de réaction : rire ou fou rire (😂, 🤣), étonnement (😮, 😳, 🤯), regard de côté (😒), ou les yeux (👀). 💀 peut servir pour un gag et 🔥 pour un moment fort. Évite les emojis d'objets comme 📱 : on cherche une réaction à la scène. Évite les suites décoratives.
 
-Écris dans la langue du public de la campagne, en **2 à 6 mots et 42 caractères maximum** sauf règle plus stricte. Dans `title_reason`, nomme la curiosité créée et l’instant ou la réponse qui la satisfait. Si l’impact dépend d’un chiffre inventé, d’une généralisation ou d’une promesse que l’extrait ne tient pas, reprends l’angle avant de valider. Écarte les titres dupliqués dans le même lot. Vérifie le format et les réglages de rendu dans `request.json` pour savoir si le titre apparaît. Quand l’écran reste sans titre, `hook_title` garde son rôle de libellé interne.
+Exemples : « Midgame Nose Hair Check 💀 » pour le gag de la tondeuse, « She Took Over His Story 👀 » pour le défi story, « Which Birthday Text Wins? 👀 » quand deux invitations déclenchent des réactions différentes.
 
-Dans *Two Birthday Texts*, les deux invitations conduisent à la réaction de Lily. **Which Birthday Text Gets Her Excited?** pose une question concrète que la scène résout. *Two Birthday Texts* identifie la scène et convient comme libellé interne.
+Écris dans la langue du public, en **2 à 6 mots hors emojis et 42 caractères maximum, emojis compris**, sauf règle plus stricte. Dans title_reason, nomme le détail qui crée la curiosité et le moment qui tient la promesse. Écarte les titres dupliqués. Quand l'écran reste sans titre, utilise un libellé interne court et clair.
 
 ---
 

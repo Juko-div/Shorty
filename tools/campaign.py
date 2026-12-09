@@ -21,6 +21,10 @@ def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
     if p.exists() and p.is_file():
         return p
     
+    for folder in (p, CAMPAIGNS_DIR / campaign_identifier):
+        if (folder / "profile.json").is_file():
+            return folder / "profile.json"
+
     cand = CAMPAIGNS_DIR / f"{campaign_identifier}.json"
     if cand.exists():
         return cand
@@ -37,6 +41,24 @@ def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
         return matches[0]
 
     return None
+
+def campaign_sources(profile):
+    """Resolve a new lot's local paths relative to the original profile."""
+    path = Path(profile["_file_path"])
+    inputs = profile.get("inputs", [])
+    urls = profile.get("source_urls", [])
+    if any(not isinstance(items, list) or any(not isinstance(item, str) or not item.strip() for item in items)
+           for items in (inputs, urls)):
+        raise ValueError("inputs et source_urls doivent contenir des listes de chemins ou de liens.")
+    sources = [str((path.parent / item).resolve()) for item in inputs] + urls
+    if not sources and path.name == "profile.json":
+        root = path.parent / "input"
+        extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".ts"}
+        sources = [str(item.resolve()) for item in sorted(root.rglob("*"))
+                   if item.is_file() and item.suffix.lower() in extensions
+                   and not any(part.startswith(".") for part in item.relative_to(root).parts)]
+    return sources
+
 
 def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
     """Charge un profil de campagne JSON."""

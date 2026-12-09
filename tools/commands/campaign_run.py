@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from filelock import FileLock
 
-from tools.campaign import load_campaign_profile
+from tools.campaign import campaign_sources, get_campaign_path, load_campaign_profile
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
@@ -28,7 +28,7 @@ def _acquire(source, folder):
         from tools.downloader import download_youtube_video
 
         folder.mkdir(parents=True, exist_ok=True)
-        video = Path(download_youtube_video(source, folder, max_height=720, subtitles=False))
+        video = Path(download_youtube_video(source, folder, max_height=720))
     else:
         from tools.cli import resolve_video_path
 
@@ -54,8 +54,16 @@ def _failure(error, stage):
             "details": lines[-8:]}
 
 
+def _integrity_retries(qa_errors):
+    integrity = ("Fichier vidéo anormalement petit", "Métadonnées vidéo illisibles",
+                 "Impossible de lire les métadonnées", "Échec du contrôle audio/vidéo")
+    return {name for name, errors in qa_errors.items()
+            if any(error.startswith(integrity) for error in errors)
+            and not any(error.startswith("Durée") for error in errors)}
+
+
 def _advance(job, folder, profile, target, persist):
-    from tools.cli import build_parser
+    from tools.cli import build_parser, write_batch_publication
     from tools.curation import autofix_curated_plan, load_curated_plan
     from tools.manifest import get_cached_file_digest
 
@@ -63,6 +71,8 @@ def _advance(job, folder, profile, target, persist):
     campaign = profile["_file_path"]
     pack = folder / "curation"
     plan = pack / "plan.json"
+    if "retry_exports" not in job:
+        job["retry_exports"] = sorted(_integrity_retries(job.get("result", {}).get("qa_errors", {})))
     if not job.get("video") or not Path(job["video"]).is_file():
         _set_stage(job, "download", persist)
         job["video"] = _acquire(job["source"], folder / "media")
@@ -74,23 +84,52 @@ def _advance(job, folder, profile, target, persist):
         args = command.parse_args(["analyze", video, "--campaign", campaign, "--count", str(target)])
         args.curation_directory = pack
         args.func(args)
+    curation_request = {
+        "status": "curation_requested", "prompt": str(pack / "curator_prompt.md"),
+        "view": str(pack / "curation_view.md"), "request": str(pack / "request.json"),
+        "plan": str(plan),
+    }
     if not plan.is_file():
-        return {"status": "curation_requested", "prompt": str(pack / "curator_prompt.md"),
-                "view": str(pack / "curation_view.md"), "plan": str(plan)}
+        return curation_request
 
     _set_stage(job, "validation", persist)
     request = json.loads((pack / "request.json").read_text(encoding="utf-8"))
     if request["source_sha256"] != get_cached_file_digest(video):
         raise ValueError("La source a changé depuis sa préparation.")
+    try:
+        decision = json.loads(plan.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return {**curation_request, "diagnostics": [{"code": "PLAN_UNREADABLE", "message": str(error)}]}
+    reviewer = decision.get("reviewer") if isinstance(decision, dict) else None
+    if (not isinstance(reviewer, dict) or reviewer.get("role") != "shortform-curator"
+            or not str(reviewer.get("name") or "").strip() or decision.get("status") != "approved"):
+        return {**curation_request, "diagnostics": [{"code": "PLAN_NOT_APPROVED",
+                "message": "Le curateur doit approuver et signer le plan avant le rendu."}]}
     review = autofix_curated_plan(plan_path=plan, video_path=video, write_back=True,
                                    min_duration=profile.get("min_duration"),
                                    max_duration=profile.get("max_duration"))
     if not review["valid_after_fix"]:
-        diagnostics = [d["code"] for d in review["remaining_diagnostics"][:6]]
-        return {"status": "curation_requested", "plan": str(plan),
-                "prompt": str(pack / "curator_prompt.md"), "diagnostics": diagnostics}
+        diagnostics = []
+        for issue in review["remaining_diagnostics"]:
+            if issue.get("severity") == "warning":
+                continue
+            index = issue.get("clip_index")
+            diagnostics.append({"clip": index + 1 if index is not None else None,
+                                "code": issue["code"], "message": issue["message"]})
+        return {**curation_request, "diagnostics": diagnostics[:6]}
     clips, _ = load_curated_plan(plan, video, minimum=profile.get("min_duration") or 0,
                                   maximum=profile.get("max_duration") or float("inf"))
+    seen_bounds = {}
+    duplicates = []
+    for index, clip in enumerate(clips, 1):
+        bounds = (round(clip["start"], 3), round(clip["end"], 3))
+        if bounds in seen_bounds:
+            duplicates.append({"clip": index, "code": "DUPLICATE_CLIP",
+                               "message": f"Mêmes bornes que le clip {seen_bounds[bounds]}. Choisissez un autre passage."})
+        else:
+            seen_bounds[bounds] = index
+    if duplicates:
+        return {**curation_request, "diagnostics": duplicates[:6]}
     style = profile.get("sub_template") or "simple"
     if style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
         aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
@@ -103,19 +142,49 @@ def _advance(job, folder, profile, target, persist):
                 "plan": str(plan)}
 
     output = folder / "clips"
+    retry_exports = set(job["retry_exports"])
+    previous_duration_rejections = {
+        tuple(entry["bounds"]): entry["errors"]
+        for entry in job.get("duration_blocks", [])
+    }
+    duration_blocked = {}
+    clip_bounds = {}
+    for i, clip in enumerate(clips, 1):
+        name = f"{folder.name}_{i:03d}.mp4"
+        clip_bounds[name] = (clip["start"], clip["end"])
+        if clip_bounds[name] in previous_duration_rejections:
+            duration_blocked[i] = previous_duration_rejections[clip_bounds[name]]
     _set_stage(job, "render", persist)
     args = command.parse_args(["batch", video, "--campaign", campaign, "--clips", str(plan),
                                "--out-dir", str(output), "--workers", "1", "--skip-existing"])
     args.campaign_run = True
+    args.retry_exports = retry_exports
+    args.duration_blocked = duration_blocked
     args.prefix = folder.name
-    args.func(args)
-    _set_stage(job, "qa", persist)
-    report = audit_exports_folder(output, campaign)
+    batch = args.func(args)
+    rendered = {Path(item["file"]).name: item for item in batch["records"]}
+    render_errors = {f"{folder.name}_{i:03d}.mp4": error for i, error in batch["render_errors"].items()}
     expected = {f"{folder.name}_{i:03d}.mp4" for i in range(1, len(clips) + 1)}
-    ready = {item["name"] for item in report["clips"] if item["passed"]} & expected
-    qa_errors = {item["name"]: item["errors"] for item in report["clips"]
-                 if item["name"] in expected and not item["passed"]}
-    return {"qa_errors": qa_errors, "status": "completed" if ready == expected else "qa_failed",
+    _set_stage(job, "qa", persist)
+    blocked_names = {f"{folder.name}_{i:03d}.mp4": errors for i, errors in duration_blocked.items()}
+    report = audit_exports_folder(
+        output, campaign, include_names=expected & rendered.keys(),
+        captions_for_qa={name: item["caption"] for name, item in rendered.items()},
+        expected_mode=args.mode,
+    )
+    ready = {item["name"] for item in report["clips"] if item["passed"]}
+    write_batch_publication(output, batch["title"], Path(video).stem, args.mode, args.sub_template,
+                            [item for name, item in rendered.items() if name in ready])
+    qa_errors = {**blocked_names, **{item["name"]: item["errors"] for item in report["clips"] if not item["passed"]}}
+    job["retry_exports"] = sorted(_integrity_retries(qa_errors) | (retry_exports & render_errors.keys()))
+    duration_rejections = {name: [message for message in errors if message.startswith("Durée")]
+                           for name, errors in qa_errors.items()
+                           if any(message.startswith("Durée") for message in errors)}
+    job["duration_blocks"] = [{"bounds": clip_bounds[name], "errors": errors}
+                              for name, errors in duration_rejections.items()]
+    return {"qa_errors": qa_errors, "render_errors": render_errors,
+            "duration_rejections": duration_rejections,
+            "status": "completed" if ready == expected else "qa_failed",
             "ready": len(ready), "expected": len(expected), "missing_or_invalid": sorted(expected - ready),
             "output": str(output), "exports": [str(output / name) for name in sorted(ready)]}
 
@@ -155,21 +224,16 @@ def campaign_status(args):
 
 
 def run_campaign(args):
-    profile = load_campaign_profile(args.profile)
     root = _run_root(args.run_id)
-    rules = profile.get("rules") or {}
-    if isinstance(rules, dict) and rules.get("watermark_required"):
-        watermark = profile.get("watermark")
-        file = watermark.get("file") if isinstance(watermark, dict) else watermark
-        if not file or not Path(file).is_file():
-            raise ValueError("Le profil exige un filigrane. Renseignez le fichier dans le profil.")
     root.mkdir(parents=True, exist_ok=True)
     state_path = root / ".campaign.json"
     with FileLock(str(root / ".campaign.lock"), timeout=0):
         if state_path.is_file():
             state = json.loads(state_path.read_text(encoding="utf-8"))
-            if state["profile"] != profile["_file_path"]:
-                raise ValueError("Ce lot appartient à un autre profil de campagne.")
+            if args.profile != state.get("profile_argument"):
+                selected = get_campaign_path(args.profile)
+                if selected is None or str(selected.resolve()) != state["profile"]:
+                    raise ValueError("Ce lot appartient à un autre profil de campagne.")
             if args.source and args.source != [job["source"] for job in state["jobs"]]:
                 known = [job["source"] for job in state["jobs"]]
                 if args.source[:len(known)] != known or len(set(args.source)) != len(args.source):
@@ -180,11 +244,25 @@ def run_campaign(args):
                     raise ValueError("--count doit être positif.")
                 state["target"] = args.count
         else:
-            sources = list(dict.fromkeys(args.source or profile.get("source_urls") or []))
+            profile = load_campaign_profile(args.profile)
+            sources = list(dict.fromkeys(args.source or campaign_sources(profile)))
             if not sources or not args.count or args.count < 1:
-                raise ValueError("Pour créer un lot, fournissez --source (ou source_urls dans le profil) et --count.")
-            state = {"profile": profile["_file_path"], "target": args.count,
-                     "jobs": [{"source": source} for source in sources]}
+                raise ValueError("Pour créer un lot, indiquez des sources de campagne et --count.")
+            state = {"profile": profile["_file_path"], "profile_argument": args.profile,
+                     "target": args.count, "jobs": [{"source": source} for source in sources]}
+        snapshot = root / ".campaign-profile.json"
+        if not state_path.is_file() or not snapshot.is_file():
+            if state_path.is_file():
+                profile = load_campaign_profile(args.profile)
+                state["profile_argument"] = args.profile
+            _save(snapshot, {key: value for key, value in profile.items() if key != "_file_path"})
+        profile = load_campaign_profile(str(snapshot))
+        rules = profile.get("rules") or {}
+        if isinstance(rules, dict) and rules.get("watermark_required"):
+            watermark = profile.get("watermark")
+            file = watermark.get("file") if isinstance(watermark, dict) else watermark
+            if not file or not Path(file).is_file():
+                raise ValueError("Filigrane obligatoire manquant. Vérifiez le chemin du profil du lot.")
         _save(state_path, state)
         results = []
         with (root / ".campaign.log").open("a", encoding="utf-8") as log:

@@ -258,6 +258,49 @@ def cmd_render(args):
     print(f"💾 Sauvegardée dans : {cap_file}")
     print("=" * 60 + "\n")
 
+def write_batch_publication(out_dir, camp_title, stem, mode, sub_template, records):
+    manifest_dir = out_dir / ".manifests"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    captions_file = manifest_dir / "captions_ready_to_post.json"
+    captions_file.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Génération du fichier Markdown unique de publication (captions, mentions, hashtags)
+    posts_md_file = out_dir / "POSTS.md"
+    md_lines = [
+        f"# {camp_title} — Publications prêtes à poster",
+        "",
+        f"> **Source** : `{stem}`  ",
+        f"> **Nombre d'exports** : {len(records)}  ",
+        f"> **Format** : `{mode}` | **Style sous-titres** : `{sub_template}`",
+        "",
+        "---",
+        ""
+    ]
+    for item in records:
+        c_idx = item.get("index", 1)
+        c_slug = item.get("slug", "")
+        c_title = item.get("title", "")
+        c_file = Path(item.get("file", "")).name
+        c_cap = item.get("caption", "").strip()
+
+        md_lines.append(f"## {c_idx:02d}. {c_title}")
+        md_lines.append(f"- **Fichier vidéo** : `{c_file}`")
+        if c_slug:
+            md_lines.append(f"- **Identifiant** : `{c_slug}`")
+        md_lines.append("")
+        md_lines.append("### 📋 Légende & Hashtags à copier-coller :")
+        md_lines.append("```text")
+        md_lines.append(c_cap)
+        md_lines.append("```")
+        md_lines.append("")
+        md_lines.append("---")
+        md_lines.append("")
+
+    with open(posts_md_file, "w", encoding="utf-8") as f:
+        f.write("\n".join(md_lines).strip() + "\n")
+
+    return posts_md_file
+
+
 def cmd_batch(args):
     """Exécute le rendu d'une liste complète d'extraits définie dans un fichier JSON."""
     video_path = resolve_video_path(args.video)
@@ -450,7 +493,8 @@ def cmd_batch(args):
             video_path, clip_start, clip_end, title if enable_title else None,
             render_params_for_manifest, editorial_plan=c.get("_editorial_plan"), edit_plan=edit_plan,
         )["identity_hash"]
-        if args.skip_existing and out_filename.is_file():
+        if (args.skip_existing and out_filename.is_file()
+                and out_filename.name not in getattr(args, "retry_exports", ())):
             try:
                 saved = json.loads(get_manifest_path(out_filename).read_text(encoding="utf-8"))
                 metadata = saved.get("metadata", {})
@@ -575,7 +619,28 @@ def cmd_batch(args):
             "caption": clip_caption
         }
 
-    if workers > 1:
+    render_errors = {}
+    camp_title = (campaign_data.get("name") if campaign_data else clean_topic_name(stem)) or stem
+    if getattr(args, "campaign_run", False):
+        import traceback
+
+        # The campaign only publishes entries after its QA pass.
+        write_batch_publication(out_dir, camp_title, stem, args.mode, args.sub_template, [])
+
+        rendered_files = []
+        for task in tasks:
+            if task[0] in getattr(args, "duration_blocked", {}):
+                continue
+            try:
+                rendered_files.append(_render_batch_clip(task))
+            except (RuntimeError, OSError, ValueError) as error:
+                index = task[0]
+                details = [line.strip() for line in str(error).splitlines() if line.strip()]
+                render_errors[index] = {"type": type(error).__name__, "details": details[-4:]}
+                print(f"[Shorty Batch] Clip {index:03d} en échec. Le reste du lot continue.")
+                traceback.print_exc()
+        return {"render_errors": render_errors, "records": rendered_files, "title": camp_title}
+    elif workers > 1:
         print(f"\n⚡ Rendu multi-threads actif : {workers} workers simultanés.")
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             rendered_files = list(executor.map(_render_batch_clip, tasks))
@@ -610,9 +675,6 @@ def cmd_batch(args):
         combined[item.get("slug", item.get("file"))] = item
     all_rendered = sorted(combined.values(), key=lambda x: x.get("index", 0))
 
-    with open(captions_file, "w", encoding="utf-8") as f:
-        json.dump(all_rendered, f, ensure_ascii=False, indent=2)
-
     # Migration/nettoyage des éventuels manifestes .manifest.json résiduels vers .manifests/
     for legacy_m in out_dir.glob("*.manifest.json"):
         try:
@@ -621,41 +683,7 @@ def cmd_batch(args):
         except Exception:
             pass
 
-    # Génération du fichier Markdown unique de publication (captions, mentions, hashtags)
-    posts_md_file = out_dir / "POSTS.md"
-    camp_title = (campaign_data.get("name") if campaign_data else clean_topic_name(stem)) or stem
-    md_lines = [
-        f"# {camp_title} — Publications prêtes à poster",
-        "",
-        f"> **Source** : `{stem}`  ",
-        f"> **Nombre d'exports** : {len(all_rendered)}  ",
-        f"> **Format** : `{args.mode}` | **Style sous-titres** : `{args.sub_template}`",
-        "",
-        "---",
-        ""
-    ]
-    for item in all_rendered:
-        c_idx = item.get("index", 1)
-        c_slug = item.get("slug", "")
-        c_title = item.get("title", "")
-        c_file = Path(item.get("file", "")).name
-        c_cap = item.get("caption", "").strip()
-
-        md_lines.append(f"## {c_idx:02d}. {c_title}")
-        md_lines.append(f"- **Fichier vidéo** : `{c_file}`")
-        if c_slug:
-            md_lines.append(f"- **Identifiant** : `{c_slug}`")
-        md_lines.append("")
-        md_lines.append("### 📋 Légende & Hashtags à copier-coller :")
-        md_lines.append("```text")
-        md_lines.append(c_cap)
-        md_lines.append("```")
-        md_lines.append("")
-        md_lines.append("---")
-        md_lines.append("")
-
-    with open(posts_md_file, "w", encoding="utf-8") as f:
-        f.write("\n".join(md_lines).strip() + "\n")
+    posts_md_file = write_batch_publication(out_dir, camp_title, stem, args.mode, args.sub_template, all_rendered)
 
     if getattr(args, "json", False):
         print(json.dumps({
@@ -811,7 +839,8 @@ def cmd_campaign(args):
     is_json = getattr(args, "json", False)
     if action == "list":
         CAMPAIGNS_DIR.mkdir(parents=True, exist_ok=True)
-        files = list(CAMPAIGNS_DIR.glob("*.json"))
+        scoped = {path.parent.name: path for path in CAMPAIGNS_DIR.glob("*/profile.json")}
+        files = sorted([*scoped.values(), *(path for path in CAMPAIGNS_DIR.glob("*.json") if path.stem not in scoped)])
         campaigns_list = []
         for f in files:
             try:
@@ -819,7 +848,7 @@ def cmd_campaign(args):
                     data = json.load(jf)
                 if isinstance(data, dict):
                     campaigns_list.append({
-                        "id": f.stem,
+                        "id": f.parent.name if f in scoped.values() else f.stem,
                         "name": data.get("name", "Sans nom"),
                         "sponsor": data.get("sponsor", "N/A"),
                         "type": "profile"

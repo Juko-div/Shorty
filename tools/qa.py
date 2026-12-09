@@ -142,6 +142,7 @@ def audit_export_clip(
     check_ffmpeg: bool = True,
     contact_sheet_dir: Optional[Union[str, Path]] = None,
     samples: int = 6,
+    expected_mode: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Audite un clip vidéo exporté (intégrité, durée, ratio, audio, frames noires, légende).
@@ -186,6 +187,13 @@ def audit_export_clip(
 
             if width == 0 or height == 0:
                 errors.append("Métadonnées vidéo illisibles (largeur/hauteur = 0).")
+            elif expected_mode is not None or campaign_data:
+                from tools.layout_specs import resolve_format_id
+
+                mode = resolve_format_id(expected_mode or (campaign_data or {}).get("default_mode") or "full")
+                expected_ratio, layout = (1, "1:1") if mode == "square" else (9 / 16, "9:16")
+                if abs(ratio - expected_ratio) > 0.02:
+                    errors.append(f"Ratio incompatible avec le format {mode} ({width}x{height}, attendu {layout}).")
             elif ratio > 0.70:
                 warnings.append(f"Format non vertical détecté ({width}x{height}, ratio={ratio:.2f}).")
 
@@ -269,6 +277,10 @@ def audit_exports_folder(
     check_ffmpeg: bool = True,
     generate_sheets: bool = False,
     samples: int = 6,
+    *,
+    include_names: Optional[set[str]] = None,
+    captions_for_qa: Optional[Dict[str, str]] = None,
+    expected_mode: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Audite un dossier d'exports complet (tous les .mp4 + POSTS.md + captions_ready_to_post.json)
@@ -313,6 +325,8 @@ def audit_exports_folder(
         folder_warnings.append("Fichier captions_ready_to_post.json absent.")
 
     mp4_files = [single_file] if single_file is not None else sorted(path for path in target.glob("*.mp4") if not path.name.startswith(".") and not path.name.endswith(".part.mp4"))
+    if include_names is not None:
+        mp4_files = [path for path in mp4_files if path.name in include_names]
     if not mp4_files:
         return {
             "status": "failed",
@@ -329,7 +343,10 @@ def audit_exports_folder(
     sheet_dir = (target / ".qa_sheets") if generate_sheets else None
     clip_reports = []
     for mp4 in mp4_files:
-        cap_text = captions_map.get(mp4.stem) if found_cap_file else None
+        if captions_for_qa is not None:
+            cap_text = captions_for_qa.get(mp4.name)
+        else:
+            cap_text = captions_map.get(mp4.stem) if found_cap_file else None
         report = audit_export_clip(
             video_path=mp4,
             campaign_data=campaign_data,
@@ -337,6 +354,7 @@ def audit_exports_folder(
             check_ffmpeg=check_ffmpeg,
             contact_sheet_dir=sheet_dir,
             samples=samples,
+            expected_mode=expected_mode,
         )
         clip_reports.append(report)
 

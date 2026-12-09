@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
 
 from tools.boundary import load_all_words
-from tools.curation import file_digest
+from tools.curation import file_digest, title_counts
 
 # Mots de liaison ou conjonctions interdites en fin de clip (signe de réponse tronquée)
 DANGLING_END_WORDS = {
@@ -76,7 +76,7 @@ def diagnose_clip(
 
     # 2. Contrôle du titre d'accroche (hook_title)
     title = str(clip.get("hook_title", "")).strip()
-    words_in_title = title.split()
+    word_count, emoji_count = title_counts(title)
     if len(title) > 42:
         diagnostics.append({
             "clip_index": clip_index,
@@ -84,15 +84,23 @@ def diagnose_clip(
             "field": "hook_title",
             "value": title,
             "message": f"Le titre dépasse 42 caractères ({len(title)} car.). Il risque de masquer la vidéo ou d'être tronqué.",
-            "suggestion": "Raccourcir à une accroche percutante de 4 à 6 mots."
+            "suggestion": "Raccourcir à une accroche de 2 à 6 mots hors emojis."
         })
-    if not (2 <= len(words_in_title) <= 6):
+    if not (2 <= word_count <= 6):
         diagnostics.append({
             "clip_index": clip_index,
             "code": "TITLE_WORD_COUNT_INVALID",
             "field": "hook_title",
             "value": title,
-            "message": f"Le titre doit compter entre 2 et 6 mots ({len(words_in_title)} mots détectés)."
+            "message": f"Le titre doit compter entre 2 et 6 mots hors emojis ({word_count} mots détectés)."
+        })
+    if emoji_count > 2:
+        diagnostics.append({
+            "clip_index": clip_index,
+            "code": "TITLE_TOO_MANY_EMOJIS",
+            "field": "hook_title",
+            "value": title,
+            "message": f"Le titre accepte deux emojis au maximum ({emoji_count} détectés)."
         })
 
     # 3. Contrôle des bornes temporelles
