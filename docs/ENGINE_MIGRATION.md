@@ -147,3 +147,11 @@ La commande [batch --save-project](SHORTY3_ENGINE.md#reprendre-une-coupe-de-camp
 **Limites et retour** — Aucun essai de reprise, test, rendu, contrôle éditorial ou mesure de performance dans cette livraison. Relecture du code uniquement. Conserver les fichiers initiaux et lancer le parcours habituel sans les options d’import. L’empreinte de rendu existante couvre tous les modules Python de tools. Une modification de ces fichiers peut donc déclencher de nouveaux rendus même sans modification visuelle. L’import ne calcule pas cette empreinte et ne crée pas de reçu de livraison.
 
 À vérifier ultérieurement sur des copies, une coupe native sans effets, un brouillon avec titre temporaire, le refus sans création du fichier en cas d’écart, la durée après réouverture, l’absence de doublon audio ou de mots et la conservation des fichiers de campagne. Comparer aussi les anciennes décisions de titre et de fondu sur les modes historiques.
+
+## Piste de sous-titres indépendante
+
+**Décision** — Une piste dédiée dans le projet v1 garde le texte audité, les instants locaux et le style. Les mots source restent distincts. Le SDK réutilise le contrôle de révision et les instantanés du projet. La restauration ciblée reprend uniquement cette piste. Les campagnes et le calcul du cadrage restent inchangés. Voir le [guide CLI et Python](SHORTY3_ENGINE.md#sous-titres-modifiables).
+
+**Rendu** — Un seul fichier ASS temporaire après composition, avec les dimensions du projet comme référence. Les fenêtres conservent la phase des animations. La revue visuelle inclut le module de sous-titres dans sa clé. L’écoute isolée exclut la piste. Par prudence, la présence de la piste désactive le cache de scènes pour l’export. Cela peut coûter du temps lors des révisions. Aucune mesure disponible.
+
+**État** — Relecture statique uniquement. Aucun test, rendu, contrôle visuel ou gain mesuré. À vérifier ultérieurement sur copie, la concordance de l’aperçu et de l’export, les accents et caractères spéciaux, les animations en milieu de phrase, le masquage, la correction sans retranscription, la restauration après changement de titre et l’identité du son. Pour revenir à un document sans cette extension, restaurer uniquement les sous-titres depuis une révision sans piste. Masquer la piste la conserve dans le fichier.

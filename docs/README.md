@@ -2,7 +2,7 @@
 
 **Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — [Priorité au modèle objet et au montage versionné](ROADMAP.md). [Coupe avec audio et titre modifiable](SHORTY3_ENGINE.md#coupe-et-titre-depuis-la-cli-et-python) implémentée en Python et CLI, sans exécution de validation. L’[import d’une coupe de campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit et reste à vérifier en exécution. Les [mesures de reprise sous batch](ENGINE_MIGRATION.md) portent sur deux vidéos locales. La vérification de bout en bout sous `campaign run` est suspendue. La coupe manuelle du duo reste à écouter avant livraison.
+**Où on en est** — La [piste de sous-titres modifiable](SHORTY3_ENGINE.md#sous-titres-modifiables) est écrite dans le SDK et la CLI. Son rendu reste à vérifier. [Priorité au modèle objet et au montage versionné](ROADMAP.md). [Coupe avec audio et titre modifiable](SHORTY3_ENGINE.md#coupe-et-titre-depuis-la-cli-et-python) implémentée en Python et CLI, sans exécution de validation. L’[import d’une coupe de campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit et reste à vérifier en exécution. Les [mesures de reprise sous batch](ENGINE_MIGRATION.md) portent sur deux vidéos locales. La vérification de bout en bout sous `campaign run` est suspendue. La coupe manuelle du duo reste à écouter avant livraison.
 
 ## Retrouver la bonne information
 

@@ -62,6 +62,58 @@ Le projet conserve les bornes approuvées et les bornes issues de la préparatio
 - La commande refuse les révisions duo, les montages complexes, les sources muettes, les références externes non prises en charge et les cadrages qui nécessiteraient une vidéo d’analyse. Conserver alors la commande de campagne habituelle. `project import-selection` garde son rôle d’import des bornes initiales.
 - Le projet enregistre l’origine, les réglages retenus et les écarts au moment de la conversion. Ces informations historiques ne sont pas actualisées quand on modifie le titre. Aucun MP4 n’est demandé par cette commande. Le projet dépend encore des fichiers locaux.
 
+## Sous-titres modifiables
+
+La piste de sous-titres appartient au projet. Ses corrections n’altèrent ni les mots source ni la légende de publication. Elle est superposée après la composition vidéo, sans bande réservée au texte. Un export vidéo reste nécessaire pour produire un nouveau MP4. Cette livraison a fait l’objet d’une relecture statique uniquement.
+
+### Reprendre une coupe
+
+Pour une coupe importée contenant des mots horodatés, commencer par créer la piste. Pour un projet qui en possède déjà une, commencer par la consulter. Exemple depuis la racine du dépôt, en supposant une révision initiale 0 et un premier élément identifié par `sub-1`.
+
+```powershell
+$py = "./.venv/Scripts/python.exe"
+& $py shorty.py project subtitles generate coupe.json --revision 0
+& $py shorty.py project subtitles list coupe.json --limit 5
+& $py shorty.py project subtitles edit coupe.json --target sub-1 --text "Le vrai déclic" --revision 1
+& $py shorty.py project subtitles style coupe.json --preset bold --position center --animation pop --color "#FFFFFF" --outline-color "#111111" --outline 4 --revision 2
+& $py shorty.py project subtitles restore coupe.json 1 --revision 3
+```
+
+Lire la réponse de chaque commande avant la suivante. Remplacer les identifiants et les révisions par les valeurs reçues. Une modification sans effet peut laisser le numéro inchangé. Une révision obsolète impose de relire le projet. La dernière ligne remet uniquement les sous-titres de la révision 1. Pour retrouver tout le montage, utiliser la commande distincte `project restore`.
+
+- **Synchronisation** — `edit` accepte `--start` et `--end` en secondes depuis le début du montage. La fin est exclue. Éviter les chevauchements. Pour redécouper plusieurs phrases en une fois, préparer une liste complète puis la remplacer.
+- **Présentation** — `style` règle l’ensemble de la piste. Préréglages `simple` et `bold`, positions `top`, `center`, `bottom`, animations `none`, `fade`, `pop`. Police par nom de famille installé avec `--font`, taille avec `--size`. Couleurs entre guillemets au format `#RRGGBB`. Une police absente peut être remplacée au rendu.
+- **Visibilité** — `hide` et `show` requièrent le projet et `--revision`. Les phrases restent enregistrées.
+- **Sans transcription intégrée** — Une coupe créée avec `project from-clip` sans mots peut recevoir une liste préparée. Utiliser `project subtitles replace coupe.json phrases.json --revision 0` avec un fichier UTF-8 de la forme suivante.
+
+```json
+[
+  {"id":"intro","start":0.2,"end":1.8,"text":"Le vrai déclic"},
+  {"id":"suite","start":1.9,"end":3.5,"text":"est venu plus tard."}
+]
+```
+
+Le fichier décrit la piste entière. Une fois importé, le projet contient son propre texte. Les effets des modèles de campagne et les fichiers ASS ne sont pas importés automatiquement. Les versions antérieures à cette extension peuvent refuser les projets contenant des éléments `subtitle`.
+
+### Pilotage Python et historique
+
+```python
+from tools.shorty_sdk import LocalProject
+
+local = LocalProject("coupe.json")
+base = local.open()
+subtitled = local.generate_subtitles(revision=base.revision)
+page = local.list_subtitles(limit=5)
+cue = page["items"][0]
+edited = local.update_subtitle(cue["id"], text="Le vrai déclic", revision=subtitled.revision)
+styled = local.style_subtitles(revision=edited.revision, position="center", animation="fade")
+local.restore_subtitles(subtitled.revision, revision=styled.revision)
+```
+
+La génération regroupe les mots déjà disponibles. Elle conserve une piste existante pour ne pas effacer les retouches. Pour reprendre entièrement la segmentation, utiliser `replace`. La consultation renvoie la révision, les phrases, le style et `next_offset`. Une restauration depuis une version antérieure à la création de la piste la retire. Les instants restaurés doivent rester compatibles avec la durée actuelle.
+
+Une seule piste est prise en charge. Le préréglage règle la graisse, la taille et le contour. Les réglages explicites de taille et de contour ont priorité. Le rendu ASS arrondit les instants au centième de seconde. Une phrase trop brève peut disparaître. Contrôler notamment les textes longs et les collisions avec les visages. Le positionnement est manuel. Le cache de scènes est écarté en présence de la piste, y compris masquée.
+
 ## Exemple de document v1
 
 ```json
@@ -81,7 +133,7 @@ Le projet conserve les bornes approuvées et les bornes issues de la préparatio
 }
 ```
 
-Les types sont `video`, `audio`, `image`, `shape` et `text`. Les champs `fade_in` et `fade_out` définissent en secondes les fondus image et audio ; le chevauchement se règle avec `start`. Les calques image et texte acceptent `move: {x, y, duration}` pour une interpolation linéaire vers une position finale. Les aperçus conservent la phase des fondus et mouvements. Les éléments audio indépendants utilisent `media`, `source_start`, `start`, `duration` et `volume`. Les formes acceptent `x`, `y`, `width`, `height` et `color`; les images acceptent `x`, `y`, `width` et `height` (dimensions natives par défaut). Les pistes et éléments sont superposés dans l’ordre fourni. Une vidéo inclut son audio seulement avec `audio: true`; utiliser une piste audio indépendante pour décaler son entrée. Les dimensions sont des entiers pairs. `encoder` accepte `cpu`, `qsv` ou `auto` : un échec matériel entraîne un nouvel essai logiciel.
+Les types sont `video`, `audio`, `image`, `shape`, `text` et `subtitle`. Les éléments `subtitle` appartiennent à la piste dédiée `subtitles`, superposée en dernier. Les champs `fade_in` et `fade_out` définissent en secondes les fondus image et audio ; le chevauchement se règle avec `start`. Les calques image et texte acceptent `move: {x, y, duration}` pour une interpolation linéaire vers une position finale. Les aperçus conservent la phase des fondus et mouvements. Les éléments audio indépendants utilisent `media`, `source_start`, `start`, `duration` et `volume`. Les formes acceptent `x`, `y`, `width`, `height` et `color`; les images acceptent `x`, `y`, `width` et `height` (dimensions natives par défaut). Les pistes et éléments sont superposés dans l’ordre fourni. Une vidéo inclut son audio seulement avec `audio: true`; utiliser une piste audio indépendante pour décaler son entrée. Les dimensions sont des entiers pairs. `encoder` accepte `cpu`, `qsv` ou `auto` : un échec matériel entraîne un nouvel essai logiciel.
 
 ```powershell
 & ./.venv/Scripts/python.exe shorty.py project create projet.json

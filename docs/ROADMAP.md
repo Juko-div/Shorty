@@ -21,7 +21,9 @@ La suite des essais de reprise est suspendue sur décision du propriétaire. Les
 
 Le [premier import depuis une campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit, avec revue statique uniquement. Il distingue coupe préparée et sélection initiale. Les écarts identifiés bloquent la création par défaut. Le brouillon est volontaire et ne vaut pas livraison.
 
-**Prochaine étape proposée** — Reprendre les sous-titres corrigés indépendamment du cadrage, d’abord sur une coupe simple. Conserver texte, instants et style, signaler les incompatibilités et maintenir la production de campagne. Pour le duo, viser ensuite deux suivis indépendants, deux vues jointives sans bande et des sous-titres lisibles à leur jonction. Préserver le son une seule fois. Les masques et les formats avancés restent reportés.
+**Sous-titres** — [Piste indépendante](SHORTY3_ENGINE.md#sous-titres-modifiables) implémentée sur projet local. Correction, minutage, style, masquage et restauration ciblée ont été relus sans exécution. Le parcours campagne conserve son habillage actuel. La reprise automatique de ses styles et corrections reste à traiter.
+
+**Prochaine étape proposée** — Pour le duo, viser deux suivis indépendants, deux vues jointives sans bande et des sous-titres lisibles à leur jonction. Préserver le son une seule fois. Les masques et les formats avancés restent reportés.
 
 ### Suivi de chaque livraison
 
