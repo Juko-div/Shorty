@@ -8,6 +8,8 @@ Depuis la racine du dépôt, essayer `& ./.venv/Scripts/python.exe shorty.py pro
 
 ## Campagnes de clips
 
+**[Tableau de bord du projet](docs/README.md)** · [Prochain chantier](docs/ROADMAP.md) · [Vision du Studio](docs/STUDIO.md)
+
 Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement.
 
 ## Démarrer sous Windows
