@@ -1,8 +1,12 @@
 """Non-destructive edits of v1 projects. No imports from rendering or storage."""
 from dataclasses import dataclass
 from copy import deepcopy
+from fractions import Fraction
+from math import isfinite
+import re
 from typing import Protocol
 
+from .clipping import ExportSettings, SourceClip
 from .timeline import Span, visible, window
 
 
@@ -23,7 +27,14 @@ class Project:
     def __init__(self, document):
         if document.get("schema") != "shorty.project/v1":
             raise ValueError("Unknown project schema")
-        self._data = document
+        self._data = deepcopy(document)
+
+    @classmethod
+    def from_clip(cls, clip: SourceClip, output=ExportSettings(), words=()):
+        return cls(clip.project(output, words))
+
+    def to_document(self):
+        return deepcopy(self._data)
 
     @property
     def revision(self):
@@ -56,16 +67,80 @@ class Project:
     def cut(self, start, duration):
         return window(self._data, start, duration)
 
+    @staticmethod
+    def _validate_text(text):
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            raise ValueError("INVALID_TEXT")
+
+    @staticmethod
+    def _interval(start, duration):
+        try:
+            if isinstance(start, bool) or isinstance(duration, bool):
+                raise ValueError()
+            start, duration = float(start), float(duration)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("INVALID_TITLE_INTERVAL") from None
+        if start < 0 or duration <= 0 or not isfinite(start + duration):
+            raise ValueError("INVALID_TITLE_INTERVAL")
+        end = Fraction(str(start)) + Fraction(str(duration))
+        return start, duration, end
+
+    def _title_interval(self, start, duration):
+        start, duration, end = self._interval(start, duration)
+        cut_end = max(
+            (self._interval(item.get("start", 0), item["duration"])[2]
+             for _, item in self._items() if item["type"] == "video"),
+            default=0,
+        )
+        if end > cut_end:
+            raise ValueError("TITLE_OUTSIDE_CUT")
+        return start, duration
+
+    def _title(self, target):
+        matches = [item for key, item in self._items() if key == target]
+        if len(matches) != 1 or matches[0]["type"] != "text":
+            raise ValueError("UNKNOWN_OR_AMBIGUOUS_TITLE")
+        return matches[0]
+
+    def with_title(self, target, text, *, start=0, duration=3):
+        if (
+            not isinstance(target, str)
+            or not target.strip()
+            or re.fullmatch(r"@\d+\.\d+", target)
+        ):
+            raise ValueError("INVALID_TITLE_ID")
+        if any(key == target for key, _ in self._items()):
+            raise ValueError("DUPLICATE_TITLE_ID")
+        self._validate_text(text)
+        start, duration = self._title_interval(start, duration)
+        new = Project(self._data)
+        new._data["tracks"].append({
+            "items": [dict(id=target, type="text", text=text, start=start, duration=duration)],
+        })
+        return new
+
+    def update_title(self, target, *, text=None, duration=None):
+        new = Project(self._data)
+        title = new._title(target)
+        if text is not None:
+            self._validate_text(text)
+            title["text"] = text
+        if duration is not None:
+            _, duration = self._title_interval(title.get("start", 0), duration)
+            if duration != float(title["duration"]):
+                if any(key in title for key in ("move", "_phase", "_full_duration")) or any(
+                    float(title.get(key, 0)) != 0 for key in ("fade_in", "fade_out")
+                ):
+                    raise ValueError("UNSUPPORTED_TITLE_DURATION")
+                title["duration"] = duration
+        return new
+
     def set_text(self, target, text, revision):
         if revision != self.revision:
             raise ValueError("REVISION_CONFLICT")
-        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
-            raise ValueError("INVALID_TEXT")
-        new = Project(deepcopy(self._data))
-        matches = [item for key, item in new._items() if key == target]
-        if len(matches) != 1 or matches[0]["type"] != "text":
-            raise ValueError("UNKNOWN_OR_AMBIGUOUS_TITLE")
-        title = matches[0]
+        self._validate_text(text)
+        new = Project(self._data)
+        title = new._title(target)
         start = title.get("start", 0)
         changed = title.get("text") != text
         title["text"] = text

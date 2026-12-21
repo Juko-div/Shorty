@@ -1,5 +1,6 @@
 """Build a non-destructive rough cut. Visual policy stays in campaign production."""
 from dataclasses import dataclass
+from math import isfinite
 
 from .timeline import Span
 
@@ -35,9 +36,15 @@ class SourceClip:
     span: Span
 
     def project(self, output=ExportSettings(), words=()):
-        start, end = float(self.span.start), float(self.span.end)
+        try:
+            start, end = float(self.span.start), float(self.span.end)
+            duration = float(self.span.end - self.span.start)
+        except OverflowError:
+            raise ValueError("Invalid source interval") from None
+        if not (isfinite(start) and isfinite(end) and start < end and duration > 0):
+            raise ValueError("Invalid source interval")
         item = dict(id="cut", type="video", media="source", source_start=start,
-                    start=0, duration=end-start, audio=self.source.has_audio)
+                    start=0, duration=duration, audio=self.source.has_audio)
         item["words"] = [dict(w) for w in words if w["start"] < end and w["end"] > start]
         return dict(schema="shorty.project/v1", revision=0, output=output.as_v1(),
                     media=[dict(id="source", path=self.source.location, sha256=self.source.digest)],
