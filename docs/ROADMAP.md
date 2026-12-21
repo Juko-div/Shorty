@@ -14,7 +14,7 @@ La [section 7 de l’architecture validée](ARCHITECTURE_CIBLE_SHORTY.md#migrati
 | 1 · Lecture | 75 fenêtres comparées sur trois projets. Terminer la séparation du lecteur et de la validation pure. |
 | 2 · Premier parcours vertical | Modification ciblée démontrée sur le pilote, revue et restauration vérifiées. Le rendu v1 reste disponible. |
 | 3 · Premier clip de campagne | Préparation extraite, deux témoins conformes. Révision duo disponible sur demande explicite. Écoute et validation des bornes encore nécessaires pour le cas manuel. |
-| 4 · Réutilisation | Cache QA et correction de l’encodeur livrés. Échec du manifeste bloquant en campagne. Tester la reprise réelle sur trois clips, puis les observations partagées et les reçus. |
+| 4 · Réutilisation | Cache QA et correction de l’encodeur livrés. Échec du manifeste bloquant en campagne. Reprise de trois clips vérifiée sous `batch` sur deux témoins locaux. Vérifier la reprise et la livraison via `campaign run`, puis les observations partagées et les reçus. |
 | 5 · Coût du rendu | Cache de calques borné et revue audio isolée. Tester séparément le cache visuel, le retard audio à l’échantillon, la fusion Editorial et la concurrence. |
 | 6 · Extension | Porter progressivement les styles, variantes et Story. Retrait d’un chemin seulement après parité, restauration testée et vérification des utilisateurs du code. |
 
@@ -29,13 +29,13 @@ Voir les [résultats](ENGINE_MIGRATION.md). Le plan approuvé et la variante man
 
 **Critère de passage** — La même commande de production garde son comportement et ses garanties. Un import de bornes seul ne valide pas cette étape. Chaque différence doit être expliquée avant de basculer le cas concerné.
 
-## Étape 4 · Scénario de reprise proposé
+## Étape 4 · Scénario de reprise
 
 Le lot de trois clips ci-dessous est un test complémentaire de la stratégie de réutilisation. Il peut servir de témoin dès l’étape 3.
 
 **Cas concret** — Je demande trois clips. Deux sont terminés, le troisième échoue. Je relance la même commande et je veux retrouver les deux premiers intacts, obtenir le troisième et savoir précisément ce qui a été refait. Si je change ensuite le titre du deuxième, lui seul doit repartir au rendu.
 
-Les tests de [campagne](../tests/test_campaign_run.py) et de [récupération](../tests/test_campaign_recovery.py) simulent le traitement de chaque source. Le [test du manifeste](../tests/test_campaign_render.py) vérifie le refus de livraison en cas d’écriture impossible. Il reste à tester la relance du lot complet.
+Les tests de [campagne](../tests/test_campaign_run.py) et de [récupération](../tests/test_campaign_recovery.py) simulent le traitement de chaque source. Le [test du manifeste](../tests/test_campaign_render.py) vérifie le refus de livraison en cas d’écriture impossible. Le [banc local](ENGINE_MIGRATION.md#étape-4-du-plan-validé--reprise-sous-batch) couvre six phases sous `batch` sur deux sources, avec trois clips de trois secondes par source. Il reste à relancer le lot complet via `campaign run` sur un plan approuvé après une panne d’écriture du manifeste, puis à vérifier la légende corrigée jusqu’à la livraison.
 
 1. **Établir le témoin.** Exécuter la CLI sur un petit lot isolé, avec des décisions éditoriales figées pour comparer exactement les mêmes passages. Tracer les appels réels de transcription, préparation, encodage et QA. Distinguer le test avec transcript fourni du test avec transcription locale réelle. Utiliser des copies hors des productions originales.
 2. **Provoquer les incidents.** Interrompre après deux sorties, simuler un échec d’écriture du manifeste puis altérer un MP4 sur une copie. Tester chaque situation séparément. Vérifier le comportement présent avant toute correction.

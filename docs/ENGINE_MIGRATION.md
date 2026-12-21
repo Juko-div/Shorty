@@ -113,4 +113,21 @@ Garder le MP4 parent et son manifeste séparés de la destination. Le moteur vé
 
 **Comparaison isolée** — Sur 01_guest_list, la prévisualisation historique a reproduit les 913 images, les échantillons audio et les horodatages du montage manuel, sans alerte QA. Un essai de 55,26 s et une reprise de 0,416 s avant ajout du dernier contrôle du parent en fin de rendu. Aucun gain revendiqué. La coupe manuelle commence à 284,72 s au lieu de 284,18 s et finit à 315,19 s. Elle démarre dans un mot qui finit à 284,84 s. Écouter les deux débuts avant toute promotion. La livraison originale reste intacte.
 
-**Vérification** — 67 tests réussis, un ignoré sur la transcription locale nécessitant Pizza Kiss et le modèle small. Le test synthétique du duo contrôle les deux panneaux, le décalage audio, la modification du fichier ASS et le rejet du parent altéré. La reprise après interruption sur trois clips réels reste à démontrer.
+**Vérification** — 67 tests réussis, un ignoré sur la transcription locale nécessitant Pizza Kiss et le modèle small. Le test synthétique du duo contrôle les deux panneaux, le décalage audio, la modification du fichier ASS et le rejet du parent altéré. L’essai de reprise fait l’objet de la section suivante.
+
+## Étape 4 du plan validé · Reprise sous batch
+
+Commande du [banc local](../scripts/bench_resume.py) depuis la racine du dépôt : `./.venv/Scripts/python.exe -B scripts/bench_resume.py VIDEO_LOCALE TRANSCRIPT_JSON3`. Deux vidéos locales, trois clips de trois secondes par vidéo, neuf contrôles réussis pour chacune.
+
+| Phase | Clips encodés | Témoin 1 | Témoin 2 |
+|---|---|---:|---:|
+| Interruption avant le troisième clip | 1 et 2 | 10,40 s | 11,44 s |
+| Reprise | 3 | 4,00 s | 4,30 s |
+| Relance identique | Aucun | 0,46 s | 0,58 s |
+| Titre modifié | 2 | 4,29 s | 4,21 s |
+| Légende modifiée | Aucun | 0,49 s | 0,53 s |
+| Export tronqué | 3 | 4,16 s | 4,08 s |
+
+Pics du processus Python seul de 198,1 et 206,9 Mio. Les durées décrivent les phases du banc. La mesure d’un gain exige une comparaison de référence. Le banc utilise `batch --preview-legacy` avec un mode de cadrage de campagne, un transcript fourni, sans incrustation des sous-titres et sans normalisation audio. L’interruption est simulée avant le troisième clip. Le QA automatique réussit sur les six exports, avec un avertissement d’images quasi fixes sur le premier témoin uniquement.
+
+La légende corrigée remonte dans `records`. Le manifeste du clip 2 conserve le texte initial. Une vérification séparée de `write_batch_publication` sur les deux témoins, après modification de la légende et après réparation de l’export tronqué, retrouve le texte corrigé dans `POSTS.md` et `captions_ready_to_post.json`. Les rendus ont précédé la correction du choix de langue dans le parseur du banc. Les transcriptions anglaise et arabe ont ensuite été relues par le parseur sans relancer le rendu. Vérifier la légende jusqu’à la livraison via `campaign run` sur un plan approuvé et tester la reprise après un échec d’écriture du manifeste.
