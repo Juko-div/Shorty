@@ -64,7 +64,7 @@ def import_selection(plan, index, project):
     if type(index) is not int or not 1 <= index <= len(clips):
         raise ValueError("Clip index out of range")
     selected = clips[index - 1]
-    if selected.get("edit_plan") or selected.get("_editorial_plan") or selected.get("mode"):
+    if "duo_revision" in selected or selected.get("edit_plan") or selected.get("_editorial_plan") or selected.get("mode"):
         raise ValueError("Explicit montage or framing requires the campaign renderer")
     asset = MediaAsset(str(video), get_cached_file_digest(video), get_video_metadata(video)["has_audio"])
     cut = asset.extract(selected["start"], selected["end"])

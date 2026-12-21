@@ -11,14 +11,16 @@ La [section 7 de l’architecture validée](ARCHITECTURE_CIBLE_SHORTY.md#migrati
 | Étape du plan | État et travail restant |
 |---|---|
 | 0 · Référence | Sauvegarde, premiers témoins et mesures disponibles. Vérifier encore la reproduction des tests indispensables sur poste propre sans médias privés. |
-| 1 · Lecture | Projection temporelle et mots extraits. Terminer la séparation du lecteur et de la validation pure. Comparer les fenêtres, phases, mots et durées des trois projets locaux. |
+| 1 · Lecture | 75 fenêtres comparées sur trois projets. Terminer la séparation du lecteur et de la validation pure. |
 | 2 · Premier parcours vertical | Modification ciblée démontrée sur le pilote, revue et restauration vérifiées. Le rendu v1 reste disponible. |
-| 3 · Premier clip de campagne | **Prochaine migration métier.** L’import de sélection produit un brouillon. La préparation de production reste dans la CLI. |
-| 4 · Réutilisation | Cache de mesures QA et correction de l’encodeur déjà livrés. Restent notamment les observations partagées, les reçus et la reprise après échec du manifeste. |
+| 3 · Premier clip de campagne | Préparation extraite, deux témoins conformes. Révision duo disponible sur demande explicite. Écoute et validation des bornes encore nécessaires pour le cas manuel. |
+| 4 · Réutilisation | Cache QA et correction de l’encodeur livrés. Échec du manifeste bloquant en campagne. Tester la reprise réelle sur trois clips, puis les observations partagées et les reçus. |
 | 5 · Coût du rendu | Cache de calques borné et revue audio isolée. Tester séparément le cache visuel, le retard audio à l’échantillon, la fusion Editorial et la concurrence. |
 | 6 · Extension | Porter progressivement les styles, variantes et Story. Retrait d’un chemin seulement après parité, restauration testée et vérification des utilisateurs du code. |
 
-## Étape 3 · Faire passer un vrai clip de campagne par le moteur commun
+## Étape 3 · Protocole de comparaison et validation restante
+
+Voir les [résultats](ENGINE_MIGRATION.md). Le plan approuvé et la variante manuelle du duo commencent à des instants différents. Conserver le plan approuvé tant que la nouvelle coupe n’a pas été validée.
 
 1. Avant l’extraction, compléter les tests de lecture utiles au parcours et figer un témoin du chemin actuel. Utiliser le même média, le même plan approuvé et le même profil.
 2. Extraire de [cmd_batch](../tools/cli.py#L306) le calcul des options effectives et la préparation d’un clip. Produire un plan résolu indépendant des arguments CLI. Garder les contraintes du brief, les bornes appliquées, le cadrage, les titres, les sous-titres, le son et les entrées du manifeste.
@@ -33,7 +35,7 @@ Le lot de trois clips ci-dessous est un test complémentaire de la stratégie de
 
 **Cas concret** — Je demande trois clips. Deux sont terminés, le troisième échoue. Je relance la même commande et je veux retrouver les deux premiers intacts, obtenir le troisième et savoir précisément ce qui a été refait. Si je change ensuite le titre du deuxième, lui seul doit repartir au rendu.
 
-Une partie de la reprise existe déjà. Les tests [campagne](../tests/test_campaign_run.py) et [récupération](../tests/test_campaign_recovery.py) remplacent la fonction qui traite chaque source par une simulation. Ils vérifient le pilotage du lot. Ils ne prouvent pas à eux seuls le comportement de la chaîne complète. Le [rendu](../tools/cli.py#L606) peut en outre continuer après un échec d’écriture du manifeste. Vérifier ce cas avant de changer l’orchestration.
+Les tests de [campagne](../tests/test_campaign_run.py) et de [récupération](../tests/test_campaign_recovery.py) simulent le traitement de chaque source. Le [test du manifeste](../tests/test_campaign_render.py) vérifie le refus de livraison en cas d’écriture impossible. Il reste à tester la relance du lot complet.
 
 1. **Établir le témoin.** Exécuter la CLI sur un petit lot isolé, avec des décisions éditoriales figées pour comparer exactement les mêmes passages. Tracer les appels réels de transcription, préparation, encodage et QA. Distinguer le test avec transcript fourni du test avec transcription locale réelle. Utiliser des copies hors des productions originales.
 2. **Provoquer les incidents.** Interrompre après deux sorties, simuler un échec d’écriture du manifeste puis altérer un MP4 sur une copie. Tester chaque situation séparément. Vérifier le comportement présent avant toute correction.

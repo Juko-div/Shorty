@@ -99,3 +99,18 @@ Témoins CPU, première sélection de deux lots locaux, via `./.venv/Scripts/pyt
 
 Les deux rapports QA sont identiques sans erreur ni avertissement. Un essai par cas ne démontre aucun gain de débit. Le compteur mémoire de départ n’a pas renvoyé de mesure. Après correction du compteur Windows, pics du processus Python seul de 777 et 779 Mio. Ne pas en déduire une baisse de mémoire. Le banc ne reproduit pas les étapes d’acquisition et de curation.
 
+### Étape 3 · Deux cadrages imposés et sous-titres corrigés
+
+Le podcast automatique a choisi un plan large. Pour vérifier aussi le montage manuel, le plan de campagne accepte ce champ facultatif sur un clip, avec des chemins relatifs au plan.
+
+```json
+{"duo_revision":{"parent":"../parent/clip.mp4","captions":"corrected.ass","top":[0,32,608,484],"bottom":[672,32,608,484],"gap":200,"background":"201721"}}
+```
+
+Les rectangles donnent x, y, largeur et hauteur en pixels pairs de la source. L’espace central est un multiple de quatre inférieur à 1920. Utiliser split, sous-titres simples activés, sans titre, effets supplémentaires, plan éditorial ni micro-snap. Encodage CPU, y compris en auto. L’import SDK de sélection refuse cette variante pour éviter de perdre ces paramètres.
+
+Garder le MP4 parent et son manifeste séparés de la destination. Le moteur vérifie leur intégrité, la source, la politique de normalisation et la plage audio. Il décale le mixage de la différence entre les débuts effectifs. Le reçu render_params.preparation.duo_revision identifie la variante. Modifier le contenu ASS invalide la réutilisation. Pour revenir au rendu habituel, relancer le plan original sans ce champ dans un dossier distinct. En campagne, un manifeste impossible à écrire empêche désormais de déclarer le clip livrable.
+
+**Comparaison isolée** — Sur 01_guest_list, la prévisualisation historique a reproduit les 913 images, les échantillons audio et les horodatages du montage manuel, sans alerte QA. Un essai de 55,26 s et une reprise de 0,416 s avant ajout du dernier contrôle du parent en fin de rendu. Aucun gain revendiqué. La coupe manuelle commence à 284,72 s au lieu de 284,18 s et finit à 315,19 s. Elle démarre dans un mot qui finit à 284,84 s. Écouter les deux débuts avant toute promotion. La livraison originale reste intacte.
+
+**Vérification** — 67 tests réussis, un ignoré sur la transcription locale nécessitant Pizza Kiss et le modèle small. Le test synthétique du duo contrôle les deux panneaux, le décalage audio, la modification du fichier ASS et le rejet du parent altéré. La reprise après interruption sur trois clips réels reste à démontrer.

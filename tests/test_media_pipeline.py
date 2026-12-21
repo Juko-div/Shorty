@@ -240,6 +240,50 @@ class MediaPipeline(unittest.TestCase):
         self.assertTrue(any("pizza" in w["word"].casefold() for w in words))
         self.assertTrue(all(0 <= w["start"] < w["end"] <= data["duration"] for w in words))
 
+    def test_corrected_duo_uses_parent_audio_and_tracks_revision(self):
+        from tools.manifest import build_clip_identity, get_manifest_path, write_export_manifest
+
+        self.write_plan([])
+        data = json.loads(self.approved.read_text(encoding="utf8"))
+        clip = data["clips"][0]
+        del clip["edit_plan"]
+        # A verified, full-length parent lets us test a 500 ms audio offset.
+        parent = self.directory / "parent.mp4"
+        parent.write_bytes(self.source.read_bytes())
+        identity = build_clip_identity(self.source, 0, 5, None, {"loudnorm": True})
+        write_export_manifest(parent, identity)
+        subtitles = self.directory / "corrected.ass"
+        subtitles.write_text(
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,TEST\n", encoding="utf8")
+        clip["duo_revision"] = dict(parent=parent.name, captions=subtitles.name, gap=200,
+                                    background="201721", top=[0, 0, 320, 360], bottom=[320, 0, 320, 360])
+        self.approved.write_text(json.dumps(data), encoding="utf8")
+        dest = self.directory / "output" / "corrected"
+        command = ("batch", self.source, "--clips", self.approved, "--mode", "split", "--encoder",
+                   "cpu", "--sub-template", "simple", "--no-title", "--skip-existing", "--out-dir", dest)
+        first = self.run_cli(*command)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        out, = dest.glob("*.mp4")
+        top, bottom = self.pixels(out, 1)
+        self.assertGreater(top[2], 200)
+        self.assertGreater(bottom[0], 200)
+        manifest = get_manifest_path(out)
+        before = json.loads(manifest.read_text(encoding="utf8"))
+        revision = before["render_params"]["preparation"]["duo_revision"]
+        self.assertEqual(revision["audio_start"], .5)
+        self.assertEqual(revision["parent_hash"], hashlib.sha256(parent.read_bytes()).hexdigest())
+        self.assertEqual(self.run_cli("qa", dest, "--json").returncode, 0)
+        subtitles.write_text(subtitles.read_text(encoding="utf8").replace("TEST", "NEW"), encoding="utf8")
+        second = self.run_cli(*command)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        after = json.loads(manifest.read_text(encoding="utf8"))
+        self.assertNotEqual(before["identity_hash"], after["identity_hash"])
+        self.assertNotEqual(before["export"]["sha256"], after["export"]["sha256"])
+        parent.write_bytes(b"broken")
+        self.assertNotEqual(self.run_cli(*command).returncode, 0)
+
     def test_import_selection_validates_plan_and_preserves_source(self):
         self.write_plan([{"start": 0, "end": 4, "frame": "focus", "x": 0.25}])
         doc = self.directory / "rough-cut.json"

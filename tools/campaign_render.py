@@ -1,6 +1,6 @@
 """Resolve campaign settings before expensive analysis or media execution."""
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -23,7 +23,7 @@ class CampaignBatch:
     explicit_title_duration: bool
     podcast: bool
 
-    def resolve(self, clip, title):
+    def resolve(self, clip, title, *, directory=None, destination=None):
         """Cheap first pass, including only approved decisions and effective defaults."""
         layout, flags, profile = self.layout, self.flags, self.profile
         start, end = float(clip["start"]), float(clip["end"])
@@ -53,7 +53,7 @@ class CampaignBatch:
             title_keywords=clip.get("keywords") or clip.get("title_keywords") or flags.get("title_keywords"),
             **clip_fx.resolve_options(flags, clip),
         )
-        return RenderPlan(
+        plan = RenderPlan(
             video=self.video, transcript=self.transcript, start=start, end=end, approved_bounds=(start, end),
             hook_title=title if layout["enable_title"] else None,
             preparation=prep, options=deepcopy(options), transcript_sha256=self.transcript_sha256,
@@ -61,9 +61,18 @@ class CampaignBatch:
             edit_plan=deepcopy(clip.get("_edit_plan")), editorial_plan=deepcopy(clip.get("_editorial_plan")),
         )
 
+        if "duo_revision" in clip:
+            from tools.duo_revision import resolve
+
+            revision = resolve(clip["duo_revision"], directory, plan, destination)
+            plan = replace(plan, duo=revision, options={**plan.options, "encoder": "cpu"})
+        return plan
+
 
 def prepare(plan, transcript_data, metadata, notify=None):
     """Second pass after a cache miss. Never realign director-approved compositions."""
+    if plan.duo:
+        return plan
     p, opts = plan.preparation, plan.options
     start, end, edit = plan.start, plan.end, plan.edit_plan
     align = not (plan.editorial_plan or p.visual_only)
@@ -77,7 +86,7 @@ def prepare(plan, transcript_data, metadata, notify=None):
                 all_words=load_all_words(transcript_data), start_time=start, end_time=end,
                 min_duration=minimum, max_duration=maximum,
             )
-        except Exception as exc:
+        except (ValueError, TypeError, KeyError, IndexError, OSError, RuntimeError) as exc:
             # Best-effort legacy adjustment: keep the approved bounds.
             if notify:
                 notify(f"Micro-Snap ignoré ({type(exc).__name__})")
@@ -113,3 +122,11 @@ def cutter_args(plan, output):
         snap_boundaries=False, editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
         **plan.options,
     )
+
+
+def execute(plan, output, cutter):
+    if plan.duo:
+        from tools.duo_revision import render
+
+        return render(plan, output)
+    return cutter(**cutter_args(plan, output))

@@ -2,7 +2,7 @@
 
 **Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — Le premier parcours de révision de titre a été validé sur le pilote. Le [prochain chantier](ROADMAP.md) suit l’étape 3 du plan validé. Extraire la préparation de production d’un clip simple, puis d’un duo, en gardant le rendu historique comme témoin.
+**Où on en est** — La CLI prépare les clips de campagne avec le moteur commun. [Deux témoins et une révision duo](ENGINE_MIGRATION.md) ont été comparés. La coupe du duo reste à écouter avant livraison. [Prochain test](ROADMAP.md) sur la reprise réelle de trois clips.
 
 ## Retrouver la bonne information
 

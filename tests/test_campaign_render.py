@@ -64,3 +64,34 @@ class CampaignRenderTests(unittest.TestCase):
                     {}, {"duration": 9})
             self.assertFalse(mock.call_args.kwargs["align"])
             self.assertFalse(mock.call_args.kwargs["captions"])
+
+    def test_campaign_never_publishes_after_manifest_failure(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools import cli
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "video.mp4"
+            source.write_bytes(b"source")
+            plan = root / "approved.json"
+            plan.write_text("{}", encoding="utf8")
+            transcript = root / "transcript.json"
+            transcript.write_text("{}", encoding="utf8")
+            args = cli.build_parser().parse_args([
+                "batch", str(source), "--clips", str(plan), "--out-dir", directory,
+                "--no-title", "--no-subs", "--encoder", "cpu",
+            ])
+            args.campaign_run = True
+            args.prefix = "case"
+            clips = [dict(start=0, end=1, caption="caption", hook_title="Title")]
+            with patch.object(cli, "get_video_metadata", return_value=None), patch.object(
+                cli, "check_and_clean_on_video_switch"
+            ), patch("tools.curation.load_curated_plan", return_value=(clips, transcript)), patch(
+                "tools.manifest.render_library_digest", return_value="library"
+            ), patch.object(cli, "cut_and_reframe"), patch(
+                "tools.manifest.write_export_manifest", side_effect=OSError("disk full")
+            ), patch("traceback.print_exc"):
+                result = args.func(args)
+            self.assertIn(1, result["render_errors"])
+            self.assertEqual(result["records"], [])

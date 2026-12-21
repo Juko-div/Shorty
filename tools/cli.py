@@ -443,7 +443,9 @@ def cmd_batch(args):
 
         from tools.manifest import get_manifest_path, verify_export_manifest, write_export_manifest
 
-        requested = batch.resolve(c, title)
+        requested = batch.resolve(
+            c, title, directory=Path(args.clips).resolve().parent, destination=out_filename,
+        )
         preparation_hash = campaign_render.identity(requested)["identity_hash"]
         if (args.skip_existing and out_filename.is_file()
                 and out_filename.name not in getattr(args, "retry_exports", ())):
@@ -476,7 +478,7 @@ def cmd_batch(args):
             print(f"📁 Destination : {out_filename}")
             print(f"=======================================================")
 
-        cut_and_reframe(**campaign_render.cutter_args(plan, out_filename))
+        campaign_render.execute(plan, out_filename, cut_and_reframe)
 
         # Enregistrement du manifeste d'intégrité de l'export
         try:
@@ -487,6 +489,8 @@ def cmd_batch(args):
                             "preparation_hash": preparation_hash, "caption": clip_caption}
             )
         except Exception as e:
+            if getattr(args, "campaign_run", False) or plan.duo:
+                raise RuntimeError(f"Manifeste non enregistré pour {out_filename.name}: {e}") from e
             with print_lock:
                 print(f"⚠️ [Shorty Manifest] Impossible d'enregistrer le manifeste pour {out_filename.name} : {e}")
 

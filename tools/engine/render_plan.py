@@ -18,6 +18,22 @@ class Preparation:
 
 
 @dataclass(frozen=True)
+class DuoRevision:
+    parent: str
+    parent_hash: str
+    audio_start: float
+    captions: str
+    captions_hash: str
+    top: tuple
+    bottom: tuple
+    gap: int
+    background: str
+
+    def manifest(self):
+        return {"schema": "shorty.duo/v1", **asdict(self)}
+
+
+@dataclass(frozen=True)
 class RenderPlan:
     """One decision snapshot shared by the manifest and the legacy encoder adapter."""
     video: str
@@ -32,6 +48,7 @@ class RenderPlan:
     approved_bounds: tuple
     edit_plan: Optional[dict] = None
     editorial_plan: Optional[dict] = None
+    duo: Optional[DuoRevision] = None
 
     def __post_init__(self):
         if not 0 <= self.start < self.end or not isfinite(self.end):
@@ -41,6 +58,9 @@ class RenderPlan:
         return replace(self, start=start, end=end, edit_plan=edit_plan)
 
     def manifest_params(self):
-        return {**self.options, "preparation": asdict(self.preparation),
+        preparation = asdict(self.preparation)
+        if self.duo:
+            preparation["duo_revision"] = self.duo.manifest()
+        return {**self.options, "preparation": preparation,
                 "transcript_sha256": self.transcript_sha256,
                 "render_library_sha256": self.render_library_sha256}
