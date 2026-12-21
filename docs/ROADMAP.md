@@ -70,6 +70,19 @@ Tenir un inventaire des commandes, options utilisées, entrées, résultats atte
 
 Un jalon est réalisé quand sa démonstration fonctionne et que ses limites sont documentées. À sa clôture, reporter les preuves dans le journal, déplacer le statut, détailler le prochain cas ici et mettre à jour le tableau de bord. Les spécifications futures ne doivent jamais apparaître comme des commandes déjà disponibles.
 
+## Annexe · Téléchargement des sources, reporté
+
+Le prochain test de l’étape 4 utilise des vidéos déjà présentes dans input/. Exécuter le scénario de reprise hors ligne avec le transcript fourni ou un modèle de transcription locale déjà en cache. L’acquisition distante pourra faire l’objet d’un essai dédié après ce témoin.
+
+- Identifier les sources distantes par le couple fournisseur et identifiant stable. Vérifier que les URL équivalentes partagent la même entrée et que deux fournisseurs ou deux vidéos au même titre ne se heurtent pas.
+- Étudier un cache de MediaAsset partagé entre campagnes. Réutiliser le média source, la transcription et les analyses compatibles avec les paramètres demandés. Limiter les extractions de métadonnées distantes en réutilisant celles déjà obtenues lorsqu’elles conviennent.
+- Estimer le poids du téléchargement et vérifier l’espace disque nécessaire, y compris pour l’assemblage des flux. Vérifier la présence et l’intégrité des flux audio et vidéo attendus avant de promouvoir un fichier comme source prête.
+- Rendre les erreurs d’acquisition explicites et prévoir une reprise supervisée des fichiers partiels lorsque le fournisseur et l’outil le permettent. Vérifier l’intégrité du résultat après reprise.
+- Comparer 720p et 1080p selon les exigences de la campagne, en particulier lorsque le recadrage vertical agrandit une petite portion de l’image.
+- Étudier une acquisition en deux temps. Utiliser les sous-titres du fournisseur s’ils conviennent, ou récupérer l’audio seul pour Whisper, puis télécharger les extraits retenus avec des marges autour des coupes. Prévoir le téléchargement intégral lorsqu’une analyse visuelle de la source est nécessaire ou que l’acquisition par extraits est techniquement impossible.
+
+Comparer au téléchargement intégral sur les mêmes sources et passages. Relever les octets transférés, le temps jusqu’aux premiers exports validés, la qualité des recadrages, la synchronisation audio, vidéo et sous-titres, ainsi que les échecs et leurs conditions de reprise. Décider à partir de ces mesures quelles options intégrer.
+
 ## Annexe · Édition de durée, reportée et sans jalon actif
 
 **Démonstration attendue** — Sur une vidéo de cinq secondes, raccourcir un titre de trois à deux secondes depuis Python, la CLI ou MCP. Afficher les éléments actifs juste avant et juste après la nouvelle fin. Annuler et retrouver le montage initial. L’agent et le futur éditeur doivent partager la même opération.
