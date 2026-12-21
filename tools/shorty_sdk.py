@@ -83,4 +83,3 @@ def import_selection(plan, index, project):
         os.link(temp, dest)
     return shorty3.result(dest, data, "rough_cut", duration=duration,
                           next_action="Review selection. Campaign styling and QA still required.")
-

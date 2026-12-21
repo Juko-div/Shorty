@@ -51,3 +51,37 @@ Cache LRU limité à 32 Mio de données RGBA par rendu Editorial et Kinetic. L�
 | Après | 11,169 / 11,415 / 10,372 | 55,55 |
 
 Première paire puis quatre essais alternés nouveau, ancien, ancien, nouveau. Les six sorties partagent les mêmes empreintes des images, échantillons et PTS. Réduction du pic Python observé de 86,5 % sur cette séquence. Le temps varie, aucune accélération générale démontrée. La suite complète a exécuté 61 tests en 132,681 s dont un ignoré faute du média de transcription. Pas de mesure RSS cumulée ou de conclusion chiffrée pour Editorial.
+
+Test d’intégration supplémentaire exécuté séparément en 5,480 s. Le parcours CLI refuse une composition explicite, crée une coupe simple validée et protège un projet déjà existant.
+
+## Utilisation locale
+
+Depuis la racine active avec un chemin de projet de travail. Les quatre premières commandes sont en lecture seule ou en simulation. Relire la révision et la cible avant de retirer --dry-run.
+
+~~~powershell
+$py = './.venv/Scripts/python.exe'
+& $py shorty.py project capabilities
+& $py shorty.py project validate $film
+& $py shorty.py project inspect $film --start 0 --duration 5
+& $py shorty.py project set-text $film --revision 0 --target t1 --text 'Le dernier pour cent' --dry-run
+~~~
+
+En Python, `LocalProject` ouvre le chemin fourni. L’appel `set_text` sans dry_run écrit une révision. Un repère positionnel n'est valable que pour la révision inspectée.
+
+~~~python
+from tools.shorty_sdk import LocalProject
+
+project = LocalProject(filename)
+view = project.inspect(0, 5)
+title = next(i for i in view["items"] if i["kind"] == "text")
+change = project.set_text(title["target"], "Le dernier pour cent",
+                          view["revision"], dry_run=True)
+~~~
+
+Le profil historique du rendu de campagne agrège le code de tous les modules Python. Une modification du moteur peut donc invalider la reprise d’un ancien lot, même si sa coupe reste identique. Le cache QA réutilise les mesures sur les octets effectivement retrouvés. Il ne change pas ce calcul d’identité du rendu.
+
+## Limites du premier palier
+
+Le document v1 et ses secondes flottantes restent la référence pour le rendu. Les nouveaux types ne couvrent encore que la sélection, les coordonnées temporelles et la révision de texte. Aucun basculement automatique des productions. Pas encore de DAG général, d’IR v2 persistée, de fusion des passes composées ni de catalogue d’observations multimodales. Les contrôles décrits ici sont automatiques, sans évaluation subjective de l’intelligibilité ou du choix des extraits.
+
+Pour examiner les changements sans toucher au travail courant, utiliser `git diff shorty-pre-engine..HEAD`. Les phases sont cumulatives. Pour isoler une régression, tester les commits successifs dans un worktree séparé. Les projets v1 et médias locaux n’ont pas besoin d’une conversion destructive.

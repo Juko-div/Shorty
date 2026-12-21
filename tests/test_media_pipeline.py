@@ -240,6 +240,26 @@ class MediaPipeline(unittest.TestCase):
         self.assertTrue(any("pizza" in w["word"].casefold() for w in words))
         self.assertTrue(all(0 <= w["start"] < w["end"] <= data["duration"] for w in words))
 
+    def test_import_selection_validates_plan_and_preserves_source(self):
+        self.write_plan([{"start": 0, "end": 4, "frame": "focus", "x": 0.25}])
+        doc = self.directory / "rough-cut.json"
+        args = ("project", "import-selection", self.approved, 1, doc)
+        self.assertNotEqual(self.run_cli(*args).returncode, 0)
+        self.assertFalse(doc.exists())
+        plan = json.loads(self.approved.read_text(encoding="utf-8"))
+        del plan["clips"][0]["edit_plan"]
+        self.approved.write_text(json.dumps(plan), encoding="utf-8")
+        result = self.run_cli(*args)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["state"], "rough_cut")
+        original = doc.read_bytes()
+        data = json.loads(original)
+        self.assertEqual(data["media"][0]["sha256"], hashlib.sha256(self.source.read_bytes()).hexdigest())
+        self.assertEqual(data["tracks"][0]["items"][0]["source_start"], .5)
+        self.assertEqual(self.run_cli("project", "validate", doc).returncode, 0)
+        self.assertNotEqual(self.run_cli(*args).returncode, 0)
+        self.assertEqual(doc.read_bytes(), original)
+
     def test_motion_captions_survive_validation_and_render(self):
         from tools.motion_subtitles import MotionPlanner
 
