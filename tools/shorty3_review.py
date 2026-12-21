@@ -47,6 +47,17 @@ def _fingerprint(cut, root):
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def _audio_dependencies(cut):
+    """Only audible elements plus the duration of the entire composition."""
+    items = [item for track in cut["tracks"] for item in track["items"]]
+    length = max(float(i["start"]) + float(i["duration"]) for i in items)
+    sounds = [i for i in items if i["type"] == "audio"
+              or (i["type"] == "video" and i.get("audio"))]
+    ids = {i["media"] for i in sounds}
+    return dict(cut, tracks=[{"items": sounds, "mix_duration": length}],
+                media=[m for m in cut["media"] if m["id"] in ids])
+
+
 def _extract(clip, dest, mode, work):
     suffix = MODES[mode]
     stage = work / ("extract" + suffix)
@@ -93,14 +104,14 @@ def review(project, start, duration, mode="preview"):
     cut = _selection(p, start, duration)
     cache = path.parent / ".shorty3-review"
     cache.mkdir(exist_ok=True)
-    key = _fingerprint(cut, path.parent)
+    key = _fingerprint(_audio_dependencies(cut) if mode == "audio" else cut, path.parent)
     target = cache / (key + MODES[mode])
     with FileLock(str(cache / (key + ".lock")), timeout=40):
         hit = target.exists() and target.stat().st_size > 0
         if not hit:
             with tempfile.TemporaryDirectory(dir=cache) as tmp:
                 local = Path(tmp) / "review.mp4"
-                project_api.render(cut, path, local, preview=True)
+                project_api.render(cut, path, local, preview=True, _audio_only=mode == "audio")
                 if mode == "preview":
                     os.replace(local, target)
                 else:

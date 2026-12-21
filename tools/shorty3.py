@@ -189,7 +189,7 @@ def num(x):
     return format(float(x), ".9f").rstrip("0").rstrip(".") or "0"
 
 
-def render(p, path, destination, preview=False, cancel_file=None, _lossless=False):
+def render(p, path, destination, preview=False, cancel_file=None, _lossless=False, *, _audio_only=False):
     from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder
 
     errors, duration = validate(p, path)
@@ -199,7 +199,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
     if dest.exists():
         raise FileExistsError(f"Export existant : {dest}")
     o = p["output"]
-    if o.get("scene_cache") is True and not preview and not _lossless:
+    if o.get("scene_cache") is True and not preview and not _lossless and not _audio_only:
         from tools.shorty3_cache import render_cached
 
         cached = render_cached(p, path, dest, duration, cancel_file)
@@ -226,24 +226,24 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         "-n",
         "-filter_complex_threads",
         "1",
-        "-f",
-        "lavfi",
-        "-i",
-        f"color=black:s={w}x{h}:r={fps}:d={num(duration)}",
-        "-f",
-        "lavfi",
-        "-i",
-        f"anullsrc=r=48000:cl=stereo:d={num(duration)}",
     ]
+    if not _audio_only:
+        cmd += ["-f", "lavfi", "-i", f"color=black:s={w}x{h}:r={fps}:d={num(duration)}"]
+    cmd += ["-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={num(duration)}"]
     filters = []
     base = "0:v"
-    sounds = ["1:a"]
-    index = 2
+    sounds = ["0:a" if _audio_only else "1:a"]
+    index = 1 if _audio_only else 2
     n = 0
     with tempfile.TemporaryDirectory(prefix="shorty3-") as scratch:
         for track in p.get("tracks", []):
             for i in track.get("items", []):
                 kind = i["type"]
+                if _audio_only:
+                    if kind == "video" and i.get("audio"):
+                        kind = "audio"
+                    if kind != "audio":
+                        continue
                 start = float(i.get("start", 0))
                 length = float(i["duration"])
                 offset = float(i.get("source_start", 0))
@@ -356,31 +356,17 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         partial = dest.with_name(dest.stem + ".partial" + dest.suffix)
         if partial.exists():
             raise FileExistsError(str(partial))
-        encoder, enc_args = (
-            ("ffv1", []) if _lossless else get_optimal_encoder(o.get("encoder", "cpu"))
-        )
-        cmd += [
-            "-filter_complex",
-            ";".join(filters),
-            "-map",
-            f"[{base}]",
-            "-map",
-            "[mix]",
-            "-t",
-            num(duration),
-            "-r",
-            str(fps),
-            "-c:v",
-            encoder,
-            *enc_args,
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "pcm_f32le" if _lossless else "aac",
-            "-threads",
-            "2",
-            str(partial),
-        ]
+        cmd += ["-filter_complex", ";".join(filters)]
+        encoder = None
+        if not _audio_only:
+            encoder, enc_args = (
+                ("ffv1", []) if _lossless else get_optimal_encoder(o.get("encoder", "cpu"))
+            )
+            cmd += ["-map", f"[{base}]"]
+        cmd += ["-map", "[mix]", "-t", num(duration)]
+        if encoder:
+            cmd += ["-r", str(fps), "-c:v", encoder, *enc_args, "-pix_fmt", "yuv420p"]
+        cmd += ["-c:a", "pcm_f32le" if _lossless else "aac", "-threads", "2", str(partial)]
         try:
 
             def run_command(command):
@@ -405,7 +391,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                             raise RuntimeError("Rendu annulé")
 
             proc = run_command(cmd)
-            if proc.returncode and encoder not in ("libx264", "ffv1"):
+            if proc.returncode and encoder and encoder not in ("libx264", "ffv1"):
                 partial.unlink(missing_ok=True)
                 pos = cmd.index("-c:v")
                 end = cmd.index("-pix_fmt", pos)
