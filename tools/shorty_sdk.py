@@ -44,3 +44,43 @@ def dispatch(action, project, **params):
     if action == "set-text":
         return local.set_text(**params)
     raise ValueError("Unknown operation")
+
+def import_selection(plan, index, project):
+    """Import approved bounds and words only. Never register as a campaign export."""
+    from tools.boundary import load_all_words
+    from tools.curation import load_curated_plan
+    from tools.engine.clipping import MediaAsset
+    from tools.ffmpeg import get_video_metadata
+    from tools.manifest import get_cached_file_digest
+    import os
+    import tempfile
+
+    path, dest = Path(plan).resolve(), Path(project).resolve()
+    if dest.suffix.lower() != ".json" or dest.exists():
+        raise ValueError("New JSON destination required")
+    raw = shorty3.load(path)
+    video = Path(raw.get("source_path") or raw["video_path"]).resolve()
+    clips, transcript = load_curated_plan(path, str(video))
+    if type(index) is not int or not 1 <= index <= len(clips):
+        raise ValueError("Clip index out of range")
+    selected = clips[index - 1]
+    if selected.get("edit_plan") or selected.get("_editorial_plan") or selected.get("mode"):
+        raise ValueError("Explicit montage or framing requires the campaign renderer")
+    asset = MediaAsset(str(video), get_cached_file_digest(video), get_video_metadata(video)["has_audio"])
+    cut = asset.extract(selected["start"], selected["end"])
+    data = cut.project(words=load_all_words(transcript))
+    data["decisions"] = [{"kind": "selection_only", "index": index,
+                          "plan_sha256": shorty3.sha256(path),
+                          "hook_title": selected.get("hook_title")}]
+    errors, duration = shorty3.validate(data, dest)
+    if errors:
+        raise ValueError("; ".join(errors))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic create without replacing an existing project, even under contention.
+    with tempfile.TemporaryDirectory(dir=dest.parent) as work:
+        temp = Path(work) / "cut.json"
+        shorty3.save(temp, data)
+        os.link(temp, dest)
+    return shorty3.result(dest, data, "rough_cut", duration=duration,
+                          next_action="Review selection. Campaign styling and QA still required.")
+

@@ -488,6 +488,10 @@ def main(argv=None):
     q.add_argument(
         "--mode", choices=["preview", "audio", "frame", "words"], default="preview"
     )
+    q = sub.add_parser("import-selection", help="Rough cut only, without campaign styling")
+    q.add_argument("plan")
+    q.add_argument("index", type=int)
+    q.add_argument("project")
     q = sub.add_parser("inspect")
     q.add_argument("project")
     q.add_argument("--start", type=float, required=True)
@@ -502,7 +506,11 @@ def main(argv=None):
     sub.add_parser("capabilities")
     a = parser.parse_args(argv)
     try:
-        if a.action in ("inspect", "set-text"):
+        if a.action == "import-selection":
+            from tools.shorty_sdk import import_selection
+
+            response = import_selection(a.plan, a.index, a.project)
+        elif a.action in ("inspect", "set-text"):
             from tools.shorty_sdk import dispatch
 
             response = dispatch(**vars(a))
@@ -511,7 +519,7 @@ def main(argv=None):
                 "contract": CONTRACT,
                 "schema": SCHEMA,
                 "operations": [
-                    "inspect", "set-text",
+                    "inspect", "set-text", "import-selection",
                     "create",
                     "open",
                     "validate",

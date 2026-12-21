@@ -30,3 +30,9 @@ Le moteur construit uniquement les entrées sonores et le mix lors d’une revue
 La campagne seule active le cache des mesures brutes sous .manifests/probes. La commande QA isolée reste une vérification indépendante. La clé inclut le contenu complet du MP4, le binaire FFmpeg et la version de la sonde. Incrémenter av-probe/v1 si la commande ou le parseur change. Les règles, légendes et seuils sont réévalués. Un résultat en erreur ne crée aucune entrée.
 
 Quatre tests ciblés réussis. Avec trois MP4 locaux existants, contrôle sans cache 5,391 s, alimentation à froid 5,620 s, reprises 0,158 puis 0,132 s, contrôle indépendant 5,091 s. Rapports complets identiques et zéro appel à la sonde lourde aux deux reprises. Aucune écriture dans le lot de référence.
+
+## 5 · Première passerelle de clipping
+
+`shorty.py project import-selection PLAN INDEX DESTINATION.json` importe une coupe simple approuvée, en base 1. Le lecteur historique vérifie le plan, la provenance et les bornes. Le SDK écrit un nouveau projet sur un système acceptant les liens physiques, sans remplacer de fichier. Les chemins de source sont absolus dans cette première version. Le profil vertical CPU à 30 i/s conserve l’image entière. Ce brouillon ne reproduit ni le style de campagne, ni les titres, ni les effets. Les modes et plans de composition explicites sont refusés. Aucune inscription dans la livraison. Continuer à utiliser campaign run en production.
+
+Essai sur une sélection de 7,82 s avec 20 mots. 0,766 s de préparation. 8,829 s de rendu contre 8,517 s pour une construction v1 manuelle équivalente. 235 images et 375 808 échantillons décodés par canal, empreintes audio et vidéo identiques. Contrôle technique réussi. Cinq tests ciblés passent. Aucun gain de rendu revendiqué.
