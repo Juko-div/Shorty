@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tools.engine.timeline import window, words
+from tools.engine.timeline import Span, window, words
 
 SCHEMA = "shorty.project/v1"
 CONTRACT = "shorty.api/v1"
@@ -503,6 +503,19 @@ def main(argv=None):
     q.add_argument("--text", required=True)
     q.add_argument("--revision", type=int, required=True)
     q.add_argument("--dry-run", action="store_true")
+    q = sub.add_parser("from-clip")
+    q.add_argument("project")
+    q.add_argument("source")
+    q.add_argument("--start", type=float, required=True)
+    q.add_argument("--end", type=float, required=True)
+    q.add_argument("--title")
+    q.add_argument("--title-duration", type=float)
+    q = sub.add_parser("update-title")
+    q.add_argument("project")
+    q.add_argument("--target", required=True)
+    q.add_argument("--revision", type=int, required=True)
+    q.add_argument("--text")
+    q.add_argument("--duration", type=float)
     sub.add_parser("capabilities")
     a = parser.parse_args(argv)
     try:
@@ -514,12 +527,36 @@ def main(argv=None):
             from tools.shorty_sdk import dispatch
 
             response = dispatch(**vars(a))
+        elif a.action in ("from-clip", "update-title"):
+            from tools.shorty_sdk import LocalProject
+
+            local = LocalProject(a.project)
+            if a.action == "from-clip":
+                if a.title is None and a.title_duration is not None:
+                    raise ValueError("--title-duration exige --title")
+                project = LocalProject.from_source(a.source, a.start, a.end)
+                if a.title is not None:
+                    duration = a.title_duration
+                    if duration is None:
+                        cut = Span(a.start, a.end)
+                        duration = min(3.0, float(cut.end - cut.start))
+                    project = project.with_title("title", a.title, duration=duration)
+                updated = local.create(project)
+            else:
+                if a.text is None and a.duration is None:
+                    raise ValueError("--text ou --duration est requis")
+                updated = local.update_title(
+                    a.target, revision=a.revision, text=a.text, duration=a.duration
+                )
+            response = result(local.path, updated.to_document())
         elif a.action == "capabilities":
             response = {
                 "contract": CONTRACT,
                 "schema": SCHEMA,
                 "operations": [
                     "inspect", "set-text", "import-selection",
+                    "from-clip",
+                    "update-title",
                     "create",
                     "open",
                     "validate",

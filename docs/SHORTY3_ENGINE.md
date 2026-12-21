@@ -2,6 +2,50 @@
 
 Le contrat expérimental est `shorty.project/v1`. Les commandes `shorty.py project` retournent du JSON `shorty.api/v1`. Les anciens parcours restent disponibles. Les chemins de média sont résolus relativement au fichier projet. Les intervalles sont en secondes et leur fin est exclue.
 
+## Coupe et titre depuis la CLI et Python
+
+**Implémenté, non exécuté lors de cette livraison.** Les deux exemples sont des alternatives. Utiliser un nouveau nom de projet, une source locale d’au moins 45 secondes et des destinations libres.
+
+```powershell
+$py = "./.venv/Scripts/python.exe"
+& $py shorty.py project from-clip coupe.json input/interview.mp4 --start 15 --end 45 --title "Le déclic" --title-duration 3
+& $py shorty.py project render coupe.json --output coupe-v1.mp4
+& $py shorty.py project update-title coupe.json --target title --revision 0 --text "Le premier déclic" --duration 5
+& $py shorty.py project render coupe.json --output coupe-v2.mp4
+& $py shorty.py project restore coupe.json 0 --revision 1
+```
+
+Pour automatiser ce parcours, contrôler le code de sortie de chaque commande. Utiliser la révision reçue dans la réponse JSON. Les valeurs 0 et 1 supposent un projet neuf et une seule modification effective. Après un conflit, relire le projet. La restauration concerne le document entier et écrit une nouvelle révision. Les fichiers exportés restent indépendants.
+
+```python
+from tools.shorty_sdk import LocalProject
+
+local = LocalProject("coupe.json")
+cut = local.from_source("input/interview.mp4", 15, 45)
+draft = cut.with_title("title", "Le déclic", duration=3)
+local.create(draft)
+local.export("coupe-v1.mp4")
+
+# Dans une autre session, réimporter LocalProject.
+local = LocalProject("coupe.json")
+current = local.open()
+edited = local.update_title(
+    "title", revision=current.revision, text="Le premier déclic", duration=5
+)
+local.export("coupe-v2.mp4")
+local.restore(current.revision, revision=edited.revision)
+```
+
+### Responsabilités et limites
+
+- Le SDK résout le chemin local, relève la présence du son et identifie le média par empreinte. Les bornes 15 et 45 sont en temps source. La coupe commence à zéro sur la timeline et dure 30 secondes. Les mots facultatifs de `from_source(..., words=...)` sont en temps source et ne créent aucune incrustation.
+- `Project.from_clip`, `with_title` et `update_title` travaillent en mémoire. Une modification produit un autre projet à la même révision. `to_document()` renvoie une copie du document. Le stockage et le rendu relèvent de `LocalProject`. Seul un changement enregistré incrémente la révision lors de la mise à jour du titre.
+- La CLI crée un titre facultatif identifié par `title`, dès la première image, pendant trois secondes au plus par défaut. En Python, `start` se mesure à partir du début du montage. Choisir une durée positive qui ne dépasse pas la fin vidéo. Un identifiant ambigu ou une modification de durée sur un titre animé, fondu ou extrait d’une fenêtre est refusé. Conserver les opérations v1 pour ces cas.
+- La création du JSON nécessite un volume acceptant les liens physiques. Un JSON existant ou un historique homonyme contenant des instantanés bloque cette création. Les projets créés avec `from_source` référencent le chemin absolu de la source. Conserver ce fichier et le dossier d’historique associé au JSON.
+- Le rendu utilise la composition v1 et son style de texte par défaut. Ni recadrage automatique du locuteur, ni habillage de campagne, ni garantie de mise en page des titres longs. Vérifier la lisibilité et les marges avant diffusion. Les nouvelles commandes ne sont pas exposées comme opérations MCP dans cette livraison.
+
+## Exemple de document v1
+
 ```json
 {
   "schema": "shorty.project/v1",

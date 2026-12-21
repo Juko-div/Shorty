@@ -17,6 +17,10 @@ La suite des essais de reprise est suspendue sur décision du propriétaire. Les
 | Exécution | Comparer séparément fusion des opérations, décodages, mémoire et concurrence sur les mêmes décisions de montage. |
 | Création | Enrichir progressivement le modèle avec musique, SFX, B-roll, animations, typographie et couleur. Préserver les ancrages temporels et la réversibilité. |
 
+### Point de passage vers les campagnes
+
+Le [premier parcours commun](SHORTY3_ENGINE.md#coupe-et-titre-depuis-la-cli-et-python) est écrit, avec revue statique uniquement. Prochaine tâche de conception et d’implémentation, convertir les décisions effectives de `RenderPlan` pour une coupe simple vers le même document. Distinguer les bornes proposées des bornes finales, conserver l’origine du plan et le texte réellement affiché. Établir quelles propriétés de cadrage, sous-titres et audio peuvent être représentées sans perte. Refuser la conversion fidèle dès qu’une propriété manque et conserver la production historique. L’import actuel de sélection reste un brouillon.
+
 ### Suivi de chaque livraison
 
 - **Architecture** — Indiquer quelle opération est désormais commune, quels adaptateurs l’utilisent et quelles conversions restent incomplètes.
