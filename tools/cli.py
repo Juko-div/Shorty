@@ -331,7 +331,7 @@ def cmd_batch(args):
     with open(args.clips, "r", encoding="utf-8") as f:
         clips = json.load(f)
 
-    from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+    from tools import campaign_render
 
     preview_legacy = getattr(args, "preview_legacy", False)
     if preview_legacy:
@@ -401,6 +401,12 @@ def cmd_batch(args):
     workers = getattr(args, "workers", None) or (1 if podcast else 2)
     print_lock = threading.Lock()
 
+    batch = campaign_render.CampaignBatch(
+        video=video_path, transcript=transcript_path, transcript_sha256=transcript_digest,
+        render_library_sha256=library_digest, layout=resolved_opts, flags=vars(args).copy(),
+        profile=campaign_data or {}, explicit_title_duration=explicit_title_duration, podcast=podcast,
+    )
+
     def _render_batch_clip(item):
         idx, c = item
         clip_idx = c.get("index", idx)
@@ -435,67 +441,10 @@ def cmd_batch(args):
                     language=getattr(args, "lang", None)
                 )
 
-        from tools.manifest import build_clip_identity, get_manifest_path, verify_export_manifest, write_export_manifest
+        from tools.manifest import get_manifest_path, verify_export_manifest, write_export_manifest
 
-        clip_start = float(c["start"])
-        clip_end = float(c["end"])
-        enable_subs = not getattr(args, "no_subs", False) and args.sub_template != "none"
-        enable_title = resolved_opts["enable_title"]
-        title_duration = resolved_opts["title_duration"]
-        if title_duration is not None and not explicit_title_duration and c.get("title_duration") is not None:
-            title_duration = min(float(c["title_duration"]), clip_end - clip_start)
-        caption_policy = None if getattr(args, "force_subs", False) else resolved_opts["source_caption_policy"]
-        guest_name = resolved_opts["guest_name"]
-        watermark_path = resolved_opts["watermark_path"]
-        watermark_config = resolved_opts["watermark_config"]
-        end_cta = resolved_opts["end_cta"]
-        loudnorm = not getattr(args, "no_loudnorm", False)
-        edit_plan = c.get("_edit_plan")
-        title_keywords = c.get("keywords") or c.get("title_keywords") or getattr(args, "title_keywords", None)
-        render_params_for_manifest = {
-            "mode": resolved_opts["mode"],
-            "sub_template": args.sub_template,
-            "duo_mode": resolved_opts["duo_mode"],
-            "framing_focus": resolved_opts["framing_focus"],
-            "enable_subtitles": enable_subs,
-            "enable_title": enable_title,
-            "title_duration": title_duration,
-            "watermark_path": watermark_path,
-            "end_cta": end_cta,
-            "guest_name": guest_name,
-            "bleep": getattr(args, "bleep", False),
-            "bleep_sound": getattr(args, "bleep_sound", "duck"),
-            "money_sfx": getattr(args, "money_sfx", False),
-            "podcast_sfx": podcast_sfx,
-            **clip_fx.options(args, c),
-            "encoder": args.encoder,
-            "exposure": resolved_opts["exposure"],
-            "sharpen": resolved_opts["sharpen"],
-            "video_filter": resolved_opts["video_filter"],
-            "title_font": resolved_opts["title_font"],
-            "square_bg": resolved_opts["square_bg"],
-            "loudnorm": loudnorm,
-            "watermark_config": watermark_config,
-            "title_keywords": title_keywords,
-            "transcript_sha256": transcript_digest,
-            "render_library_sha256": library_digest,
-            "preparation": {
-                "source_caption_policy": caption_policy,
-                "face_framing_version": 6,
-                "micro_snap": bool(getattr(args, "micro_snap", False)),
-                "visual_only": c.get("visual_only") is True,
-                "podcast": podcast,
-                "preview_legacy": preview_legacy,
-                "min_duration": (campaign_data or {}).get("min_duration"),
-                "max_duration": (campaign_data or {}).get("max_duration"),
-                "preserve_illustrations": (campaign_data or {}).get("preserve_illustrations") is True,
-            },
-        }
-
-        preparation_hash = build_clip_identity(
-            video_path, clip_start, clip_end, title if enable_title else None,
-            render_params_for_manifest, editorial_plan=c.get("_editorial_plan"), edit_plan=edit_plan,
-        )["identity_hash"]
+        requested = batch.resolve(c, title)
+        preparation_hash = campaign_render.identity(requested)["identity_hash"]
         if (args.skip_existing and out_filename.is_file()
                 and out_filename.name not in getattr(args, "retry_exports", ())):
             try:
@@ -511,51 +460,14 @@ def cmd_batch(args):
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
 
-        if getattr(args, "micro_snap", False) and not (c.get("_editorial_plan") or c.get("_edit_plan") or c.get("visual_only")) and transcript_path and os.path.exists(transcript_path):
-            try:
-                from tools.boundary import load_all_words, micro_snap_approved_boundaries
-                all_words = load_all_words(transcript_data)
-                snapped_s, snapped_e = micro_snap_approved_boundaries(
-                    all_words=all_words,
-                    start_time=clip_start,
-                    end_time=clip_end,
-                    min_duration=campaign_data.get("min_duration", 0.0) if campaign_data else 0.0,
-                    max_duration=campaign_data.get("max_duration", float("inf")) if campaign_data else float("inf"),
-                )
-                if (snapped_s != clip_start or snapped_e != clip_end) and not is_json:
-                    with print_lock:
-                        print(f"🎯 [Micro-Snap] [{idx}/{total}] {clip_start}s->{clip_end}s ajusté à {snapped_s}s->{snapped_e}s (confort vocal)")
-                clip_start, clip_end = snapped_s, snapped_e
-            except Exception:
-                pass
+        def notify(message):
+            if not is_json:
+                with print_lock:
+                    print(f"[{idx}/{total}] {message}")
 
-        from tools.edit_plan import PODCAST_MODES
-        if edit_plan is None and meta and resolved_opts["mode"] in PODCAST_MODES and not preview_legacy:
-            from tools.podcast import prepare_podcast
-
-            evidence = transcript_data
-            simple_captions = enable_subs and args.sub_template not in COMPOSED_CAPTION_STYLES
-            clip_start, clip_end, edit_plan = prepare_podcast(
-                video_path, clip_start, clip_end, evidence, meta,
-                align=not (preview_legacy or c.get("_editorial_plan") or c.get("visual_only")),
-                captions=simple_captions,
-                framing_focus=resolved_opts["framing_focus"],
-                duo_mode=resolved_opts["duo_mode"],
-                preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
-                min_duration=(campaign_data or {}).get("min_duration", 0),
-                max_duration=(campaign_data or {}).get("max_duration", float("inf")),
-            )
-
-        clip_identity = build_clip_identity(
-            video_path=video_path,
-            start=clip_start,
-            end=clip_end,
-            hook_title=title if enable_title else None,
-            render_params=render_params_for_manifest,
-            editorial_plan=c.get("_editorial_plan"),
-            edit_plan=edit_plan,
-        )
-
+        plan = campaign_render.prepare(requested, transcript_data, meta, notify)
+        clip_identity = campaign_render.identity(plan)
+        clip_start, clip_end = plan.start, plan.end
         with print_lock:
             print(f"\n=======================================================")
             print(f"▶️  Rendu [{idx}/{total}] : {slug}")
@@ -564,44 +476,7 @@ def cmd_batch(args):
             print(f"📁 Destination : {out_filename}")
             print(f"=======================================================")
 
-        cut_and_reframe(
-            video_path=video_path,
-            start_time=clip_start,
-            end_time=clip_end,
-            mode=resolved_opts["mode"],
-            is_podcast=podcast,
-            hook_title=title if enable_title else None,
-            transcript_path=transcript_path,
-            output_path=out_filename,
-            sub_template=args.sub_template,
-            encoder=args.encoder,
-            enable_subtitles=enable_subs,
-            enable_title=enable_title,
-            duo_mode=resolved_opts["duo_mode"],
-            framing_focus=resolved_opts["framing_focus"],
-            preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
-            watermark_path=watermark_path,
-            watermark_config=watermark_config,
-            end_cta=end_cta,
-            title_duration=title_duration,
-            source_caption_policy=caption_policy,
-            guest_name=guest_name,
-            title_keywords=title_keywords,
-            bleep=getattr(args, "bleep", False),
-            bleep_sound=getattr(args, "bleep_sound", "duck"),
-            money_sfx=getattr(args, "money_sfx", False),
-            podcast_sfx=podcast_sfx,
-            **clip_fx.options(args, c),
-            snap_boundaries=False,
-            editorial_plan=c.get("_editorial_plan"),
-            edit_plan=edit_plan,
-            exposure=resolved_opts["exposure"],
-            sharpen=resolved_opts["sharpen"],
-            video_filter=resolved_opts["video_filter"],
-            title_font=resolved_opts["title_font"],
-            square_bg=resolved_opts["square_bg"],
-            loudnorm=loudnorm,
-        )
+        cut_and_reframe(**campaign_render.cutter_args(plan, out_filename))
 
         # Enregistrement du manifeste d'intégrité de l'export
         try:

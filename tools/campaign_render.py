@@ -1,0 +1,115 @@
+"""Resolve campaign settings before expensive analysis or media execution."""
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from tools import clip_fx
+from tools.edit_plan import PODCAST_MODES
+from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+from tools.engine.render_plan import Preparation, RenderPlan
+from tools.manifest import build_clip_identity
+
+
+@dataclass(frozen=True)
+class CampaignBatch:
+    video: str
+    transcript: Optional[str]
+    transcript_sha256: Optional[str]
+    render_library_sha256: str
+    layout: dict
+    flags: dict
+    profile: dict
+    explicit_title_duration: bool
+    podcast: bool
+
+    def resolve(self, clip, title):
+        """Cheap first pass, including only approved decisions and effective defaults."""
+        layout, flags, profile = self.layout, self.flags, self.profile
+        start, end = float(clip["start"]), float(clip["end"])
+        duration = layout["title_duration"]
+        if duration is not None and not self.explicit_title_duration and clip.get("title_duration") is not None:
+            duration = min(float(clip["title_duration"]), end - start)
+        style = flags["sub_template"]
+        policy = None if flags.get("force_subs") else layout["source_caption_policy"]
+        prep = Preparation(
+            source_caption_policy=policy, podcast=self.podcast,
+            preview_legacy=flags.get("preview_legacy", False),
+            micro_snap=bool(flags.get("micro_snap")), visual_only=clip.get("visual_only") is True,
+            min_duration=profile.get("min_duration"), max_duration=profile.get("max_duration"),
+            preserve_illustrations=profile.get("preserve_illustrations") is True,
+        )
+        options = {k: layout[k] for k in (
+            "mode", "duo_mode", "framing_focus", "enable_title", "watermark_path",
+            "end_cta", "guest_name", "exposure", "sharpen", "video_filter", "title_font",
+            "square_bg", "watermark_config",
+        )}
+        options.update(
+            sub_template=style, enable_subtitles=not flags.get("no_subs") and style != "none",
+            title_duration=duration, bleep=flags.get("bleep", False),
+            bleep_sound=flags.get("bleep_sound", "duck"), money_sfx=flags.get("money_sfx", False),
+            podcast_sfx=flags.get("podcast_sfx", False), encoder=flags["encoder"],
+            loudnorm=not flags.get("no_loudnorm"),
+            title_keywords=clip.get("keywords") or clip.get("title_keywords") or flags.get("title_keywords"),
+            **clip_fx.resolve_options(flags, clip),
+        )
+        return RenderPlan(
+            video=self.video, transcript=self.transcript, start=start, end=end, approved_bounds=(start, end),
+            hook_title=title if layout["enable_title"] else None,
+            preparation=prep, options=deepcopy(options), transcript_sha256=self.transcript_sha256,
+            render_library_sha256=self.render_library_sha256,
+            edit_plan=deepcopy(clip.get("_edit_plan")), editorial_plan=deepcopy(clip.get("_editorial_plan")),
+        )
+
+
+def prepare(plan, transcript_data, metadata, notify=None):
+    """Second pass after a cache miss. Never realign director-approved compositions."""
+    p, opts = plan.preparation, plan.options
+    start, end, edit = plan.start, plan.end, plan.edit_plan
+    align = not (plan.editorial_plan or p.visual_only)
+    minimum = 0 if p.min_duration is None else p.min_duration
+    maximum = float("inf") if p.max_duration is None else p.max_duration
+    if p.micro_snap and align and not edit and plan.transcript and Path(plan.transcript).exists():
+        from tools.boundary import load_all_words, micro_snap_approved_boundaries
+
+        try:
+            start, end = micro_snap_approved_boundaries(
+                all_words=load_all_words(transcript_data), start_time=start, end_time=end,
+                min_duration=minimum, max_duration=maximum,
+            )
+        except Exception as exc:
+            # Best-effort legacy adjustment: keep the approved bounds.
+            if notify:
+                notify(f"Micro-Snap ignoré ({type(exc).__name__})")
+        else:
+            if notify and (start, end) != (plan.start, plan.end):
+                notify(f"Micro-Snap {plan.start}s->{plan.end}s ajusté à {start}s->{end}s")
+    if edit is None and metadata and opts["mode"] in PODCAST_MODES and not p.preview_legacy:
+        from tools.podcast import prepare_podcast
+
+        start, end, edit = prepare_podcast(
+            plan.video, start, end, transcript_data, metadata, align=align,
+            captions=opts["enable_subtitles"] and opts["sub_template"] not in COMPOSED_CAPTION_STYLES,
+            framing_focus=opts["framing_focus"], duo_mode=opts["duo_mode"],
+            preserve_illustrations=p.preserve_illustrations, min_duration=minimum, max_duration=maximum,
+        )
+    return plan.prepared(start, end, edit)
+
+
+def identity(plan):
+    return build_clip_identity(
+        plan.video, plan.start, plan.end, plan.hook_title, plan.manifest_params(),
+        editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
+    )
+
+
+def cutter_args(plan, output):
+    """Translate decisions into the existing renderer's call signature."""
+    return dict(
+        video_path=plan.video, start_time=plan.start, end_time=plan.end,
+        hook_title=plan.hook_title, transcript_path=plan.transcript, output_path=output,
+        is_podcast=plan.preparation.podcast, source_caption_policy=plan.preparation.source_caption_policy,
+        preserve_illustrations=plan.preparation.preserve_illustrations,
+        snap_boundaries=False, editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
+        **plan.options,
+    )

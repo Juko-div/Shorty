@@ -85,3 +85,17 @@ Le profil historique du rendu de campagne agrège le code de tous les modules Py
 Le document v1 et ses secondes flottantes restent la référence pour le rendu. Les nouveaux types ne couvrent encore que la sélection, les coordonnées temporelles et la révision de texte. Aucun basculement automatique des productions. Pas encore de DAG général, d’IR v2 persistée, de fusion des passes composées ni de catalogue d’observations multimodales. Les contrôles décrits ici sont automatiques, sans évaluation subjective de l’intelligibilité ou du choix des extraits.
 
 Pour examiner les changements sans toucher au travail courant, utiliser `git diff shorty-pre-engine..HEAD`. Les phases sont cumulatives. Pour isoler une régression, tester les commits successifs dans un worktree séparé. Les projets v1 et médias locaux n’ont pas besoin d’une conversion destructive.
+
+## Étape 3 du plan validé · Décisions de rendu de campagne
+
+Le plan résolu de tools.engine.render_plan consigne la coupe demandée et la coupe effective. tools.campaign_render résout les réglages du clip, produit la clé de préparation avant l’analyse coûteuse puis alimente le manifeste et le moteur existant avec les mêmes options. La CLI conserve la lecture des arguments, les profils, la publication et le pilotage des erreurs.
+
+Témoins CPU, première sélection de deux lots locaux, via `./.venv/Scripts/python.exe -B scripts/bench_campaign.py output/LOT/source_01` puis la même commande avec `--reference DOSSIER_TEMOIN`. Le test neutralise le nettoyage automatique de temp. Il compare les paramètres du cutter, les décisions du manifeste hors empreintes du code, les images, les échantillons, leurs PTS et le contrôle technique. Aucun nouvel appel au cutter à la reprise.
+
+| Cas | Avant | Après | Contrôle |
+|---|---:|---:|---|
+| Clip habillé, titre de 3 s et sous-titres simples | 105,099 s | 81,241 s | 453 images identiques, fin ajustée de 10,04 à 9,79 s |
+| Podcast en mode split, choix automatique wide | 112,762 s | 114,741 s | 929 images identiques, même mixage et même plan |
+
+Les deux rapports QA sont identiques sans erreur ni avertissement. Un essai par cas ne démontre aucun gain de débit. Le compteur mémoire de départ n’a pas renvoyé de mesure. Après correction du compteur Windows, pics du processus Python seul de 777 et 779 Mio. Ne pas en déduire une baisse de mémoire. Le banc ne reproduit pas les étapes d’acquisition et de curation.
+

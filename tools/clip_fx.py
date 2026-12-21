@@ -49,6 +49,10 @@ def add_options(parser):
 
 
 def options(args, clip=None):
+    return resolve_options({key: getattr(args, key, None) for key in ("intro", "intro_sound", "text_sfx")}, clip)
+
+
+def resolve_options(defaults, clip=None):
     clip = clip or {}
     result = {}
     for key, default in (
@@ -56,7 +60,7 @@ def options(args, clip=None):
         ("intro_sound", True),
         ("text_sfx", "none"),
     ):
-        value = clip.get(key, getattr(args, key, None))
+        value = clip.get(key, defaults.get(key))
         result[key] = default if value is None else value
     text_choice(result["text_sfx"])
     if result["intro"] not in INTROS or type(result["intro_sound"]) is not bool:
