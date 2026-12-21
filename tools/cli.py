@@ -303,11 +303,66 @@ def write_batch_publication(out_dir, camp_title, stem, mode, sub_template, recor
     return posts_md_file
 
 
+def _batch_clip_title(clip):
+    return clip.get("hook_title") or clip.get("title") or clip.get("name", "").replace("_", " ").upper()
+
+
+def _batch_project_destination(args):
+    destination = getattr(args, "save_project", None)
+    if destination is None:
+        if getattr(args, "allow_draft", False):
+            raise ValueError("--allow-draft requiert --save-project.")
+        return None
+    if getattr(args, "campaign_run", False):
+        raise ValueError("--save-project est réservé à une commande batch explicite.")
+    for option in ("preview_legacy", "skip_existing", "out_dir", "prefix", "workers", "transcript"):
+        value = getattr(args, option, None)
+        if value is not None and value is not False:
+            raise ValueError(f"--{option.replace('_', '-')} est incompatible avec --save-project.")
+    if getattr(args, "encoder", "auto") == "nvenc" and not getattr(args, "allow_draft", False):
+        raise ValueError("NVENC requiert --allow-draft avec --save-project.")
+    if not getattr(args, "campaign", None):
+        raise ValueError("--save-project requiert --campaign.")
+    indices = getattr(args, "clip_index", None)
+    if not indices or len(indices) != 1 or indices[0] < 1:
+        raise ValueError("--save-project requiert exactement un --clip-index positif.")
+    for path in (args.video, args.clips, args.campaign, destination):
+        if "://" in path or path.startswith(("//", "\\\\")):
+            raise ValueError("--save-project requiert des fichiers locaux.")
+    destination = Path(destination)
+    if destination.suffix.lower() != ".json":
+        raise ValueError("--save-project requiert une destination .json.")
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Projet déjà présent : {destination}")
+    return destination
+
+
 def cmd_batch(args):
-    """Exécute le rendu d'une liste complète d'extraits définie dans un fichier JSON."""
+    """Rend des extraits approuvés ou prépare un seul projet de campagne."""
+    project_destination = _batch_project_destination(args)
+    if project_destination is None:
+        return _run_batch(args)
+
+    is_json = getattr(args, "json", False)
+    with redirect_stdout(sys.stderr) if is_json else nullcontext():
+        response = _run_batch(args, project_destination)
+    if is_json:
+        print(json.dumps(response, ensure_ascii=False, indent=2))
+    else:
+        state = "brouillon" if response["state"] == "draft" else "prêt"
+        print(f"Projet {state} : {response['project']}")
+        for difference in response["campaign_import"]["differences"]:
+            print(f"- {difference}")
+        if response.get("next_action"):
+            print(response["next_action"])
+    return response
+
+
+def _run_batch(args, project_destination=None):
     video_path = resolve_video_path(args.video)
     stem = Path(video_path).stem
-    check_and_clean_on_video_switch(stem, verbose=not getattr(args, "json", False))
+    if project_destination is None:
+        check_and_clean_on_video_switch(stem, verbose=not getattr(args, "json", False))
     clean_base = "".join(c for c in stem if c.isalnum()).lower() or "clip"
 
     explicit_title_duration = getattr(args, 'title_duration', None) is not None
@@ -322,6 +377,8 @@ def cmd_batch(args):
         aspect_ratio = meta.get("aspect_ratio", meta["width"] / max(1, meta["height"]))
         is_vertical = aspect_ratio <= 0.65
     except Exception:
+        if project_destination is not None:
+            raise
         is_vertical = False
 
     resolved_opts = apply_campaign_and_layout_defaults(
@@ -356,26 +413,29 @@ def cmd_batch(args):
         if min(requested) < 1 or max(requested) > len(clips):
             raise ValueError("--clip-index ne correspond à aucun passage approuvé")
         tasks = [(i, clip) for i, clip in tasks if i in requested]
+    if project_destination is not None and "duo_revision" in tasks[0][1]:
+        raise ValueError("Révision duo non convertible par --save-project.")
     if args.skip_existing:
         print("🛡️ [Shorty Manifest] Mode '--skip-existing' actif : vérification cryptographique des exports existants...")
 
-    if getattr(args, "out_dir", None):
-        out_dir = Path(args.out_dir)
-        clean_base = getattr(args, "prefix", None) or out_dir.name
-    elif (DEFAULT_OUTPUT_DIR / stem).exists():
-        out_dir = DEFAULT_OUTPUT_DIR / stem
-    elif getattr(args, "prefix", None):
-        clean_base = args.prefix
-        out_dir = DEFAULT_OUTPUT_DIR / clean_base
-    else:
-        if len(clean_base) > 20:
-            topic = clean_topic_name(stem)
-            clean_base = "".join(c for c in topic if c.isalnum()).lower() or clean_base[:15]
-        out_dir = DEFAULT_OUTPUT_DIR / clean_base
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if project_destination is None:
+        if getattr(args, "out_dir", None):
+            out_dir = Path(args.out_dir)
+            clean_base = getattr(args, "prefix", None) or out_dir.name
+        elif (DEFAULT_OUTPUT_DIR / stem).exists():
+            out_dir = DEFAULT_OUTPUT_DIR / stem
+        elif getattr(args, "prefix", None):
+            clean_base = args.prefix
+            out_dir = DEFAULT_OUTPUT_DIR / clean_base
+        else:
+            if len(clean_base) > 20:
+                topic = clean_topic_name(stem)
+                clean_base = "".join(c for c in topic if c.isalnum()).lower() or clean_base[:15]
+            out_dir = DEFAULT_OUTPUT_DIR / clean_base
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     transcript_path = args.transcript
-    if not transcript_path or not os.path.exists(transcript_path):
+    if project_destination is None and (not transcript_path or not os.path.exists(transcript_path)):
         cand = DEFAULT_TEMP_DIR / f"{stem}_transcript.json"
         if cand.exists():
             transcript_path = str(cand)
@@ -389,9 +449,10 @@ def cmd_batch(args):
     transcript_file = Path(transcript_path) if transcript_path else None
     transcript_data = json.loads(transcript_file.read_text(encoding="utf-8")) if transcript_file and transcript_file.is_file() else {}
     transcript_digest = get_cached_file_digest(transcript_file) if transcript_file and transcript_file.is_file() else None
-    library_digest = render_library_digest()
+    library_digest = render_library_digest() if project_destination is None else ""
     total = len(tasks)
-    print(f"\n🎬 Rendu par lot de {total} Shorts pour {stem} dans {out_dir}/...")
+    if project_destination is None:
+        print(f"\n🎬 Rendu par lot de {total} Shorts pour {stem} dans {out_dir}/...")
 
     podcast = (getattr(args, "podcast", False) or args.genre == "podcast"
                or (campaign_data or {}).get("genre") == "podcast")
@@ -406,6 +467,27 @@ def cmd_batch(args):
         render_library_sha256=library_digest, layout=resolved_opts, flags=vars(args).copy(),
         profile=campaign_data or {}, explicit_title_duration=explicit_title_duration, podcast=podcast,
     )
+
+    if project_destination is not None:
+        from tools.campaign_project import save_campaign_project
+        from tools.edit_plan import PODCAST_MODES
+
+        idx, clip = tasks[0]
+        requested = batch.resolve(clip, _batch_clip_title(clip))
+        if (
+            requested.edit_plan is None
+            and meta
+            and requested.options["mode"] in PODCAST_MODES
+            and requested.options["framing_focus"] != "scene"
+            and meta["width"] / meta["height"] > 0.65
+        ):
+            # The adaptive podcast analysis encodes a temporary MP4 proxy.
+            raise ValueError("--save-project requiert ici un plan de cadrage déjà approuvé.")
+        plan = campaign_render.prepare(requested, transcript_data, meta)
+        return save_campaign_project(
+            plan, project_destination, selection=args.clips, index=idx,
+            transcript_data=transcript_data, allow_draft=getattr(args, "allow_draft", False),
+        )
 
     def _render_batch_clip(item):
         idx, c = item
@@ -424,7 +506,7 @@ def cmd_batch(args):
                 slug = f"{clean_base}_{clip_idx:02d}_{slug}"
             out_filename = out_dir / f"{slug}.mp4"
 
-        title = c.get("hook_title") or c.get("title") or c.get("name", "").replace("_", " ").upper()
+        title = _batch_clip_title(c)
         if campaign_data:
             clip_caption = format_campaign_caption(campaign_data, title, c.get("caption_hook"))
         else:
@@ -1107,6 +1189,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--clips", "-c", required=True, help="Chemin vers le fichier JSON listant les extraits")
     p_batch.add_argument("--clip-index", type=int, action="append",
                          help="Limiter au numéro de passage dans le plan approuvé (répétable)")
+    p_batch.add_argument("--save-project", metavar="NOUVEAU.json",
+                         help="Créer un projet Shorty depuis un seul passage approuvé, sans rendu")
+    p_batch.add_argument("--allow-draft", action="store_true",
+                         help="Autoriser un projet brouillon si la conversion a des limites")
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")

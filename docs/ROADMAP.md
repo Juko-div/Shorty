@@ -19,7 +19,9 @@ La suite des essais de reprise est suspendue sur décision du propriétaire. Les
 
 ### Point de passage vers les campagnes
 
-Le [premier parcours commun](SHORTY3_ENGINE.md#coupe-et-titre-depuis-la-cli-et-python) est écrit, avec revue statique uniquement. Prochaine tâche de conception et d’implémentation, convertir les décisions effectives de `RenderPlan` pour une coupe simple vers le même document. Distinguer les bornes proposées des bornes finales, conserver l’origine du plan et le texte réellement affiché. Établir quelles propriétés de cadrage, sous-titres et audio peuvent être représentées sans perte. Refuser la conversion fidèle dès qu’une propriété manque et conserver la production historique. L’import actuel de sélection reste un brouillon.
+Le [premier import depuis une campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit, avec revue statique uniquement. Il distingue coupe préparée et sélection initiale. Les écarts identifiés bloquent la création par défaut. Le brouillon est volontaire et ne vaut pas livraison.
+
+**Prochaine étape proposée** — Reprendre les sous-titres corrigés indépendamment du cadrage, d’abord sur une coupe simple. Conserver texte, instants et style, signaler les incompatibilités et maintenir la production de campagne. Pour le duo, viser ensuite deux suivis indépendants, deux vues jointives sans bande et des sous-titres lisibles à leur jonction. Préserver le son une seule fois. Les masques et les formats avancés restent reportés.
 
 ### Suivi de chaque livraison
 

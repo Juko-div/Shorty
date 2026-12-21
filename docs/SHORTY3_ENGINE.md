@@ -44,6 +44,24 @@ local.restore(current.revision, revision=edited.revision)
 - La création du JSON nécessite un volume acceptant les liens physiques. Un JSON existant ou un historique homonyme contenant des instantanés bloque cette création. Les projets créés avec `from_source` référencent le chemin absolu de la source. Conserver ce fichier et le dossier d’historique associé au JSON.
 - Le rendu utilise la composition v1 et son style de texte par défaut. Ni recadrage automatique du locuteur, ni habillage de campagne, ni garantie de mise en page des titres longs. Vérifier la lisibilité et les marges avant diffusion. Les nouvelles commandes ne sont pas exposées comme opérations MCP dans cette livraison.
 
+## Reprendre une coupe de campagne dans un projet
+
+**État** — Code relu, sans essai ni rendu. La commande est volontaire et vise une seule sélection approuvée, conservée sur la machine. Le chemin de production des campagnes reste disponible.
+
+```powershell
+$py = "./.venv/Scripts/python.exe"
+& $py shorty.py batch input/interview.mp4 --campaign PROFIL --clips plan.json --clip-index 1 --save-project coupe.json --json
+```
+
+Utiliser le même média, le même profil et les mêmes options que pour le lot, avec un nom de projet neuf. Le numéro commence à 1. La préparation repart du plan approuvé et des réglages actuels. Elle ne lit pas les décisions d’un ancien MP4. Un profil modifié peut donc donner une coupe différente.
+
+Le projet conserve les bornes approuvées et les bornes issues de la préparation. Par exemple, le témoin de campagne déjà documenté se terminait à 9,79 s après ajustement d’une fin proposée à 10,04 s. Cette mesure antérieure explique la distinction. Elle ne vaut pas vérification du nouvel import.
+
+- Par défaut, tout écart identifié bloque l’écriture. Le cas visé est une coupe verticale native en 1080 × 1920 à cadence entière, avec audio, sans rotation, habillage ni effets. `ready` et `decisions_only` indiquent un projet créé, sans engagement sur l’identité des images ou du mixage, ni validation de livraison.
+- Ajouter `--allow-draft` pour autoriser un brouillon si le passage reste simple. Lire `campaign_import.differences` avant utilisation. Un titre actif devient un texte statique modifiable avec la cible `title`. Les mots sont conservés sans incrustation. Le son d’origine garde ses fondus de coupe sur une piste séparée. Attention, les traitements de volume, la censure audio et les bruitages demandés peuvent manquer. Ne pas publier ce brouillon.
+- La commande refuse les révisions duo, les montages complexes, les sources muettes, les références externes non prises en charge et les cadrages qui nécessiteraient une vidéo d’analyse. Conserver alors la commande de campagne habituelle. `project import-selection` garde son rôle d’import des bornes initiales.
+- Le projet enregistre l’origine, les réglages retenus et les écarts au moment de la conversion. Ces informations historiques ne sont pas actualisées quand on modifie le titre. Aucun MP4 n’est demandé par cette commande. Le projet dépend encore des fichiers locaux.
+
 ## Exemple de document v1
 
 ```json
