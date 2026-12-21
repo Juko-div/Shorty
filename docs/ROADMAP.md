@@ -4,7 +4,32 @@
 
 **Priorité décidée** — Améliorer les clips produits avec les commandes actuelles, fiabiliser la production et enrichir les possibilités de montage dans la CLI. Le desktop natif, le lecteur GPUI, le chat intégré et la nouvelle galerie sont reportés hors du programme actif. Préserver les outils existants, y compris Shorty 3, MCP et les outils web locaux.
 
-## J1 · Finir un lot interrompu sans refaire le travail valide
+## Plan de référence et état réel
+
+La [section 7 de l’architecture validée](ARCHITECTURE_CIBLE_SHORTY.md#migration) fixe les étapes 0 à 6. Cette feuille suit leur avancement. Le [journal](ENGINE_MIGRATION.md) numérote les livraisons chronologiques, qui peuvent couvrir plusieurs étapes. Les anciennes propositions J1 à J5 ne remplacent pas le plan validé.
+
+| Étape du plan | État et travail restant |
+|---|---|
+| 0 · Référence | Sauvegarde, premiers témoins et mesures disponibles. Vérifier encore la reproduction des tests indispensables sur poste propre sans médias privés. |
+| 1 · Lecture | Projection temporelle et mots extraits. Terminer la séparation du lecteur et de la validation pure. Comparer les fenêtres, phases, mots et durées des trois projets locaux. |
+| 2 · Premier parcours vertical | Modification ciblée démontrée sur le pilote, revue et restauration vérifiées. Le rendu v1 reste disponible. |
+| 3 · Premier clip de campagne | **Prochaine migration métier.** L’import de sélection produit un brouillon. La préparation de production reste dans la CLI. |
+| 4 · Réutilisation | Cache de mesures QA et correction de l’encodeur déjà livrés. Restent notamment les observations partagées, les reçus et la reprise après échec du manifeste. |
+| 5 · Coût du rendu | Cache de calques borné et revue audio isolée. Tester séparément le cache visuel, le retard audio à l’échantillon, la fusion Editorial et la concurrence. |
+| 6 · Extension | Porter progressivement les styles, variantes et Story. Retrait d’un chemin seulement après parité, restauration testée et vérification des utilisateurs du code. |
+
+## Étape 3 · Faire passer un vrai clip de campagne par le moteur commun
+
+1. Avant l’extraction, compléter les tests de lecture utiles au parcours et figer un témoin du chemin actuel. Utiliser le même média, le même plan approuvé et le même profil.
+2. Extraire de [cmd_batch](../tools/cli.py#L306) le calcul des options effectives et la préparation d’un clip. Produire un plan résolu indépendant des arguments CLI. Garder les contraintes du brief, les bornes appliquées, le cadrage, les titres, les sous-titres, le son et les entrées du manifeste.
+3. Comparer en parallèle les décisions anciennes et nouvelles sans doubler systématiquement les encodages. Sur les témoins, comparer aussi les sorties, le temps et la mémoire. Garder [le chemin historique](../tools/cutter.py#L82) pour les capacités non couvertes.
+4. Commencer par un clip simple habillé. Passer ensuite au duo vertical du [cas audité](AUDIT_INGENIERIE_SHORTY.md), avec deux cadrages, un texte corrigé et un son décalé. Vérifier que la révision livrée est la bonne.
+
+**Critère de passage** — La même commande de production garde son comportement et ses garanties. Un import de bornes seul ne valide pas cette étape. Chaque différence doit être expliquée avant de basculer le cas concerné.
+
+## Étape 4 · Scénario de reprise proposé
+
+Le lot de trois clips ci-dessous est un test complémentaire de la stratégie de réutilisation. Il peut servir de témoin dès l’étape 3.
 
 **Cas concret** — Je demande trois clips. Deux sont terminés, le troisième échoue. Je relance la même commande et je veux retrouver les deux premiers intacts, obtenir le troisième et savoir précisément ce qui a été refait. Si je change ensuite le titre du deuxième, lui seul doit repartir au rendu.
 
@@ -15,7 +40,7 @@ Une partie de la reprise existe déjà. Les tests [campagne](../tests/test_campa
 3. **Corriger et expliquer la reprise.** Pour chaque clip, indiquer dans le résultat CLI ce qui est réutilisé, recalculé ou bloqué et pourquoi. Préserver les champs JSON des clients actuels. Ne jamais promouvoir une sortie incohérente.
 4. **Vérifier le bénéfice.** Rejouer les mêmes scénarios et comparer les fichiers, le nombre d’encodages, le temps, la mémoire et les légendes. Ajouter les résultats au journal.
 
-### Critères de sortie
+### Critères de ce scénario
 
 - [ ] Après reprise, les deux fichiers intacts sont inchangés et aucun encodeur n’est relancé pour eux. Seul le travail restant est exécuté.
 - [ ] Une reprise identique n’encode rien. Une correction de titre local touche un clip. Une correction de légende de publication seule n’encode rien.
@@ -23,16 +48,11 @@ Une partie de la reprise existe déjà. Les tests [campagne](../tests/test_campa
 - [ ] Vérifier les mots aux bornes, le sujet visible, la lisibilité du titre et des sous-titres, les niveaux et la synchro sur les trois résultats. Distinguer les vérifications automatiques de la revue éditoriale.
 - [ ] Chaque changement du moteur est comparé au témoin. Conserver la voie historique pour les usages sans parité démontrée.
 
-## Ce qu’on améliore ensuite dans la CLI
+## Améliorations produit à rattacher aux étapes, sans ordre supplémentaire
 
-| Ordre proposé | Résultat attendu | Preuve demandée |
-|---|---|---|
-| J2 · Qualité des clips | Améliorer les entrées, les chutes, le cadrage solo/duo, les incrustations et les sous-titres sur les défauts constatés | Comparer les mêmes sources avant/après et compter les clips nécessitant une correction |
-| J3 · Musique et effets sonores | Choisir une musique par campagne ou par clip, régler ses niveaux et ses fondus, baisser la musique sous la voix et placer des SFX | Écoute comparative, temps de mixage, voix préservée et compatibilité avec les effets existants |
-| J4 · Montage enrichi | Étendre les capacités existantes de B-roll et de typographie, puis ajouter des réglages couleur et des animations pilotables par commande | Exemple CLI reproductible par capacité, comparaison des images et du son, réversibilité des opérations |
-| J5 · Rendu et ressources | Réduire les passes coûteuses et le travail répété identifiés dans les mesures | Comparer médiane, mémoire cumulée et qualité sur le même PC. Abandonner les optimisations sans bénéfice |
-
-La refonte se fait dans chaque chantier, à l’endroit où la fonctionnalité en a besoin. Mesurer dès J1. L’ordre après J1 dépend des défauts et gains observés. La construction d’une interface native fera l’objet d’une décision ultérieure distincte.
+- Qualité de la sélection, du cadrage et des sous-titres. Conserver les cas difficiles et comparer les corrections nécessaires avant et après.
+- Musique, SFX, B-roll, typographie et couleur. Étendre les fonctions de la CLI à partir du plan commun, avec des tests de réversibilité par opération.
+- Le [Studio natif](STUDIO.md) reste une perspective ultérieure. Aucune étape de la migration ne dépend de son développement.
 
 ## À préserver pendant chaque livraison
 

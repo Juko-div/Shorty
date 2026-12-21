@@ -2,7 +2,7 @@
 
 **Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — Le premier parcours de révision de titre a été validé sur le pilote. Le [prochain chantier](ROADMAP.md) concerne la reprise d’un lot réel de trois clips, avec une vérification des fichiers et du travail réutilisé.
+**Où on en est** — Le premier parcours de révision de titre a été validé sur le pilote. Le [prochain chantier](ROADMAP.md) suit l’étape 3 du plan validé. Extraire la préparation de production d’un clip simple, puis d’un duo, en gardant le rendu historique comme témoin.
 
 ## Retrouver la bonne information
 
