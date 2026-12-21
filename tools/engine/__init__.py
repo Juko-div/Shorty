@@ -1,0 +1,1 @@
+"""Shorty editing core."""

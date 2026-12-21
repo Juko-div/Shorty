@@ -11,6 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from tools.engine.timeline import window, words
+
 SCHEMA = "shorty.project/v1"
 CONTRACT = "shorty.api/v1"
 
@@ -183,61 +185,8 @@ def validate(p, path):
         return ([f"Projet mal formé : {exc}"], 0)
 
 
-def words(p):
-    out = []
-    for t in p.get("tracks", []):
-        for i in t.get("items", []):
-            if i.get("type") not in ("video", "audio"):
-                continue
-            src = float(i.get("source_start", 0))
-            end = src + float(i["duration"])
-            dst = float(i.get("start", 0))
-            for word in i.get("words", []):
-                a = float(word["start"])
-                b = float(word["end"])
-                if a < end and b > src:
-                    out.append(
-                        {
-                            **word,
-                            "start": dst + max(a, src) - src,
-                            "end": dst + min(b, end) - src,
-                        }
-                    )
-    return sorted(out, key=lambda w: w["start"])
-
-
 def num(x):
     return format(float(x), ".9f").rstrip("0").rstrip(".") or "0"
-
-
-def window(project, start, length):
-    if (
-        not math.isfinite(start)
-        or not math.isfinite(length)
-        or start < 0
-        or length <= 0
-    ):
-        raise ValueError("Fenêtre invalide")
-    result = json.loads(json.dumps(project))
-    end = start + length
-    for track in result.get("tracks", []):
-        kept = []
-        for item in track.get("items", []):
-            origin = float(item.get("start", 0))
-            finish = origin + float(item["duration"])
-            a = max(origin, start)
-            b = min(finish, end)
-            if a >= b:
-                continue
-            item["_phase"] = float(item.get("_phase", 0)) + a - origin
-            item["_full_duration"] = float(item.get("_full_duration", item["duration"]))
-            if item["type"] in ("video", "audio"):
-                item["source_start"] = float(item.get("source_start", 0)) + a - origin
-            item["start"] = a - start
-            item["duration"] = b - a
-            kept.append(item)
-        track["items"] = kept
-    return result
 
 
 def render(p, path, destination, preview=False, cancel_file=None, _lossless=False):
