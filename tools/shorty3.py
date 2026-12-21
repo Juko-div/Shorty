@@ -78,6 +78,12 @@ def _validate(p, path):
     for t in tracks:
         for i in t.get("items", []):
             kind = i.get("type")
+            if kind == "framed_video":
+                from tools.engine.framing import validate as validate_framing
+                validate_framing(i)
+                kind = "video"
+            elif "framing" in i:
+                errors.append("Cadrage réservé aux vidéos suivies")
             if kind == "subtitle":
                 if t.get("type") != "subtitles":
                     errors.append("Un sous-titre doit appartenir à la piste de sous-titres")
@@ -215,6 +221,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
     if (
         o.get("scene_cache") is True
         and subtitle_track is None
+        and not any(i["type"] == "framed_video" for t in p["tracks"] for i in t.get("items", []))
         and not preview
         and not _lossless
         and not _audio_only
@@ -257,7 +264,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
     with tempfile.TemporaryDirectory(prefix="shorty3-") as scratch:
         for track in p.get("tracks", []):
             for i in track.get("items", []):
-                kind = i["type"]
+                kind = "video" if i["type"] == "framed_video" else i["type"]
                 if kind == "subtitle":
                     continue
                 if _audio_only:
@@ -307,7 +314,10 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                 fade_in = float(i.get("fade_in", 0))
                 fade_out = float(i.get("fade_out", 0))
                 if kind in ("video", "image", "text"):
-                    if kind == "video":
+                    if i["type"] == "framed_video":
+                        from tools.shorty3_framing import compose
+                        transform = compose(i["framing"], w, h, n)
+                    elif kind == "video":
                         transform = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba"
                     elif kind == "image":
                         iw = (
@@ -392,7 +402,16 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         partial = dest.with_name(dest.stem + ".partial" + dest.suffix)
         if partial.exists():
             raise FileExistsError(str(partial))
-        cmd += ["-filter_complex", ";".join(filters)]
+        graph = ";".join(filters)
+        if len(graph) > 16000 and any(
+            i["type"] == "framed_video" for t in p["tracks"] for i in t.get("items", [])
+        ):
+            # A long trajectory may exceed the Windows command-line limit.
+            script = Path(scratch).resolve() / "framing.ffgraph"
+            script.write_text(graph, encoding="utf-8")
+            cmd += ["-filter_complex_script", str(script)]
+        else:
+            cmd += ["-filter_complex", graph]
         encoder = None
         if not _audio_only:
             encoder, enc_args = (
@@ -553,6 +572,29 @@ def main(argv=None):
     q.add_argument("--revision", type=int, required=True)
     q.add_argument("--text")
     q.add_argument("--duration", type=float)
+    q = sub.add_parser("framing")
+    framing = q.add_subparsers(dest="framing_action", required=True)
+    for action in ("list", "track", "layout", "lock", "unlock", "restore"):
+        q = framing.add_parser(action)
+        q.add_argument("project")
+        q.add_argument("--target", default="cut")
+        if action != "list":
+            q.add_argument("--revision", type=int, required=True)
+        if action == "track":
+            q.add_argument("--mode", choices=("solo", "duo"), required=True)
+            q.add_argument("--replace", action="store_true")
+        elif action == "restore":
+            q.add_argument("version", type=int)
+        elif action != "list":
+            q.add_argument("--start", type=float, default=0)
+            q.add_argument("--end", type=float)
+            if action == "layout":
+                q.add_argument("--mode", choices=("duo", "left", "right", "solo"), required=True)
+            else:
+                q.add_argument("--subject", choices=("left", "right", "solo"), required=True)
+                if action == "lock":
+                    q.add_argument("--x", type=float, required=True)
+                    q.add_argument("--y", type=float, required=True)
     q = sub.add_parser("subtitles")
     subtitles = q.add_subparsers(dest="subtitle_action", required=True)
     for action in ("list", "generate", "replace", "edit", "style", "hide", "show", "restore"):
@@ -614,6 +656,18 @@ def main(argv=None):
                     a.target, revision=a.revision, text=a.text, duration=a.duration
                 )
             response = result(local.path, updated.to_document())
+        elif a.action == "framing":
+            from tools.shorty_sdk import LocalProject
+            local = LocalProject(a.project)
+            action = a.framing_action
+            if action == "track":
+                local.track_faces(a.target, revision=a.revision, duo=a.mode == "duo", replace=a.replace)
+            elif action == "restore":
+                local.restore_framing(a.version, a.target, revision=a.revision)
+            elif action != "list":
+                changes = {k: getattr(a, k) for k in ("mode", "subject", "x", "y") if hasattr(a, k)}
+                local.edit_framing(a.target, revision=a.revision, start=a.start, end=a.end, **changes)
+            response = local.framing(a.target)
         elif a.action == "subtitles":
             from tools.shorty_sdk import LocalProject
 
@@ -649,6 +703,8 @@ def main(argv=None):
                     "inspect", "set-text", "import-selection",
                     "from-clip",
                     "update-title",
+                    "framing list", "framing track", "framing layout",
+                    "framing lock", "framing unlock", "framing restore",
                     "subtitles list",
                     "subtitles generate",
                     "subtitles replace",

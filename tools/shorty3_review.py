@@ -45,6 +45,8 @@ def _fingerprint(cut, root):
     refs += [stamp(Path(project_api.__file__)), stamp(Path(__file__))]
     if any(track.get("type") == "subtitles" for track in cut["tracks"]):
         refs.append(stamp(Path(__file__).with_name("shorty3_subtitles.py")))
+    if any(i["type"] == "framed_video" for t in cut["tracks"] for i in t["items"]):
+        refs.append(stamp(Path(__file__).with_name("shorty3_framing.py")))
     key = json.dumps([plan, refs], sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -57,8 +59,11 @@ def _audio_dependencies(cut):
     ]
     length = max(float(i["start"]) + float(i["duration"]) for i in items)
     sounds = [i for i in items if i["type"] == "audio"
-              or (i["type"] == "video" and i.get("audio"))]
+              or (i["type"] in ("video", "framed_video") and i.get("audio"))]
     ids = {i["media"] for i in sounds}
+    # Moving the virtual camera must not invalidate a cached audio-only review.
+    sounds = [dict({k: v for k, v in item.items() if k != "framing"}, type="video")
+              if item["type"] == "framed_video" else item for item in sounds]
     return dict(cut, tracks=[{"items": sounds, "mix_duration": length}],
                 media=[m for m in cut["media"] if m["id"] in ids])
 

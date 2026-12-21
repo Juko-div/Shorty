@@ -174,6 +174,56 @@ class LocalProject:
             tracks[tracks.index(current)] = restored
         return self._commit_edit(project, Project(candidate), f"Restauration des sous-titres {version}")
 
+    def framing(self, target="cut"):
+        from tools.engine.framing import video
+        document = self.load()
+        item = video(document, target)
+        plan = item.get("framing")
+        summary = None
+        if plan:
+            summary = {k: plan[k] for k in ("layouts", "overrides", "samples", "missed") if k in plan}
+            summary["points"] = {k: len(v) for k, v in plan["tracks"].items()}
+        return shorty3.result(self.path, document, target=target, framing=summary)
+
+    def track_faces(self, target="cut", *, revision, duo=False, replace=False):
+        from tools.engine.framing import video
+        from tools.face_tracks import observe
+        project = self._at_revision(revision)
+        doc = project.to_document()
+        item = video(doc, target)
+        if item.get("framing") and not replace:
+            raise ValueError("Suivi existant. Utiliser --replace pour remplacer aussi les corrections.")
+        if "_phase" in item or item.get("move"):
+            raise ValueError("Suivi réservé à une coupe complète sans mouvement de calque")
+        if duo and doc["output"]["width"] >= doc["output"]["height"]:
+            raise ValueError("Le duo superposé requiert une sortie verticale")
+        media = next(m for m in doc["media"] if m["id"] == item["media"])
+        path = (self.path.resolve().parent / media["path"]).resolve()
+        if media.get("sha256") and shorty3.sha256(path) != media["sha256"]:
+            raise ValueError("La source de la coupe a changé")
+        plan = observe(path, float(item.get("source_start", 0)), float(item["duration"]), duo)
+        return self._commit_edit(project, project.with_framing(target, plan), "Suivi des visages")
+
+    def edit_framing(self, target="cut", *, revision, **changes):
+        project = self._at_revision(revision)
+        return self._commit_edit(project, project.edit_framing(target, **changes), "Cadrage local")
+
+    def restore_framing(self, version, target="cut", *, revision):
+        from tools.engine.framing import video
+        project = self._at_revision(revision)
+        if type(version) is not int or not 0 <= version < revision:
+            raise ValueError("Révision historique invalide")
+        path = self.path.resolve()
+        old = shorty3.load(path.parent / (path.stem + ".history") / f"{version:08d}.json")
+        def source(doc):
+            item = video(doc, target)
+            media = next(m for m in doc["media"] if m["id"] == item["media"])
+            return media, item.get("source_start", 0), item["duration"]
+        if source(old) != source(project.to_document()):
+            raise ValueError("La vidéo ou la coupe a changé depuis cette révision")
+        plan = video(old, target).get("framing")
+        return self._commit_edit(project, project.with_framing(target, plan), "Restauration du cadrage")
+
     def restore(self, version, *, revision) -> Project:
         """Restore a project snapshot as a new revision."""
         if type(version) is not int or version < 0:

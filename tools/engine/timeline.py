@@ -45,7 +45,7 @@ def window(project, start, length):
             b = min(origin + duration, end)
             item["_phase"] = float(item.get("_phase", 0)) + a - origin
             item["_full_duration"] = float(item.get("_full_duration", duration))
-            if item["type"] in ("video", "audio"):
+            if item["type"] in ("video", "framed_video", "audio"):
                 item["source_start"] = float(item.get("source_start", 0)) + a - origin
             item["start"] = a - start
             item["duration"] = b - a
@@ -56,7 +56,7 @@ def words(p):
     out = []
     for t in p.get("tracks", []):
         for i in t.get("items", []):
-            if i.get("type") not in ("video", "audio"):
+            if i.get("type") not in ("video", "framed_video", "audio"):
                 continue
             src = float(i.get("source_start", 0))
             end = src + float(i["duration"])

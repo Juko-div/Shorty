@@ -93,7 +93,7 @@ class Project:
         start, duration, end = self._interval(start, duration)
         cut_end = max(
             (self._interval(item.get("start", 0), item["duration"])[2]
-             for _, item in self._items() if item["type"] == "video"),
+             for _, item in self._items() if item["type"] in ("video", "framed_video")),
             default=0,
         )
         if end > cut_end:
@@ -137,6 +137,18 @@ class Project:
                 ):
                     raise ValueError("UNSUPPORTED_TITLE_DURATION")
                 title["duration"] = duration
+        return new
+
+    def with_framing(self, target, plan):
+        from .framing import attach, video
+        new = Project(self._data)
+        attach(video(new._data, target), plan)
+        return new
+
+    def edit_framing(self, target, **changes):
+        from .framing import modify, video
+        new = Project(self._data)
+        modify(video(new._data, target), **changes)
         return new
 
     def with_subtitles(self, cues=None, *, style=None):
