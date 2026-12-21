@@ -40,3 +40,14 @@ Essai sur une sélection de 7,82 s avec 20 mots. 0,766 s de préparation. 8,829 
 ## 6 · Choix explicite de l’encodeur
 
 Le dernier encodage Editorial, Spatial, Kinetic et Motion reçoit la préférence du cutter. Le comportement par défaut des appels directs reste automatique. Le test Motion existant vérifie maintenant la présence audio et la signature libx264 de la piste vidéo en CPU, en plus des pixels. Test isolé avant 14,277 s, après 8,844 s. Un essai unique ne suffit pas pour conclure sur le débit. Suite de 60 tests en 83,793 s dont un ignoré.
+
+## 7 · Mémoire des calques
+
+Cache LRU limité à 32 Mio de données RGBA par rendu Editorial et Kinetic. L’ancienne limite portait sur 40 ou 48 images. Le budget ne couvre ni les autres objets du processus ni les bibliothèques natives. Lancer `./.venv/Scripts/python.exe -B scripts/engine_memory.py CHEMIN_DU_BANC/render0.mp4` pour le scénario Kinetic de cinq secondes. Le texte du test est une fixture graphique, pas une transcription.
+
+| Cache Kinetic | Temps en secondes | Pic tracemalloc en Mio |
+|---|---|---|
+| Avant, commit 2e58a48 | 10,160 / 13,772 / 13,298 | 411,55 |
+| Après | 11,169 / 11,415 / 10,372 | 55,55 |
+
+Première paire puis quatre essais alternés nouveau, ancien, ancien, nouveau. Les six sorties partagent les mêmes empreintes des images, échantillons et PTS. Réduction du pic Python observé de 86,5 % sur cette séquence. Le temps varie, aucune accélération générale démontrée. La suite complète a exécuté 61 tests en 132,681 s dont un ignoré faute du média de transcription. Pas de mesure RSS cumulée ou de conclusion chiffrée pour Editorial.

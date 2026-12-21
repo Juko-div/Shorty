@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from tools.ffmpeg import get_ffmpeg_exe
+from tools.engine.frames import FrameCache
 
 KINETIC_STYLE_PATH = Path(__file__).resolve().parents[1] / "styles" / "kinetic.json"
 _KINETIC_STYLE_CACHE: Optional[Dict[str, Any]] = None
@@ -574,7 +575,7 @@ class KineticSubtitleRenderer:
                 t_err = threading.Thread(target=_drain, args=(proc.stderr,), daemon=True)
                 t_err.start()
 
-                raw_cache: Dict[Tuple, bytes] = {}
+                raw_cache = FrameCache()
                 empty_bytes = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0)).tobytes()
 
                 try:
@@ -588,13 +589,11 @@ class KineticSubtitleRenderer:
                             raw_bytes = empty_bytes
                         else:
                             key = tuple(elements)
-                            if key in raw_cache:
-                                raw_bytes = raw_cache[key]
-                            else:
+                            raw_bytes = raw_cache.get(key)
+                            if raw_bytes is None:
                                 frame_img = self.render_elements(elements)
                                 raw_bytes = frame_img.tobytes()
-                                if len(raw_cache) < 48:
-                                    raw_cache[key] = raw_bytes
+                                raw_cache.put(key, raw_bytes)
                         proc.stdin.write(raw_bytes)
                     proc.stdin.close()
                 except (BrokenPipeError, OSError):

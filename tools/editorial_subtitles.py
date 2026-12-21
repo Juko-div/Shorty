@@ -16,6 +16,7 @@ from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from tools.ffmpeg import get_ffmpeg_exe
+from tools.engine.frames import FrameCache
 
 # Chemins des polices officielles
 # Liste des mots de liaison / stop words bannis du rôle de Mot Héros
@@ -850,9 +851,7 @@ class EditorialSubtitleRenderer:
                 t_err = threading.Thread(target=_drain_stderr, args=(proc.stderr,), daemon=True)
                 t_err.start()
 
-                # Streaming à la volée frame-par-frame : empreinte RAM ultra-légère (< 20 Mo)
-                # Idéal pour les PC portables à mémoire modeste (ThinkPad 8 Go de RAM)
-                raw_cache = {}
+                raw_cache = FrameCache()
                 empty_norm = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
                 empty_diff = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 255)) if has_any_diff else None
 
@@ -864,9 +863,8 @@ class EditorialSubtitleRenderer:
                             else self.get_frame_elements(plan, t)
                         )
                         key = tuple(elements)
-                        if key in raw_cache:
-                            raw_bytes = raw_cache[key]
-                        else:
+                        raw_bytes = raw_cache.get(key)
+                        if raw_bytes is None:
                             if elements:
                                 frame_img, diff_img = self.render_elements(elements)
                             else:
@@ -883,9 +881,7 @@ class EditorialSubtitleRenderer:
                             else:
                                 raw_bytes = frame_img.tobytes()
 
-                            # Cache restreint en taille pour préserver la RAM
-                            if len(raw_cache) < 40:
-                                raw_cache[key] = raw_bytes
+                            raw_cache.put(key, raw_bytes)
 
                         proc.stdin.write(raw_bytes)
 
