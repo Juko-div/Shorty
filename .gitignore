@@ -28,3 +28,6 @@ models/podcast/
 campaigns/curation/
 /campaigns
 plans
+
+/assets/music/
+/models/modnet.onnx
