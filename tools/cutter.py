@@ -13,6 +13,7 @@ from typing import Optional, List
 from tools.ffmpeg import run_ffmpeg, get_video_metadata, get_optimal_encoder
 from tools.reframer import get_smart_reframing_filter
 from tools.title import create_title_overlay
+from tools.engine.render_plan import audio_fades, effective_title
 from tools.ffmpeg import SOURCE_AUDIO_FILTER
 from tools.subtitles import generate_subtitles_ass
 from tools.editorial_plan import EDITORIAL_STYLES, KINETIC_STYLES, MOTION_STYLES
@@ -293,21 +294,7 @@ def cut_and_reframe(
     canvas_w = 1080
     canvas_h = 1080 if is_square else CANVAS_HEIGHT
 
-    # Séparation stricte des 2 versions de Card :
-    # - card / rounded / crop_card_1to1 : bandes noires strictement vierges (ZÉRO titre).
-    # - crop_card_title / card_title / card_with_title : titre permanent en en-tête supérieur.
-    mode_lower = mode.lower()
-    if mode_lower in [
-        "card", "rounded", "rounded_corners", "podcast_card",
-        "crop_card_1to1", "card_1to1", "rounded_card_1to1"
-    ]:
-        enable_title = False
-        title_duration = None
-    elif mode_lower in [
-        "tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars",
-        "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
-    ]:
-        title_duration = None  # Permanent tout au long de la vidéo
+    enable_title, title_duration = effective_title(mode, enable_title, title_duration)
 
     if enable_title and hook_title and hook_title.strip():
         slug = final_output.stem
@@ -512,9 +499,8 @@ def cut_and_reframe(
         last_audio_stream = "[a_norm]"
 
     # 3e. Micro-fondus audio transparents en entrée/sortie (supprime 100 % des clics/pops aux coupes)
-    if duration >= 0.3:
-        fade_in_d = min(0.035, duration * 0.1)
-        fade_out_d = min(0.06, duration * 0.15)
+    fade_in_d, fade_out_d = audio_fades(duration)
+    if fade_in_d:
         fade_out_st = max(0.0, duration - fade_out_d)
         filter_chain += (
             f";{last_audio_stream}afade=t=in:st=0:d={fade_in_d:.3f},"

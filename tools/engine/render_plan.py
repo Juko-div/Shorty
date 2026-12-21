@@ -4,6 +4,31 @@ from math import isfinite
 from typing import Optional
 
 
+def effective_title(
+    mode: str, enabled: bool, duration: Optional[float]
+) -> tuple[bool, Optional[float]]:
+    """Apply the layout policy. An enabled title with no duration is permanent."""
+    mode_lower = mode.lower()
+    if mode_lower in [
+        "card", "rounded", "rounded_corners", "podcast_card",
+        "crop_card_1to1", "card_1to1", "rounded_card_1to1"
+    ]:
+        return False, None
+    if mode_lower in [
+        "tri-zone", "smart", "1:1", "square", "square_blur", "square_black", "square_blackbars",
+        "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
+    ]:
+        return enabled, None
+    return enabled, duration
+
+
+def audio_fades(duration: float) -> tuple[float, float]:
+    """Return the entry and exit fade lengths for a clip."""
+    if duration >= 0.3:
+        return min(0.035, duration * 0.1), min(0.06, duration * 0.15)
+    return 0.0, 0.0
+
+
 @dataclass(frozen=True)
 class Preparation:
     source_caption_policy: Optional[str]
