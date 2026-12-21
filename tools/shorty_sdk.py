@@ -6,6 +6,7 @@ from pathlib import Path
 from tools import shorty3
 from tools.engine.clipping import ExportSettings, MediaAsset
 from tools.engine.project import Project, edit_title
+from tools.engine.subtitles import subtitle_track
 from tools.shorty3_review import review
 
 
@@ -88,6 +89,90 @@ class LocalProject:
         if candidate == document:
             return updated
         return Project(self.commit(candidate, revision, f"Title {target}"))
+
+    def _at_revision(self, revision):
+        project = self.open()
+        if type(revision) is not int or revision < 0 or revision != project.revision:
+            raise ValueError("REVISION_CONFLICT")
+        return project
+
+    def _commit_edit(self, project, updated, summary):
+        candidate = updated.to_document()
+        if candidate == project.to_document():
+            return updated
+        return Project(self.commit(candidate, project.revision, summary))
+
+    def list_subtitles(self, *, offset=0, limit=20):
+        """Read a page of stored cues, including when the track is hidden."""
+        if (
+            type(offset) is not int or offset < 0
+            or type(limit) is not int or not 1 <= limit <= 100
+        ):
+            raise ValueError("Invalid subtitle offset or limit")
+        document = self.open().to_document()
+        track = subtitle_track(document)
+        items = [] if track is None else track["items"]
+        page = [
+            dict(id=item["id"], text=item["text"], start=item["start"],
+                 end=item["start"] + item["duration"])
+            for item in items[offset:offset + limit]
+        ]
+        return shorty3.result(
+            self.path, document, items=page, style=None if track is None else track["style"],
+            next_offset=offset + len(page) if offset + len(page) < len(items) else None,
+        )
+
+    def generate_subtitles(self, *, revision) -> Project:
+        """Generate an initial track from the words already present in the project."""
+        project = self._at_revision(revision)
+        return self._commit_edit(project, project.with_subtitles(), "Génération des sous-titres")
+
+    def replace_subtitles(self, cues, *, revision) -> Project:
+        """Replace the cues with explicit project-time intervals."""
+        project = self._at_revision(revision)
+        if not isinstance(cues, list):
+            raise ValueError("Subtitle cue list required")
+        return self._commit_edit(project, project.with_subtitles(cues), "Remplacement des sous-titres")
+
+    def update_subtitle(self, target, *, revision, text=None, start=None, end=None) -> Project:
+        """Edit a single cue by its stable ID."""
+        project = self._at_revision(revision)
+        if text is None and start is None and end is None:
+            raise ValueError("Specify at least one subtitle field")
+        updated = project.update_subtitle(target, text=text, start=start, end=end)
+        return self._commit_edit(project, updated, f"Sous-titre {target}")
+
+    def style_subtitles(self, *, revision, **changes) -> Project:
+        """Edit only the supplied style fields."""
+        project = self._at_revision(revision)
+        if not changes:
+            raise ValueError("Specify at least one subtitle style field")
+        return self._commit_edit(project, project.style_subtitles(**changes), "Style des sous-titres")
+
+    def set_subtitles_enabled(self, enabled, *, revision) -> Project:
+        """Toggle visibility while keeping all cue text and timings."""
+        return self.style_subtitles(revision=revision, enabled=enabled)
+
+    def restore_subtitles(self, version, *, revision) -> Project:
+        """Restore only the subtitle track, including a snapshot without one."""
+        project = self._at_revision(revision)
+        if type(version) is not int or not 0 <= version < revision:
+            raise ValueError("Snapshot version must precede the base revision")
+        path = self.path.resolve()
+        history = path.parent / (path.stem + ".history")
+        snapshot = Project(shorty3.load(history / f"{version:08d}.json")).to_document()
+        restored = subtitle_track(snapshot)
+        candidate = project.to_document()
+        current = subtitle_track(candidate)
+        tracks = candidate["tracks"]
+        if current is None:
+            if restored is not None:
+                tracks.append(restored)
+        elif restored is None:
+            tracks.remove(current)
+        else:
+            tracks[tracks.index(current)] = restored
+        return self._commit_edit(project, Project(candidate), f"Restauration des sous-titres {version}")
 
     def restore(self, version, *, revision) -> Project:
         """Restore a project snapshot as a new revision."""

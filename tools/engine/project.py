@@ -7,6 +7,10 @@ import re
 from typing import Protocol
 
 from .clipping import ExportSettings, SourceClip
+from .subtitles import (
+    subtitle_items, subtitle_seconds, subtitle_style, subtitle_track, transcript_cues,
+    validate_subtitles,
+)
 from .timeline import Span, visible, window
 
 
@@ -133,6 +137,54 @@ class Project:
                 ):
                     raise ValueError("UNSUPPORTED_TITLE_DURATION")
                 title["duration"] = duration
+        return new
+
+    def with_subtitles(self, cues=None, *, style=None):
+        new = Project(self._data)
+        track = subtitle_track(new._data)
+        if track is None:
+            track = {"type": "subtitles", "items": []}
+            new._data["tracks"].append(track)
+            if cues is None:
+                cues = transcript_cues(new._data)
+        if cues is not None:
+            track["items"] = subtitle_items(new._data, cues)
+        track["style"] = subtitle_style(track.get("style"), {} if style is None else style)
+        validate_subtitles(new._data)
+        return new
+
+    def update_subtitle(self, target, *, text=None, start=None, end=None):
+        new = Project(self._data)
+        validate_subtitles(new._data)
+        track = subtitle_track(new._data)
+        items = track["items"] if track is not None else []
+        item = next((item for item in items if item["id"] == target), None)
+        if item is None:
+            raise ValueError("Unknown subtitle ID")
+        if text is not None:
+            item["text"] = text
+        if start is not None or end is not None:
+            original_start = item["start"]
+            original_end = original_start + item["duration"]
+            begin = original_start if start is None else subtitle_seconds(start)
+            finish = original_end if end is None else subtitle_seconds(end)
+            if begin != original_start or finish != original_end:
+                item.update(start=begin, duration=finish - begin)
+                item.pop("_phase", None)
+                item.pop("_full_duration", None)
+                items.sort(key=lambda item: item["start"])
+        validate_subtitles(new._data)
+        return new
+
+    def style_subtitles(self, **changes):
+        if subtitle_track(self._data) is None:
+            raise ValueError("Project has no subtitle track")
+        return self.with_subtitles(style=changes)
+
+    def without_subtitles(self):
+        new = Project(self._data)
+        new._data["tracks"] = [track for track in new._data["tracks"]
+                               if track.get("type") != "subtitles"]
         return new
 
     def set_text(self, target, text, revision):

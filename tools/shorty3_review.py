@@ -43,13 +43,18 @@ def _fingerprint(cut, root):
     ]
     plan = {key: cut[key] for key in ("output", "tracks", "media", "schema")}
     refs += [stamp(Path(project_api.__file__)), stamp(Path(__file__))]
+    if any(track.get("type") == "subtitles" for track in cut["tracks"]):
+        refs.append(stamp(Path(__file__).with_name("shorty3_subtitles.py")))
     key = json.dumps([plan, refs], sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
 def _audio_dependencies(cut):
     """Only audible elements plus the duration of the entire composition."""
-    items = [item for track in cut["tracks"] for item in track["items"]]
+    items = [
+        item for track in cut["tracks"] for item in track["items"]
+        if item["type"] != "subtitle"
+    ]
     length = max(float(i["start"]) + float(i["duration"]) for i in items)
     sounds = [i for i in items if i["type"] == "audio"
               or (i["type"] == "video" and i.get("audio"))]

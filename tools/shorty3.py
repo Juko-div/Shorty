@@ -57,6 +57,11 @@ def _validate(p, path):
         errors.append("Dimensions ou cadence invalides")
     elif dims[0] % 2 or dims[1] % 2:
         errors.append("Dimensions impaires")
+    tracks = p.get("tracks", [])
+    if any(track.get("type") == "subtitles" for track in tracks):
+        from tools.engine.subtitles import validate_subtitles
+
+        validate_subtitles(p)
     media = {}
     probes = {}
     for m in p.get("media", []):
@@ -70,9 +75,13 @@ def _validate(p, path):
             errors.append(f"Média introuvable : {f}")
         elif m.get("sha256") and sha256(f) != m["sha256"]:
             errors.append(f"Empreinte différente : {ident}")
-    for t in p.get("tracks", []):
+    for t in tracks:
         for i in t.get("items", []):
             kind = i.get("type")
+            if kind == "subtitle":
+                if t.get("type") != "subtitles":
+                    errors.append("Un sous-titre doit appartenir à la piste de sous-titres")
+                continue
             if kind not in ("video", "audio", "image", "text", "shape"):
                 errors.append(f"Type inconnu : {kind}")
                 continue
@@ -199,7 +208,17 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
     if dest.exists():
         raise FileExistsError(f"Export existant : {dest}")
     o = p["output"]
-    if o.get("scene_cache") is True and not preview and not _lossless and not _audio_only:
+    subtitle_track = next(
+        (track for track in p.get("tracks", []) if track.get("type") == "subtitles"),
+        None,
+    )
+    if (
+        o.get("scene_cache") is True
+        and subtitle_track is None
+        and not preview
+        and not _lossless
+        and not _audio_only
+    ):
         from tools.shorty3_cache import render_cached
 
         cached = render_cached(p, path, dest, duration, cancel_file)
@@ -239,6 +258,8 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         for track in p.get("tracks", []):
             for i in track.get("items", []):
                 kind = i["type"]
+                if kind == "subtitle":
+                    continue
                 if _audio_only:
                     if kind == "video" and i.get("audio"):
                         kind = "audio"
@@ -348,6 +369,21 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                     )
                     base = f"b{n}"
                 n += 1
+        render_cwd = None
+        if (
+            not _audio_only
+            and subtitle_track
+            and subtitle_track["style"]["enabled"]
+            and subtitle_track["items"]
+        ):
+            from tools.shorty3_subtitles import overlay
+
+            ass = overlay(subtitle_track, scratch, o["width"], o["height"])
+            filters.append(f"[{base}]{ass}[captions]")
+            base = "captions"
+            render_cwd = scratch
+            cmd[0] = str(Path(cmd[0]).resolve())
+
         filters.append(
             "".join(f"[{a}]" for a in sounds)
             + f"amix=inputs={len(sounds)}:duration=first:normalize=0,atrim=duration={num(duration)}[mix]"
@@ -374,6 +410,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                     command,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
+                    cwd=render_cwd,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
@@ -516,6 +553,34 @@ def main(argv=None):
     q.add_argument("--revision", type=int, required=True)
     q.add_argument("--text")
     q.add_argument("--duration", type=float)
+    q = sub.add_parser("subtitles")
+    subtitles = q.add_subparsers(dest="subtitle_action", required=True)
+    for action in ("list", "generate", "replace", "edit", "style", "hide", "show", "restore"):
+        q = subtitles.add_parser(action)
+        q.add_argument("project")
+        if action == "list":
+            q.add_argument("--offset", type=int, default=0)
+            q.add_argument("--limit", type=int, default=20)
+        else:
+            q.add_argument("--revision", type=int, required=True)
+        if action == "replace":
+            q.add_argument("cues")
+        elif action == "edit":
+            q.add_argument("--target", required=True)
+            q.add_argument("--text")
+            q.add_argument("--start", type=float)
+            q.add_argument("--end", type=float)
+        elif action == "style":
+            q.add_argument("--font")
+            q.add_argument("--size", type=int)
+            q.add_argument("--color")
+            q.add_argument("--outline-color")
+            q.add_argument("--outline", type=int)
+            q.add_argument("--position", choices=("top", "center", "bottom"))
+            q.add_argument("--animation", choices=("none", "fade", "pop"))
+            q.add_argument("--preset", choices=("simple", "bold"))
+        elif action == "restore":
+            q.add_argument("version", type=int)
     sub.add_parser("capabilities")
     a = parser.parse_args(argv)
     try:
@@ -549,6 +614,33 @@ def main(argv=None):
                     a.target, revision=a.revision, text=a.text, duration=a.duration
                 )
             response = result(local.path, updated.to_document())
+        elif a.action == "subtitles":
+            from tools.shorty_sdk import LocalProject
+
+            local = LocalProject(a.project)
+            action = a.subtitle_action
+            if action == "list":
+                response = local.list_subtitles(offset=a.offset, limit=a.limit)
+            else:
+                revision = a.revision
+                if action == "generate":
+                    updated = local.generate_subtitles(revision=revision)
+                elif action == "replace":
+                    updated = local.replace_subtitles(load(a.cues), revision=revision)
+                elif action == "edit":
+                    updated = local.update_subtitle(
+                        a.target, revision=revision, text=a.text, start=a.start, end=a.end
+                    )
+                elif action == "style":
+                    keys = ("font", "size", "color", "outline_color", "outline",
+                            "position", "animation", "preset")
+                    changes = {key: getattr(a, key) for key in keys if getattr(a, key) is not None}
+                    updated = local.style_subtitles(revision=revision, **changes)
+                elif action == "restore":
+                    updated = local.restore_subtitles(a.version, revision=revision)
+                else:
+                    updated = local.set_subtitles_enabled(action == "show", revision=revision)
+                response = result(local.path, updated.to_document())
         elif a.action == "capabilities":
             response = {
                 "contract": CONTRACT,
@@ -557,6 +649,14 @@ def main(argv=None):
                     "inspect", "set-text", "import-selection",
                     "from-clip",
                     "update-title",
+                    "subtitles list",
+                    "subtitles generate",
+                    "subtitles replace",
+                    "subtitles edit",
+                    "subtitles style",
+                    "subtitles hide",
+                    "subtitles show",
+                    "subtitles restore",
                     "create",
                     "open",
                     "validate",
