@@ -1,8 +1,8 @@
 # Shorty · Tableau de bord du projet
 
-**Cap produit** — Un même montage modifiable dans le chat, dans un éditeur local et par script. Le clipping reste la première application du moteur.
+**Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — Premier parcours validé sur le pilote. On peut inspecter un titre, simuler sa modification, le modifier, prévisualiser, exporter et restaurer. Le prochain jalon proposé est [modifier la durée du titre et évaluer la timeline](ROADMAP.md). Le Studio natif n’est pas encore implémenté.
+**Où on en est** — Le premier parcours de révision de titre a été validé sur le pilote. Le [prochain chantier](ROADMAP.md) concerne la reprise d’un lot réel de trois clips, avec une vérification des fichiers et du travail réutilisé.
 
 ## Retrouver la bonne information
 

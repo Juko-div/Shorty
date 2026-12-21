@@ -1,12 +1,58 @@
-# Feuille de route de Shorty
+# Feuille de route de Shorty · La CLI d’abord
 
-[Tableau de bord](README.md) · [Vision Studio](STUDIO.md) · [Preuves des phases terminées](ENGINE_MIGRATION.md)
+[Tableau de bord](README.md) · [Mesures existantes](ENGINE_MIGRATION.md) · [Architecture cible](ARCHITECTURE_CIBLE_SHORTY.md)
 
-## Prochain chantier proposé · J1 — Raccourcir un titre
+**Priorité décidée** — Améliorer les clips produits avec les commandes actuelles, fiabiliser la production et enrichir les possibilités de montage dans la CLI. Le desktop natif, le lecteur GPUI, le chat intégré et la nouvelle galerie sont reportés hors du programme actif. Préserver les outils existants, y compris Shorty 3, MCP et les outils web locaux.
+
+## J1 · Finir un lot interrompu sans refaire le travail valide
+
+**Cas concret** — Je demande trois clips. Deux sont terminés, le troisième échoue. Je relance la même commande et je veux retrouver les deux premiers intacts, obtenir le troisième et savoir précisément ce qui a été refait. Si je change ensuite le titre du deuxième, lui seul doit repartir au rendu.
+
+Une partie de la reprise existe déjà. Les tests [campagne](../tests/test_campaign_run.py) et [récupération](../tests/test_campaign_recovery.py) remplacent la fonction qui traite chaque source par une simulation. Ils vérifient le pilotage du lot. Ils ne prouvent pas à eux seuls le comportement de la chaîne complète. Le [rendu](../tools/cli.py#L606) peut en outre continuer après un échec d’écriture du manifeste. Vérifier ce cas avant de changer l’orchestration.
+
+1. **Établir le témoin.** Exécuter la CLI sur un petit lot isolé, avec des décisions éditoriales figées pour comparer exactement les mêmes passages. Tracer les appels réels de transcription, préparation, encodage et QA. Distinguer le test avec transcript fourni du test avec transcription locale réelle. Utiliser des copies hors des productions originales.
+2. **Provoquer les incidents.** Interrompre après deux sorties, simuler un échec d’écriture du manifeste puis altérer un MP4 sur une copie. Tester chaque situation séparément. Vérifier le comportement présent avant toute correction.
+3. **Corriger et expliquer la reprise.** Pour chaque clip, indiquer dans le résultat CLI ce qui est réutilisé, recalculé ou bloqué et pourquoi. Préserver les champs JSON des clients actuels. Ne jamais promouvoir une sortie incohérente.
+4. **Vérifier le bénéfice.** Rejouer les mêmes scénarios et comparer les fichiers, le nombre d’encodages, le temps, la mémoire et les légendes. Ajouter les résultats au journal.
+
+### Critères de sortie
+
+- [ ] Après reprise, les deux fichiers intacts sont inchangés et aucun encodeur n’est relancé pour eux. Seul le travail restant est exécuté.
+- [ ] Une reprise identique n’encode rien. Une correction de titre local touche un clip. Une correction de légende de publication seule n’encode rien.
+- [ ] Un export altéré est détecté. Un manifeste manquant ou incohérent est réparé avec preuve ou provoque un diagnostic explicite. Le compteur, les chemins livrés et les légendes correspondent aux fichiers validés.
+- [ ] Vérifier les mots aux bornes, le sujet visible, la lisibilité du titre et des sous-titres, les niveaux et la synchro sur les trois résultats. Distinguer les vérifications automatiques de la revue éditoriale.
+- [ ] Chaque changement du moteur est comparé au témoin. Conserver la voie historique pour les usages sans parité démontrée.
+
+## Ce qu’on améliore ensuite dans la CLI
+
+| Ordre proposé | Résultat attendu | Preuve demandée |
+|---|---|---|
+| J2 · Qualité des clips | Améliorer les entrées, les chutes, le cadrage solo/duo, les incrustations et les sous-titres sur les défauts constatés | Comparer les mêmes sources avant/après et compter les clips nécessitant une correction |
+| J3 · Musique et effets sonores | Choisir une musique par campagne ou par clip, régler ses niveaux et ses fondus, baisser la musique sous la voix et placer des SFX | Écoute comparative, temps de mixage, voix préservée et compatibilité avec les effets existants |
+| J4 · Montage enrichi | Étendre les capacités existantes de B-roll et de typographie, puis ajouter des réglages couleur et des animations pilotables par commande | Exemple CLI reproductible par capacité, comparaison des images et du son, réversibilité des opérations |
+| J5 · Rendu et ressources | Réduire les passes coûteuses et le travail répété identifiés dans les mesures | Comparer médiane, mémoire cumulée et qualité sur le même PC. Abandonner les optimisations sans bénéfice |
+
+La refonte se fait dans chaque chantier, à l’endroit où la fonctionnalité en a besoin. Mesurer dès J1. L’ordre après J1 dépend des défauts et gains observés. La construction d’une interface native fera l’objet d’une décision ultérieure distincte.
+
+## À préserver pendant chaque livraison
+
+Tenir un inventaire des commandes, options utilisées, entrées, résultats attendus, tests et lacunes. Une famille sans test reste à vérifier. Ne pas confondre la présence d’une commande avec sa validation.
+
+- Acquisition locale et URL, découverte, transcription et modes hors ligne.
+- Briefs, curation, validation et correction des plans, contraintes et quotas.
+- Cadrage, montage podcast, titres, styles de sous-titres, audio, censure et effets.
+- Rendus individuels et par lot, reprise, QA, légendes et fichiers de livraison.
+- Micro-outils, Studio et galerie existants, projets Shorty 3, Story, révisions, revue, tâches et MCP.
+
+## Règle de suivi
+
+Un jalon est réalisé quand sa démonstration fonctionne et que ses limites sont documentées. À sa clôture, reporter les preuves dans le journal, déplacer le statut, détailler le prochain cas ici et mettre à jour le tableau de bord. Les spécifications futures ne doivent jamais apparaître comme des commandes déjà disponibles.
+
+## Annexe · Édition de durée, reportée et sans jalon actif
 
 **Démonstration attendue** — Sur une vidéo de cinq secondes, raccourcir un titre de trois à deux secondes depuis Python, la CLI ou MCP. Afficher les éléments actifs juste avant et juste après la nouvelle fin. Annuler et retrouver le montage initial. L’agent et le futur éditeur doivent partager la même opération.
 
-**Pourquoi maintenant** — La modification du texte existe. La durée oblige à traiter les bornes, les conflits, l’invalidation de l’aperçu et la synchronisation. Ces mêmes décisions serviront à placer un son, un B-roll et une animation.
+**Intérêt technique** — La modification du texte existe. La durée oblige à traiter les bornes, les conflits, l’invalidation de l’aperçu et la synchronisation. Ces mêmes décisions serviront à placer un son, un B-roll et une animation.
 
 ### Ordre de réalisation
 
@@ -26,7 +72,7 @@ Exemple de commande **future**, à ne pas envoyer au moteur actuel. La durée es
 }
 ~~~
 
-### Critères de sortie de J1
+### Critères de sortie de cette expérimentation
 
 - [ ] Le titre est visible à l’image 47 et absent à l’image 48 à 24 i/s. L’image 72 est hors du titre dans les deux versions.
 - [ ] Pour ce titre statique, la différence logique porte uniquement sur [2, 3[. Le rendu final peut encore imposer un encodage complet.
@@ -40,7 +86,7 @@ Exemple de commande **future**, à ne pas envoyer au moteur actuel. La durée es
 
 ### Réversibilité · conditions supplémentaires de sortie
 
-**Portée** — J1 prouve la réversibilité des commandes de texte et de durée prises en charge sur un titre statique. Toute nouvelle commande devra passer les mêmes tests avant de rejoindre le parcours commun. Les commandes historiques qui remplacent un document entier restent des restaurations globales tant que leur effet local ne peut pas être établi.
+**Portée** — Cette expérimentation devra prouver la réversibilité des commandes de texte et de durée prises en charge sur un titre statique. Toute nouvelle commande devra passer les mêmes tests avant de rejoindre le parcours commun. Les commandes historiques qui remplacent un document entier restent des restaurations globales tant que leur effet local ne peut pas être établi.
 
 **Contre-exemple vérifié sur le moteur v1** — Deux titres A et B sont modifiés successivement, A par un agent puis B manuellement. Restaurer la révision 0 depuis la révision 2 produit une révision 3 avec A et B initiaux. Restaurer ensuite la 2 récupère les deux modifications. Pour annuler uniquement le travail de l’agent, il faut obtenir A initial et B modifié. La restauration globale du [moteur](../tools/shorty3.py#L408) seule ne fournit pas cette opération.
 
@@ -63,22 +109,3 @@ Pour chaque commande, préciser les propriétés modifiées, références et anc
 | Agents, galerie et campagnes | Annuler une proposition groupée sans perdre les retouches indépendantes. Conserver les exports et leur lien avec la révision réellement rendue |
 
 Distinguer l’état du projet, la fidélité du rendu et les effets externes. La restauration du document ne récupère pas un original supprimé, ne rembourse pas un appel payant et n’annule pas une publication. La comparaison exacte des empreintes décodées s’applique aux témoins déterministes dans un environnement identique. Conserver les ressources et versions nécessaires pour les autres cas.
-
-## Séquence proposée après J1
-
-| Jalon | Dépendance | Démonstration qui clôt le jalon |
-|---|---|---|
-| J0 · Premier parcours, réalisé | Sauvegarde et tests | Titre modifié et restauré, import simple, revue audio, cache QA et mémoire des calques mesurés |
-| J1 · Édition temporelle, prochain | J0 | Raccourcir le titre et inspecter la frontière depuis trois entrées |
-| J2 · Prototype de lecteur natif | J1 | Lire un proxy, déplacer le titre sans encodage, mesurer la latence et décider du maintien de GPUI |
-| J3 · Pistes et propriétés | J1 | Ajouter une musique, deux SFX puis une enveloppe de gain. Vérifier la synchronisation après déplacement |
-| J4 · Composition et effets | J3 | Insérer un B-roll en conservant la voix, animer une propriété de texte et tester la saturation locale |
-| J5 · Calcul incrémental | Premières dépendances mesurées | Reprendre après interruption, conserver les fonds indépendants sous une musique continue et comparer la fusion des passes |
-| J6 · Chat et galerie | Commandes stables, premier lecteur | Proposer une modification, l’accepter ou l’annuler, rouvrir depuis la galerie la révision exacte livrée |
-| J7 · Campagnes avancées | Parité démontrée par style | Reproduire le duo vertical et les compositions existantes avant retrait d’un ancien chemin |
-
-Ces jalons indiquent des dépendances techniques, sans calendrier imposé. J3 peut avancer si le prototype J2 est bloqué. Introduire les observations mutualisées et le plan résolu dès le premier besoin partagé. Ne figer un format v2 qu’après avoir testé l’aller-retour des anciens projets.
-
-## Règle de suivi
-
-Un jalon est réalisé quand sa démonstration fonctionne et que ses limites sont documentées. À sa clôture, reporter les preuves dans le journal, déplacer le statut, détailler le prochain cas ici et mettre à jour le tableau de bord. Les spécifications futures ne doivent jamais apparaître comme des commandes déjà disponibles.
