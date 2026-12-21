@@ -155,3 +155,11 @@ La commande [batch --save-project](SHORTY3_ENGINE.md#reprendre-une-coupe-de-camp
 **Rendu** — Un seul fichier ASS temporaire après composition, avec les dimensions du projet comme référence. Les fenêtres conservent la phase des animations. La revue visuelle inclut le module de sous-titres dans sa clé. L’écoute isolée exclut la piste. Par prudence, la présence de la piste désactive le cache de scènes pour l’export. Cela peut coûter du temps lors des révisions. Aucune mesure disponible.
 
 **État** — Relecture statique uniquement. Aucun test, rendu, contrôle visuel ou gain mesuré. À vérifier ultérieurement sur copie, la concordance de l’aperçu et de l’export, les accents et caractères spéciaux, les animations en milieu de phrase, le masquage, la correction sans retranscription, la restauration après changement de titre et l’identité du son. Pour revenir à un document sans cette extension, restaurer uniquement les sous-titres depuis une révision sans piste. Masquer la piste la conserve dans le fichier.
+
+## Cadrage indépendant du montage et du texte
+
+**Décision** — Observation locale par YuNet via le détecteur et les règles existantes. Échantillonnage espacé d’au moins 240 ms sur images réduites. Deux zones séparées à partir de la première paire distincte. Lissage indépendant et maintien de la dernière position en cas de perte. Les corrections par intervalle restent séparées des points détectés. Le SDK et la CLI utilisent le même modèle. [Contrat du projet](SHORTY3_ENGINE.md#cadrage-modifiable).
+
+**Exécution** — Un flux vidéo découpé en branches, vues superposées verticalement sans espace, piste de texte en fin de composition. Pas de duplication du mix audio. Les branches des dispositions utilisées peuvent être calculées pendant toute la coupe. Les grands graphes sont transmis par fichier pour éviter la limite de ligne de commande Windows. Aucun gain revendiqué.
+
+**État** — Relecture statique seule. Aucun test, rendu ou benchmark. Lors de la reprise des contrôles, comparer le duo jointif au témoin historique, contrôler les pertes de visage, la stabilité quand un seul sujet bouge, les changements de vue et les aperçus coupés en milieu de mouvement, les corrections annulées sur une sous-plage, le son et la restauration après modification du texte. Vérifier les coûts sur la machine avant de généraliser. Aucun basculement des campagnes.

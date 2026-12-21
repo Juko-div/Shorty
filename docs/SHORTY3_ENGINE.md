@@ -62,6 +62,46 @@ Le projet conserve les bornes approuvées et les bornes issues de la préparatio
 - La commande refuse les révisions duo, les montages complexes, les sources muettes, les références externes non prises en charge et les cadrages qui nécessiteraient une vidéo d’analyse. Conserver alors la commande de campagne habituelle. `project import-selection` garde son rôle d’import des bornes initiales.
 - Le projet enregistre l’origine, les réglages retenus et les écarts au moment de la conversion. Ces informations historiques ne sont pas actualisées quand on modifie le titre. Aucun MP4 n’est demandé par cette commande. Le projet dépend encore des fichiers locaux.
 
+## Cadrage modifiable
+
+**Statut** — Implémenté dans le projet local et relu sans exécution. Aucun rendu de référence pour ce nouveau chemin. Utiliser une copie avec un plan continu, caméra fixe, deux personnes assises et séparées pour le duo. Le pipeline historique de campagne reste disponible. La nouvelle opération ne convertit pas automatiquement une révision duo de campagne.
+
+Le suivi est attaché à la vidéo identifiée par `cut` par défaut. Pour une autre vidéo du montage, passer son identifiant explicite avec `--target`. Les secondes sont relatives au début de cette vidéo dans le montage. La fin de chaque intervalle est exclue. Sans bornes, la modification porte sur toute la coupe.
+
+Exemple pour une coupe de plus de 12 secondes, projet neuf en sortie verticale. Adapter les révisions aux réponses reçues. Le changement à la seconde 5 affiche la personne de gauche seule. Le duo revient à la seconde 9.
+
+```powershell
+$py = "./.venv/Scripts/python.exe"
+& $py shorty.py project framing track coupe.json --mode duo --revision 0
+& $py shorty.py project framing layout coupe.json --mode left --start 5 --end 9 --revision 1
+& $py shorty.py project framing lock coupe.json --subject right --start 10 --end 12 --x 0.74 --y 0.38 --revision 2
+& $py shorty.py project framing list coupe.json
+```
+
+- `track --mode solo` suit un visage. En présence de plusieurs personnes, le premier choix privilégie le visage le plus grand. Pour alterner entre deux interlocuteurs, commencer par `track --mode duo`. Une nouvelle analyse d’un suivi existant exige `--replace` et remplace aussi les choix manuels de ce cadrage.
+- `layout` choisit `duo`, `left` ou `right` sur une analyse duo. Le changement est une coupe franche programmée. La voix ne commande pas l’alternance. La personne de gauche est en haut du duo, celle de droite en bas. Les deux vues sont jointives.
+- `lock` fixe le point à suivre en coordonnées de la source, de 0 à 1 de gauche à droite et de haut en bas. Préciser `--subject solo`, `left` ou `right`. `unlock` avec le même sujet et la même plage reprend la trajectoire automatique. Les bords de l’image limitent le déplacement possible.
+- `list` renvoie les plages, les corrections, le nombre de points et les échantillons sans détection retenue. Les absences de détection appellent une vérification visuelle.
+- Pour placer une piste de sous-titres existante à la jonction sans bande, utiliser `project subtitles style coupe.json --position center --outline 4 --revision N`. Cette position reste celle de la piste entière, y compris durant un passage en solo. Le cadrage ne modifie pas la piste de texte.
+- `project framing restore coupe.json 1 --revision N` restaure le cadrage de la version 1 sur la coupe actuelle. La source et les bornes doivent correspondre. Une révision sans suivi permet de retirer le cadrage. Les fichiers déjà exportés sont indépendants.
+
+En Python, sur un projet neuf contenant déjà une vidéo `cut` et une piste de sous-titres, utiliser la révision retournée à chaque étape.
+
+```python
+from tools.shorty_sdk import LocalProject
+
+local = LocalProject("coupe.json")
+before = local.open()
+duo = local.track_faces(revision=before.revision, duo=True)
+solo = local.edit_framing(revision=duo.revision, start=5, end=9, mode="left")
+styled = local.style_subtitles(revision=solo.revision, position="center", outline=4)
+local.restore_framing(duo.revision, revision=styled.revision)
+```
+
+**Limites** — Le suivi repose sur la position des visages dans le plan, sans reconnaissance de l’identité. Les changements de place ou de caméra, un invité de passage et les occultations prolongées peuvent fausser la sélection. Une source déjà au ratio de sortie offre peu de latitude de déplacement en solo. Les sources avec rotation signalée et les mouvements de calque combinés au suivi ne sont pas pris en charge. Les vues ne corrigent pas automatiquement une collision entre le texte et un visage.
+
+Le type `framed_video` conserve les champs vidéo et ajoute une décision de cadrage versionnée. Les anciens lecteurs refusent ce type au lieu d’ignorer le suivi. Le cache de scènes est contourné pour les projets suivis. Les corrections locales et les dispositions réutilisent les trajectoires sans nouvelle détection. L’export complet reste nécessaire.
+
 ## Sous-titres modifiables
 
 La piste de sous-titres appartient au projet. Ses corrections n’altèrent ni les mots source ni la légende de publication. Elle est superposée après la composition vidéo, sans bande réservée au texte. Un export vidéo reste nécessaire pour produire un nouveau MP4. Cette livraison a fait l’objet d’une relecture statique uniquement.
@@ -133,7 +173,7 @@ Une seule piste est prise en charge. Le préréglage règle la graisse, la taill
 }
 ```
 
-Les types sont `video`, `audio`, `image`, `shape`, `text` et `subtitle`. Les éléments `subtitle` appartiennent à la piste dédiée `subtitles`, superposée en dernier. Les champs `fade_in` et `fade_out` définissent en secondes les fondus image et audio ; le chevauchement se règle avec `start`. Les calques image et texte acceptent `move: {x, y, duration}` pour une interpolation linéaire vers une position finale. Les aperçus conservent la phase des fondus et mouvements. Les éléments audio indépendants utilisent `media`, `source_start`, `start`, `duration` et `volume`. Les formes acceptent `x`, `y`, `width`, `height` et `color`; les images acceptent `x`, `y`, `width` et `height` (dimensions natives par défaut). Les pistes et éléments sont superposés dans l’ordre fourni. Une vidéo inclut son audio seulement avec `audio: true`; utiliser une piste audio indépendante pour décaler son entrée. Les dimensions sont des entiers pairs. `encoder` accepte `cpu`, `qsv` ou `auto` : un échec matériel entraîne un nouvel essai logiciel.
+Les types sont `video`, `framed_video`, `audio`, `image`, `shape`, `text` et `subtitle`. Les éléments `subtitle` appartiennent à la piste dédiée `subtitles`, superposée en dernier. Les champs `fade_in` et `fade_out` définissent en secondes les fondus image et audio ; le chevauchement se règle avec `start`. Les calques image et texte acceptent `move: {x, y, duration}` pour une interpolation linéaire vers une position finale. Les aperçus conservent la phase des fondus et mouvements. Les éléments audio indépendants utilisent `media`, `source_start`, `start`, `duration` et `volume`. Les formes acceptent `x`, `y`, `width`, `height` et `color`; les images acceptent `x`, `y`, `width` et `height` (dimensions natives par défaut). Les pistes et éléments sont superposés dans l’ordre fourni. Une vidéo inclut son audio seulement avec `audio: true`; utiliser une piste audio indépendante pour décaler son entrée. Les dimensions sont des entiers pairs. `encoder` accepte `cpu`, `qsv` ou `auto` : un échec matériel entraîne un nouvel essai logiciel.
 
 ```powershell
 & ./.venv/Scripts/python.exe shorty.py project create projet.json

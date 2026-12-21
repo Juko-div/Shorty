@@ -2,6 +2,10 @@
 
 Une seule installation du moteur sert à tous les agents. Depuis la racine active, utiliser la CLI directement ou enregistrer le processus MCP local. Ne pas charger le film entier dans le contexte d’un agent pour corriger un titre.
 
+## Cadrage d’un projet
+
+Consulter [les opérations de cadrage](../SHORTY3_ENGINE.md#cadrage-modifiable) et la révision par `project framing list`. Privilégier une correction locale à une nouvelle analyse. Restaurer le cadrage seul avec `project framing restore`. Le centrage des sous-titres est une opération distincte.
+
 ## Sous-titres d’un projet
 
 Consulter [le contrat](../SHORTY3_ENGINE.md#sous-titres-modifiables). Commencer par `project subtitles list PROJET --limit 20`. Utiliser la révision courante pour toute modification. Pour annuler uniquement les sous-titres, choisir `project subtitles restore`. La commande globale `project restore` rétablit aussi les autres pistes. Ces opérations sont accessibles par CLI et SDK, sans nouvel outil MCP.

@@ -23,7 +23,7 @@ Le [premier import depuis une campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de
 
 **Sous-titres** — [Piste indépendante](SHORTY3_ENGINE.md#sous-titres-modifiables) implémentée sur projet local. Correction, minutage, style, masquage et restauration ciblée ont été relus sans exécution. Le parcours campagne conserve son habillage actuel. La reprise automatique de ses styles et corrections reste à traiter.
 
-**Prochaine étape proposée** — Pour le duo, viser deux suivis indépendants, deux vues jointives sans bande et des sous-titres lisibles à leur jonction. Préserver le son une seule fois. Les masques et les formats avancés restent reportés.
+**Cadrage de projet** — [Suivi local, changement solo/duo et correction par plage](SHORTY3_ENGINE.md#cadrage-modifiable) écrits. Les essais restent en pause. La campagne conserve son propre rendu. Prochaine intégration proposée, partager les décisions de cadrage avec la campagne après vérification de la stabilité des vues, de l’absence de bande, de la lisibilité du texte et du son unique. Les masques et les formats avancés restent reportés.
 
 ### Suivi de chaque livraison
 
