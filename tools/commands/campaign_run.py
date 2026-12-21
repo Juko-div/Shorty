@@ -171,6 +171,7 @@ def _advance(job, folder, profile, target, persist):
         output, campaign, include_names=expected & rendered.keys(),
         captions_for_qa={name: item["caption"] for name, item in rendered.items()},
         expected_mode=args.mode,
+        probe_cache=output / ".manifests" / "probes",
     )
     ready = {item["name"] for item in report["clips"] if item["passed"]}
     write_batch_publication(output, batch["title"], Path(video).stem, args.mode, args.sub_template,

@@ -143,6 +143,7 @@ def audit_export_clip(
     contact_sheet_dir: Optional[Union[str, Path]] = None,
     samples: int = 6,
     expected_mode: Optional[str] = None,
+    probe_cache: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Audite un clip vidéo exporté (intégrité, durée, ratio, audio, frames noires, légende).
@@ -213,7 +214,16 @@ def audit_export_clip(
 
     # Analyse audio + frames noires
     if check_ffmpeg and size_bytes >= 1024:
-        probe = probe_audio_and_black_frames(vp, timeout=max(45, int(duration * 3) + 15))
+        timeout = max(45, int(duration * 3) + 15)
+        if probe_cache is None:
+            probe = probe_audio_and_black_frames(vp, timeout=timeout)
+        else:
+            from tools.probe_cache import measure
+
+            try:
+                probe = measure(vp, probe_cache, get_ffmpeg_exe(), probe_audio_and_black_frames, timeout)
+            except (OSError, RuntimeError):
+                probe = probe_audio_and_black_frames(vp, timeout=timeout)
         if probe["probed"]:
             mean_db = probe["mean_volume_db"]
             max_db = probe["max_volume_db"]
@@ -281,6 +291,7 @@ def audit_exports_folder(
     include_names: Optional[set[str]] = None,
     captions_for_qa: Optional[Dict[str, str]] = None,
     expected_mode: Optional[str] = None,
+    probe_cache: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Audite un dossier d'exports complet (tous les .mp4 + POSTS.md + captions_ready_to_post.json)
@@ -355,6 +366,7 @@ def audit_exports_folder(
             contact_sheet_dir=sheet_dir,
             samples=samples,
             expected_mode=expected_mode,
+            probe_cache=probe_cache,
         )
         clip_reports.append(report)
 

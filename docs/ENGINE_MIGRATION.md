@@ -24,3 +24,9 @@ Reproduction sur une copie du banc précédent avec `./.venv/Scripts/python.exe 
 ## 3 · Revue audio
 
 Le moteur construit uniquement les entrées sonores et le mix lors d’une revue audio. Le conteneur audio AAC temporaire conserve la conversion WAV historique. La clé contient les éléments audibles et la durée finale, même si un titre prolonge la fin. Un titre à durée inchangée réutilise le son. 8 tests ciblés réussis. Revue audio froide 0,653 s contre 1,361 s à la phase précédente. Comparaison PCM stricte sur les 240 000 échantillons stéréo du pilote réussie. Médiane des exports 4,479 s et empreintes de référence inchangées. Une mesure sur ce pilote ne prédit pas le gain sur tous les projets.
+
+## 4 · Contrôle de campagne incrémental
+
+La campagne seule active le cache des mesures brutes sous .manifests/probes. La commande QA isolée reste une vérification indépendante. La clé inclut le contenu complet du MP4, le binaire FFmpeg et la version de la sonde. Incrémenter av-probe/v1 si la commande ou le parseur change. Les règles, légendes et seuils sont réévalués. Un résultat en erreur ne crée aucune entrée.
+
+Quatre tests ciblés réussis. Avec trois MP4 locaux existants, contrôle sans cache 5,391 s, alimentation à froid 5,620 s, reprises 0,158 puis 0,132 s, contrôle indépendant 5,091 s. Rapports complets identiques et zéro appel à la sonde lourde aux deux reprises. Aucune écriture dans le lot de référence.
