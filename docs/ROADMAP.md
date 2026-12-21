@@ -4,6 +4,28 @@
 
 **Priorité décidée** — Améliorer les clips produits avec les commandes actuelles, fiabiliser la production et enrichir les possibilités de montage dans la CLI. Le desktop natif, le lecteur GPUI, le chat intégré et la nouvelle galerie sont reportés hors du programme actif. Préserver les outils existants, y compris Shorty 3, MCP et les outils web locaux.
 
+## Priorité actuelle · Un montage commun à Shorty 3 et aux campagnes
+
+La suite des essais de reprise est suspendue sur décision du propriétaire. Les mesures de `batch` restent acquises dans leur périmètre. La reprise complète de `campaign run` reste ouverte et ne conditionne plus le travail sur le modèle. Les étapes 0 à 6 restent les repères de l’architecture validée.
+
+| Ordre de travail | Résultat concret attendu |
+|---|---|
+| Maintenant · Modèle objet et représentation intermédiaire (IR) | Construire une coupe avec son d’origine et titre, sauvegarder un document `shorty.project/v1`, le rouvrir, changer le texte et la durée, exporter une révision et pouvoir revenir en arrière. |
+| Ensuite · Convergence | Importer fidèlement un clip de campagne simple avec ses décisions effectives. Partager les opérations entre Python, CLI et MCP. Conserver le moteur actuel pour tout style ou effet non représentable. Puis traiter le duo. |
+| Observations communes | Relier mots, scènes et visages aux mêmes repères temporels. Identifier la source, la version de l’analyseur et ses réglages. Partager seulement les résultats compatibles. |
+| Calcul incrémental | Déduire du montage les dépendances utiles. Pour chaque modification, expliquer ce qui reste valide et ce qui repart au calcul. Mesurer les coûts avant de conserver un intermédiaire. |
+| Exécution | Comparer séparément fusion des opérations, décodages, mémoire et concurrence sur les mêmes décisions de montage. |
+| Création | Enrichir progressivement le modèle avec musique, SFX, B-roll, animations, typographie et couleur. Préserver les ancrages temporels et la réversibilité. |
+
+### Suivi de chaque livraison
+
+- **Architecture** — Indiquer quelle opération est désormais commune, quels adaptateurs l’utilisent et quelles conversions restent incomplètes.
+- **Performance** — Rapporter temps, pic mémoire, stockage et nombre de calculs refaits quand mesurés. Marquer les inconnues.
+- **Qualité produit** — Suivre le délai jusqu’au premier clip accepté et les minutes de retouche. Examiner sélection, accroche, contexte, coupes, rythme, cadrage, sous-titres et son dès chaque parcours concerné.
+- **Préservation** — Nommer les usages couverts, le chemin de retour et les vérifications restant à faire. Distinguer code écrit, exécution observée et validation éditoriale.
+
+Pilotage des travaux par le responsable technique, implémentation confiée à GPT-6.2 Sol en effort faible. Les limites et preuves sont consignées dans le [journal](ENGINE_MIGRATION.md).
+
 ## Plan de référence et état réel
 
 La [section 7 de l’architecture validée](ARCHITECTURE_CIBLE_SHORTY.md#migration) fixe les étapes 0 à 6. Cette feuille suit leur avancement. Le [journal](ENGINE_MIGRATION.md) numérote les livraisons chronologiques, qui peuvent couvrir plusieurs étapes. Les anciennes propositions J1 à J5 ne remplacent pas le plan validé.
@@ -29,7 +51,7 @@ Voir les [résultats](ENGINE_MIGRATION.md). Le plan approuvé et la variante man
 
 **Critère de passage** — La même commande de production garde son comportement et ses garanties. Un import de bornes seul ne valide pas cette étape. Chaque différence doit être expliquée avant de basculer le cas concerné.
 
-## Étape 4 · Scénario de reprise
+## Étape 4 · Scénario de reprise suspendu
 
 Le lot de trois clips ci-dessous est un test complémentaire de la stratégie de réutilisation. Il peut servir de témoin dès l’étape 3.
 
@@ -72,7 +94,7 @@ Un jalon est réalisé quand sa démonstration fonctionne et que ses limites son
 
 ## Annexe · Téléchargement des sources, reporté
 
-Le prochain test de l’étape 4 utilise des vidéos déjà présentes dans input/. Exécuter le scénario de reprise hors ligne avec le transcript fourni ou un modèle de transcription locale déjà en cache. L’acquisition distante pourra faire l’objet d’un essai dédié après ce témoin.
+Le scénario différé de l’étape 4 utilise des vidéos déjà présentes dans input/. Exécuter le scénario de reprise hors ligne avec le transcript fourni ou un modèle de transcription locale déjà en cache. L’acquisition distante pourra faire l’objet d’un essai dédié après ce témoin.
 
 - Identifier les sources distantes par le couple fournisseur et identifiant stable. Vérifier que les URL équivalentes partagent la même entrée et que deux fournisseurs ou deux vidéos au même titre ne se heurtent pas.
 - Étudier un cache de MediaAsset partagé entre campagnes. Réutiliser le média source, la transcription et les analyses compatibles avec les paramètres demandés. Limiter les extractions de métadonnées distantes en réutilisant celles déjà obtenues lorsqu’elles conviennent.

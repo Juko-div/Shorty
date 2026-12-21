@@ -2,7 +2,7 @@
 
 **Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — La CLI prépare les clips de campagne avec le moteur commun. [Deux témoins et une révision duo](ENGINE_MIGRATION.md) ont été comparés. La coupe du duo reste à écouter avant livraison. La reprise sous `batch` a passé neuf contrôles sur chacune de deux vidéos locales. Le [prochain test](ROADMAP.md) couvre la reprise et la livraison via `campaign run`.
+**Où on en est** — [Priorité au modèle objet et au montage versionné](ROADMAP.md). Première cible, une coupe avec audio et titre modifiable, commune au SDK et à Shorty 3. Les [mesures de reprise sous batch](ENGINE_MIGRATION.md) portent sur deux vidéos locales. La vérification de bout en bout sous `campaign run` est suspendue. La coupe manuelle du duo reste à écouter avant livraison.
 
 ## Retrouver la bonne information
 
