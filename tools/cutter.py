@@ -616,7 +616,7 @@ def cut_and_reframe(
                 raise ValueError("Les sous-titres avancés nécessitent une transcription.")
             clip_words, language = _prepare_clip_words()
             plan = _mask_plan_profanities(editorial_plan, lang=language) if editorial_plan and bleep else editorial_plan
-            overlay_options = {'excluded_intervals': source_caption_intervals}
+            overlay_options = {"excluded_intervals": source_caption_intervals, "preferred_encoder": encoder}
             if is_editorial_mode and sub_template == "spatial":
                 from tools.spatial_subtitles import SpatialRenderer, spatial_plan
 

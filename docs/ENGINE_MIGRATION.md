@@ -36,3 +36,7 @@ Quatre tests ciblés réussis. Avec trois MP4 locaux existants, contrôle sans c
 `shorty.py project import-selection PLAN INDEX DESTINATION.json` importe une coupe simple approuvée, en base 1. Le lecteur historique vérifie le plan, la provenance et les bornes. Le SDK écrit un nouveau projet sur un système acceptant les liens physiques, sans remplacer de fichier. Les chemins de source sont absolus dans cette première version. Le profil vertical CPU à 30 i/s conserve l’image entière. Ce brouillon ne reproduit ni le style de campagne, ni les titres, ni les effets. Les modes et plans de composition explicites sont refusés. Aucune inscription dans la livraison. Continuer à utiliser campaign run en production.
 
 Essai sur une sélection de 7,82 s avec 20 mots. 0,766 s de préparation. 8,829 s de rendu contre 8,517 s pour une construction v1 manuelle équivalente. 235 images et 375 808 échantillons décodés par canal, empreintes audio et vidéo identiques. Contrôle technique réussi. Cinq tests ciblés passent. Aucun gain de rendu revendiqué.
+
+## 6 · Choix explicite de l’encodeur
+
+Le dernier encodage Editorial, Spatial, Kinetic et Motion reçoit la préférence du cutter. Le comportement par défaut des appels directs reste automatique. Le test Motion existant vérifie maintenant la présence audio et la signature libx264 de la piste vidéo en CPU, en plus des pixels. Test isolé avant 14,277 s, après 8,844 s. Un essai unique ne suffit pas pour conclure sur le débit. Suite de 60 tests en 83,793 s dont un ignoré.

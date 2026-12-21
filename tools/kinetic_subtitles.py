@@ -501,6 +501,7 @@ class KineticSubtitleRenderer:
         duration: Optional[float] = None,
         reframe: bool = False,
         excluded_intervals=(),
+        preferred_encoder: str = "auto",
     ) -> bool:
         """
         Rend le flux RGBA Kinetic Stack directement vers FFmpeg via stdin rawvideo (zéro PNG sur disque).
@@ -547,7 +548,7 @@ class KineticSubtitleRenderer:
                 cmd[graph_index] = graph + ";" + cmd[graph_index].replace("[0:v]", "[framed]")
                 print(f"[Kinetic Renderer] Cadrage: {strategy}", flush=True)
 
-            encoder, flags = get_optimal_encoder()
+            encoder, flags = get_optimal_encoder(preferred_encoder)
             video_flag_index = cmd.index("-c:v")
             cmd[video_flag_index:video_flag_index + 6] = ["-c:v", encoder] + flags
             cmd[-1:-1] = ["-t", f"{duration:.3f}", "-r", str(self.fps), "-movflags", "+faststart"]

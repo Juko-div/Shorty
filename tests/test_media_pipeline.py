@@ -261,6 +261,10 @@ class MediaPipeline(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         clip, = destination.glob("*.mp4")
+        import av
+        with av.open(str(clip)) as media:
+            self.assertTrue(media.streams.audio)
+            self.assertIn("libx264", media.streams.video[0].metadata.get("encoder", ""))
         cap = cv2.VideoCapture(str(clip))
         try:
             cap.set(cv2.CAP_PROP_POS_MSEC, 1000)

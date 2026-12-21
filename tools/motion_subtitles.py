@@ -1833,6 +1833,7 @@ class MotionSubtitleRenderer:
         start: float = 0.0,
         duration: Optional[float] = None,
         excluded_intervals=(),
+        preferred_encoder: str = "auto",
     ) -> bool:
         """
         Lit la vidéo source via PyAV, composite les scènes Motion (Talking-Head + B-Roll Motion Graphic)
@@ -1864,7 +1865,7 @@ class MotionSubtitleRenderer:
             self._punct_cache.clear()
 
         ffmpeg_exe = get_ffmpeg_exe()
-        enc_name, enc_flags = get_optimal_encoder("auto")
+        enc_name, enc_flags = get_optimal_encoder(preferred_encoder)
 
         def _run_encode(encoder: str, flags: List[str]) -> Tuple[int, str]:
             cmd = [
