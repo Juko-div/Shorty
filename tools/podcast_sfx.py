@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "audio"
 
 
@@ -41,13 +40,19 @@ def has_conversation(edit_plan):
 
 def build_podcast_sfx(caption_starts, duration, input_index, voice_stream):
     shutter_at, keyboard_starts = podcast_sfx_cues(caption_starts, duration)
+    cues = (
+        ("Single Lens Reflex Shutter.MP3", "shutter", [shutter_at], 0.36, -14),
+        ("Keyboard Typing.MP3", "keys", keyboard_starts, 0.37, -12),
+    )
+    inputs, graph, output = mix_accents(cues, input_index, voice_stream)
+    return inputs, graph, output, (shutter_at, keyboard_starts)
+
+
+def mix_accents(cues, input_index, voice_stream):
     inputs = []
     chains = []
     outputs = []
-    for asset, label, times, length, gain in (
-        ("Single Lens Reflex Shutter.MP3", "shutter", [shutter_at], 0.36, -14),
-        ("Keyboard Typing.MP3", "keys", keyboard_starts, 0.37, -12),
-    ):
+    for asset, label, times, length, gain in cues:
         if not times:
             continue
         path = ASSET_DIR / asset
@@ -76,4 +81,4 @@ def build_podcast_sfx(caption_starts, duration, input_index, voice_stream):
         f"{voice_stream}{''.join(outputs)}amix=inputs={len(outputs) + 1}:duration=first:"
         f"dropout_transition=0:normalize=0,alimiter=limit=0.89:level=0:latency=1{output}"
     )
-    return inputs, ";".join(chains), output, (shutter_at, keyboard_starts)
+    return inputs, ";".join(chains), output

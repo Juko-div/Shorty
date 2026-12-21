@@ -137,6 +137,8 @@ def refine_transcript_with_gemini(
     des accents, de l'argot, du bruit ou des mots avalés, tout en préservant
     STRICTEMENT les horodatages (start, end) originaux de chaque mot.
     """
+    if os.environ.get("SHORTY_ALLOW_CLOUD") != "1":
+        raise RuntimeError("Raffinement distant désactivé : SHORTY_ALLOW_CLOUD=1 est requis explicitement.")
     key = api_key or get_gemini_api_key()
     if not key:
         return transcript_data
@@ -454,7 +456,7 @@ def transcribe_audio(
     for selected in dict.fromkeys((model_size, "small")):
         model = None
         try:
-            model = WhisperModel(selected, device=device, compute_type=compute_type, cpu_threads=threads)
+            model = WhisperModel(selected, device=device, compute_type=compute_type, cpu_threads=threads, local_files_only=True)
             transcript_data = _decode_windows(model, audio_input, transcribe_kwargs, bounded_pcm)
         except (MemoryError, RuntimeError) as exc:
             if selected == "small" or not (
@@ -507,7 +509,7 @@ def process_video_to_transcript(
 
     from tools.transcription_providers import configured_keys, transcribe_cloud
 
-    local_only = os.environ.get("SHORTY_LOCAL_STT") == "1"
+    local_only = os.environ.get("SHORTY_ALLOW_CLOUD") != "1" or os.environ.get("SHORTY_LOCAL_STT") == "1"
     keys = {} if local_only else configured_keys()
     yt_candidates = sorted(
         {p for folder in (v_path.parent, DEFAULT_TEMP_DIR) for p in folder.glob(f"{v_path.stem}.*.json3")},

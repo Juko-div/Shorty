@@ -150,6 +150,9 @@ def build_clip_identity(
         "bleep_sound": render_params.get("bleep_sound"),
         "money_sfx": bool(render_params.get("money_sfx", False)),
         "podcast_sfx": bool(render_params.get("podcast_sfx", False)),
+        **({"intro_version": 4 if render_params.get("intro") == "flash" else 3} if render_params.get("intro", "none") != "none" else {}),
+        **({key: render_params.get(key) for key in ("intro", "intro_sound", "text_sfx")}
+           if render_params.get("intro", "none") != "none" or render_params.get("text_sfx", "none") != "none" else {}),
         "encoder": render_params.get("encoder"),
         "exposure": render_params.get("exposure"),
         "sharpen": bool(render_params.get("sharpen", False)),

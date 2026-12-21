@@ -131,7 +131,7 @@ def _advance(job, folder, profile, target, persist):
     if duplicates:
         return {**curation_request, "diagnostics": duplicates[:6]}
     style = profile.get("sub_template") or "simple"
-    if style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
+    if style != 'spatial' and style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
         aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
                    "editorial_hybrid": "editorial", "editorial_cinema": "editorial", "motion_broll": "motion", "broll": "motion", "typo_broll": "motion"}
         _set_stage(job, "captions", persist)

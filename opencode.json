@@ -1,0 +1,13 @@
+{
+  "mcp": {
+    "servers": {
+      "shorty3": {
+        "command": [
+          "./.venv/Scripts/python.exe",
+          "scripts/shorty3_mcp.py"
+        ],
+        "type": "local"
+      }
+    }
+  }
+}

@@ -139,6 +139,9 @@ def apply_campaign_and_layout_defaults(
             args.bleep = True
         if campaign_data.get("bleep_sound") and getattr(args, "bleep_sound", "duck") in (None, "duck"):
             args.bleep_sound = campaign_data.get("bleep_sound")
+        for key in ("intro", "intro_sound", "text_sfx"):
+            if getattr(args, key, None) is None and key in campaign_data:
+                setattr(args, key, campaign_data[key])
         if campaign_data.get("money_sfx"):
             args.money_sfx = True
         if campaign_data.get("initial_prompt") and not getattr(args, "prompt", None):

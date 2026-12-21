@@ -114,6 +114,9 @@ def cut_and_reframe(
     loudnorm: bool = True,
     edit_plan: Optional[dict] = None,
     podcast_sfx: bool = False,
+    intro: str = "none",
+    intro_sound: bool = True,
+    text_sfx: str = "none",
     framing_focus: Optional[str] = None,
     preserve_illustrations: bool = False,
 ) -> str:
@@ -271,6 +274,16 @@ def cut_and_reframe(
         filter_chain += f";{last_stream}{combined_vf}[graded]"
         last_stream = "[graded]"
         print(f"[Shorty Cutter] 🎨 Étalonnage vidéo actif : {combined_vf}")
+
+    from tools.clip_fx import FLASH_DURATION, accents, flash_geometry, make_flash, pixel_filter
+
+    if intro == "pixel":
+        filter_chain += f";{last_stream}{pixel_filter()}[opened]"
+        last_stream = "[opened]"
+    elif intro == "flash":
+        opening = (ffmpeg_inputs.copy(), filter_chain, last_stream)
+        filter_chain += f";{last_stream}null[opened]"
+        last_stream = "[opened]"
 
     # 2. Titre d'accroche (Hook Headline Overlay)
     overlay_png_path = None
@@ -574,7 +587,28 @@ def cut_and_reframe(
                 })
         return prepared, t_lang_local
 
+    flash_path = temp_part_path.with_suffix(".rgba") if intro == "flash" else None
     try:
+        if flash_path:
+            try:
+                geometry = flash_geometry(canvas_w, canvas_h, meta.get("fps"))
+                mask_w, mask_h, mask_fps = geometry
+                visible = make_flash(flash_path, *opening, start_time, duration, geometry)
+            except Exception as error:
+                print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
+                visible = False
+            if visible:
+                idx = ffmpeg_inputs.count("-i")
+                ffmpeg_inputs.extend(["-f", "rawvideo", "-pixel_format", "rgba", "-video_size",
+                                      f"{mask_w}x{mask_h}", "-framerate", str(mask_fps), "-i", str(flash_path)])
+                filter_chain = filter_chain.replace(
+                    f";{opening[2]}null[opened]",
+                    f";[{idx}:v]scale={canvas_w}:{canvas_h}:flags=bilinear,format=yuva420p[white];"
+                    f"{opening[2]}[white]overlay=eof_action=pass:repeatlast=0:enable='lt(t,{FLASH_DURATION})'[opened]",
+                )
+            else:
+                print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
+                intro = "none"
         renderer = None
         plan = None
         if is_editorial_mode or is_kinetic_mode or is_motion_mode:
@@ -583,7 +617,14 @@ def cut_and_reframe(
             clip_words, language = _prepare_clip_words()
             plan = _mask_plan_profanities(editorial_plan, lang=language) if editorial_plan and bleep else editorial_plan
             overlay_options = {'excluded_intervals': source_caption_intervals}
-            if is_editorial_mode:
+            if is_editorial_mode and sub_template == "spatial":
+                from tools.spatial_subtitles import SpatialRenderer, spatial_plan
+
+                if plan is None:
+                    plan = spatial_plan(clip_words)
+                renderer = SpatialRenderer(layout_mode=mode)
+                overlay_options["source_words"] = clip_words
+            elif is_editorial_mode:
                 from tools.editorial_subtitles import EditorialPlanner, EditorialSubtitleRenderer
 
                 if plan is None:
@@ -603,7 +644,22 @@ def cut_and_reframe(
                     plan = MotionPlanner().plan_from_words(clip_words)
                 renderer = MotionSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
 
-        if podcast_sfx:
+        if flash_path or intro != "none" or text_sfx != "none":
+            from tools.podcast_sfx import ass_cue_starts
+
+            starts = [t for path in caption_files for t in ass_cue_starts(path)]
+            if plan:
+                starts.extend(float(scene["start"]) for scene in plan.get("scenes", []))
+            starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
+            if overlay_png_path:
+                starts.append(0.0)
+            inputs, effects, audio_map = accents(
+                intro, intro_sound, text_sfx, starts, duration, ffmpeg_inputs.count("-i"), last_audio_stream
+            )
+            if effects:
+                ffmpeg_inputs.extend(inputs)
+                filter_chain += f";{effects}"
+        elif podcast_sfx:
             from tools.podcast_sfx import ass_cue_starts, build_podcast_sfx, has_conversation
 
             if has_conversation(edit_plan):
@@ -647,6 +703,8 @@ def cut_and_reframe(
             raise RuntimeError("Le moteur n’a pas produit de vidéo exploitable.")
         os.replace(temp_part_path, final_output)
     finally:
+        if flash_path:
+            flash_path.unlink(missing_ok=True)
         # Nettoyage automatique des intermédiaires par défaut
         if temp_part_path is not None and temp_part_path.exists():
             temp_part_path.unlink(missing_ok=True)

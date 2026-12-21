@@ -1,0 +1,8 @@
+{
+  "brief": {"title": "Avant le rideau", "max_duration": 15},
+  "voice": "kokoro",
+  "scenes": [
+    {"title": "La salle se tait.", "voiceover": "La salle se tait. Le rideau se lève.", "intent": "Suspendre le bruit."},
+    {"title": "Une seule note.", "voiceover": "Et tout commence par une seule note.", "background": "0x32172a", "accent": "0xff9573"}
+  ]
+}

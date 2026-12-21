@@ -1,5 +1,13 @@
 # Shorty AI
 
+## Shorty 3 en préversion
+
+Pour créer un film à partir d’un brief ou reprendre un montage multipiste, utiliser le [guide des agents](docs/shorty3/AGENTS.md), les [règles éditoriales](docs/shorty3/DIRECTION.md) et le [contrat du moteur](docs/SHORTY3_ENGINE.md). Le [pilote de 52 secondes](demos/dernier_pourcent/README.md) fournit un exemple de production et sa méthode de reproduction locale.
+
+Depuis la racine du dépôt, essayer `& ./.venv/Scripts/python.exe shorty.py project capabilities`. La production repose par défaut sur les modèles de transcription déjà installés. La présence d’une clé d’API seule ne déclenche plus de transcription cloud.
+
+## Campagnes de clips
+
 Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement.
 
 ## Démarrer sous Windows

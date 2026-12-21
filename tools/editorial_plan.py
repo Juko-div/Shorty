@@ -4,7 +4,7 @@ import math
 from copy import deepcopy
 
 
-EDITORIAL_STYLES = {"editorial", "editorial_hybrid", "editorial_cinema"}
+EDITORIAL_STYLES = {"spatial", "editorial", "editorial_hybrid", "editorial_cinema"}
 KINETIC_STYLES = {"kinetic", "kinetic_stack", "belmar_stack"}
 MOTION_STYLES = {"motion", "motion_broll", "broll", "typo_broll"}
 COMPOSED_CAPTION_STYLES = EDITORIAL_STYLES | KINETIC_STYLES | MOTION_STYLES

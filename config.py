@@ -68,6 +68,11 @@ SUBTITLE_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "description": "Style officiel signature Shorty AI (styles/editorial.json) : Hook d'accroche Helvetica Bold émeraude #00998A, corps narratif mot-à-mot, Climax internes 1.6x en Rouge Rubis #D62828, et chute Relationship of Melodrame en DIFFÉRENCE.",
         "style_mode": "editorial_hybrid",
     },
+    "spatial": {
+        "name": "Spatial — autour du sujet",
+        "description": "Groupes de mots placés dans les espaces libres du plan, blanc et italique crème.",
+        "style_mode": "spatial",
+    },
     "editorial_cinema": {
         "name": "Éditorial (Alias editorial_cinema)",
         "description": "Alias vers le style editorial (styles/editorial.json).",

@@ -1,5 +1,7 @@
 # Runbook Shorty AI
 
+Pour un film original, une demande de montage multipiste ou une révision de projet Shorty 3, suivre le [guide des agents](docs/shorty3/AGENTS.md). Les sections suivantes décrivent le parcours de campagne.
+
 ## Parcours par défaut
 
 1. Identifie la source et le brief, puis lance campaign run avec le profil, la source et le nombre demandé.
@@ -137,7 +139,7 @@ $shortyPlan = $shortyPack.plan_destination
 
 - La réponse donne `request_path`, `curator_prompt_path`, `curation_view_path`, `transcript_path` et `plan_destination`. `curation_requested` signifie que le pack est prêt pour le curateur. La vidéo finale vient après `batch`.
 - Le champ `genre` du profil choisit le format éditorial. Utilise `trailer` pour une bande-annonce, `comedy` pour de l’humour et `auto` pour une source mixte. Sans repère de campagne, le podcast vise environ 20 s et les autres formats ont un repère souple de 15 à 60 s. Seules les bornes demandées par le brief ou la commande limitent les coupes dans la durée disponible. Le champ `default_mode` règle séparément le cadrage.
-- Shorty transcrit sur la chronologie source dans cet ordre : Scribe v3, Groq Whisper Large v3, piste YouTube JSON3 exploitable, puis Whisper local. Les API sont utilisées si leur clé est présente dans l’environnement ou dans .env (ELEVENLABS_API_KEY et GROQ_API_KEY). SHORTY_LOCAL_STT=1 désactive les appels de transcription cloud et le repli automatique YouTube. Groq est sauté si l’audio compressé dépasse 25 Mo. La vue de curation affiche les repères sonores de Scribe quand ils sont disponibles. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
+- Par défaut, Shorty transcrit sur la chronologie source avec Whisper local. Le modèle doit être en cache. La cascade historique vers Scribe, Groq puis JSON3 peut occasionner des frais et nécessite un choix explicite via SHORTY_ALLOW_CLOUD=1. Pour la production locale sans dépense, laisser cette option désactivée. SHORTY_LOCAL_STT=1 force le traitement local. Groq est sauté si l’audio compressé dépasse 25 Mo. La vue de curation affiche les repères sonores de Scribe quand ils sont disponibles. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
 - Si un plan approuvé existe déjà pour cette source et ces contraintes, valide-le et saute directement au rendu ou à la reprise du clip demandé. Conserve le plan et son transcript ensemble. Utilise `curate VIDEO --transcript TRANSCRIPT` pour préparer un pack à partir d’une transcription locale choisie. `auto VIDEO` prépare également un pack.
 
 ### 2. Déléguer la sélection éditoriale
@@ -172,6 +174,25 @@ if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du 
 - `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
 - Le cadrage automatique suit le visage principal quand il est seul. Si plusieurs personnes participent, ou si aucun visage n’est visible, Shorty centre la composition source dans le format de sortie avec des bandes noires. Les plans approuvés gardent leurs repères. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
 - `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
+
+#### Sous-titres autour du sujet
+
+Utiliser `--sub-template spatial` dans un rendu ou un lot, ou `"sub_template": "spatial"` dans un profil. Shorty utilise la transcription synchronisée et analyse le plan après recadrage. Chaque petit groupe reste ancré pendant que ses mots apparaissent. Le texte blanc en SF Pro est associé à une seconde ligne crème en Instrument Serif italique.
+
+Le moteur examine plusieurs images pour éviter les visages et privilégier une zone libre au-dessus ou sur les côtés. Le bas reste disponible en plan serré. Vérifier les gestes rapides, les changements de plan, les logos et les textes déjà présents. Les modèles locaux nécessaires sont `models/selfie_segmentation.onnx` et `models/face_detection_yunet_2023mar.onnx`.
+
+#### Ouvertures et sons facultatifs en clipping
+
+Privilégier un passage compréhensible dès la première phrase, une vraie chute et un cadrage qui garde le sujet visible. Laisser les effets désactivés par défaut. Sur un lot, choisir les effets par extrait dans le plan, par exemple `"intro": "flash", "intro_sound": true, "text_sfx": "none"`. Ces champs existent aussi dans le profil de campagne. Le clip prime sur la commande, qui prime sur la campagne.
+
+Le flash utilise [MODNet](https://huggingface.co/Xenova/modnet/blob/main/onnx/model.onnx) installé dans `models/modnet.onnx` (SHA256 07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9). Sans ce fichier, le modèle Selfie local prend le relais avec des contours moins fins.
+
+- `--intro flash` illumine les silhouettes après recadrage pendant 0,6 s avec un halo, des variations irrégulières et de brefs décalages horizontaux, avec Glitch.MP3. Si le masque est incertain ou le modèle indisponible, les deux sont omis. Vérifier les contours, notamment en duo et sur les fonds floutés.
+- `--intro pixel` révèle l’image en neuf paliers sur 0,72 s avec un son de synthèse progressif (pixel_resolve.wav). Éviter si un texte intégré à la source doit se lire immédiatement. Les titres ajoutés par Shorty restent nets.
+- `--no-intro-sound` coupe le bruitage, `--intro none` désactive l’ouverture.
+- `--text-sfx keyboard` accompagne le titre ou les sous-titres ajoutés par Shorty. Deux accents maximum, espacés de quatre secondes minimum. Le son de l’ouverture est prioritaire pendant toute la transition. Alternatives disponibles avec `click`, `pop`, `tick` ou le nom d’un fichier sans extension, par exemple `kenney/glass_001`. Les options actives remplacent le préréglage `--podcast-sfx` pour éviter les doublons.
+- [Essentials SFX Pack](docs/essentials-sfx.md) contient 23 bruitages locaux. Exemple de frappe au clavier avec `--text-sfx essentials/mac_typing`.
+- [Interface Sounds](https://kenney.nl/assets/interface-sounds) de Kenney, [miroir WAV](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49), [licence CC0](assets/audio/kenney/LICENSE.txt). Cette licence ne couvre que ce pack. Le glitch, le clavier et le déclencheur proviennent du stock préexistant.
 
 ### 6. Auditer, reprendre et livrer
 

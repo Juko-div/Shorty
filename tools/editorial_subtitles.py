@@ -929,6 +929,8 @@ class EditorialPlanner:
 
     def __init__(self, api_key: Optional[str] = None, use_api: bool = False):
         self.SYSTEM_PROMPT = build_editorial_prompt()
+        if use_api and os.environ.get("SHORTY_ALLOW_CLOUD") != "1":
+            raise RuntimeError("API éditoriale désactivée : SHORTY_ALLOW_CLOUD=1 est requis explicitement.")
         if use_api and not api_key:
             env_path = Path(__file__).resolve().parents[1] / ".env"
             if env_path.exists():

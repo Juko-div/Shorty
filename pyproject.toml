@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
-shorty = "tools.cli:main"
+shorty = "tools.shorty_entry:main"
 
 [tool.setuptools.packages.find]
 include = ["tools*"]

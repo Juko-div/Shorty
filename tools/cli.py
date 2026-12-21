@@ -49,6 +49,7 @@ from tools.captions import (
     extract_text_from_transcript,
     clean_topic_name
 )
+from tools import clip_fx
 from tools.campaign import (
     CAMPAIGNS_DIR, FRAMING_FOCUS_CHOICES, apply_campaign_and_layout_defaults,
     format_campaign_caption, load_campaign_profile,
@@ -206,6 +207,7 @@ def cmd_render(args):
         bleep_sound=getattr(args, "bleep_sound", "duck"),
         money_sfx=getattr(args, "money_sfx", False),
         podcast_sfx=getattr(args, "podcast_sfx", False),
+        **clip_fx.options(args),
         exposure=resolved_opts["exposure"],
         sharpen=resolved_opts["sharpen"],
         video_filter=resolved_opts["video_filter"],
@@ -465,6 +467,7 @@ def cmd_batch(args):
             "bleep_sound": getattr(args, "bleep_sound", "duck"),
             "money_sfx": getattr(args, "money_sfx", False),
             "podcast_sfx": podcast_sfx,
+            **clip_fx.options(args, c),
             "encoder": args.encoder,
             "exposure": resolved_opts["exposure"],
             "sharpen": resolved_opts["sharpen"],
@@ -588,6 +591,7 @@ def cmd_batch(args):
             bleep_sound=getattr(args, "bleep_sound", "duck"),
             money_sfx=getattr(args, "money_sfx", False),
             podcast_sfx=podcast_sfx,
+            **clip_fx.options(args, c),
             snap_boundaries=False,
             editorial_plan=c.get("_editorial_plan"),
             edit_plan=edit_plan,
@@ -1206,6 +1210,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--bleep", action="store_true", help="Censure audio")
     p_render.add_argument("--bleep-sound", default="duck", help="Effet sonore de censure")
     p_render.add_argument("--money-sfx", action="store_true", help="Cha-Ching sfx")
+    clip_fx.add_options(p_render)
     p_render.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_render.add_argument("--prompt", default=None, help="Prompt Whisper")
     p_render.add_argument("--exposure", type=float, default=None, help="Exposition EV")
@@ -1246,6 +1251,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--bleep", action="store_true", help="Censure")
     p_batch.add_argument("--bleep-sound", default="duck", help="Son de censure")
     p_batch.add_argument("--money-sfx", action="store_true", help="Cha-ching")
+    clip_fx.add_options(p_batch)
     p_batch.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_batch.add_argument("--prompt", default=None, help="Prompt Whisper")
     p_batch.add_argument("--workers", "-w", type=int, help="Workers simultanés (podcast : 1 par défaut)")
@@ -1451,6 +1457,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--bleep", action="store_true", help="Censure audio/texte si --render")
     p_curate.add_argument("--bleep-sound", default="duck", help="Son de censure si --render")
     p_curate.add_argument("--money-sfx", action="store_true", help="Cha-Ching sfx si --render")
+    clip_fx.add_options(p_curate)
     p_curate.add_argument("--podcast-sfx", action="store_true", help="Déclencheur photo et clavier discret pour une voix de podcast")
     p_curate.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie si --render")
     p_curate.add_argument("--prefix", "-p", default=None, help="Préfixe de sortie si --render")
