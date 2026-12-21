@@ -8,6 +8,8 @@ import sys
 from tools import shorty3
 
 ACTIONS = {
+    "inspect": ["project", "start", "duration"],
+    "set-text": ["project", "target", "text", "revision"],
     "story": ["script", "project"],
     "capabilities": [],
     "create": ["project"],
@@ -28,6 +30,8 @@ ACTIONS = {
 
 
 HELP = {
+    "inspect": "List up to 12 items and locators in a window up to 30 seconds. Page via offset.",
+    "set-text": "Change one title at a specific revision. Use dry_run for an impact preview.",
     "story": "Build a new French vertical project from a storyboard JSON file with scenes (title, voiceover, optional image and usage). voice can be kokoro, sapi or none.",
     "capabilities": "Discover the local Shorty project contract and available actions.",
     "create": "Create an empty project JSON at a new path. Dimensions are even pixels.",
@@ -51,6 +55,8 @@ def tools_list():
     result = []
     for name, required in ACTIONS.items():
         optional = (
+            ["offset"] if name == "inspect" else
+            ["dry_run"] if name == "set-text" else
             ["mode"]
             if name == "review"
             else ["width", "height", "fps"]
@@ -64,11 +70,11 @@ def tools_list():
         props = {
             key: {
                 "type": "integer"
-                if key in ("revision", "version", "width", "height", "fps")
+                if key in ("offset", "revision", "version", "width", "height", "fps")
                 else "number"
                 if key in ("start", "duration")
                 else "boolean"
-                if key == "preview"
+                if key in ("preview", "dry_run")
                 else "string"
             }
             for key in set(required + optional)
@@ -91,6 +97,17 @@ def tools_list():
 def call(name, args):
     if name not in ACTIONS:
         raise ValueError("Unknown tool")
+    if name in ("inspect", "set-text"):
+        from tools.shorty_sdk import dispatch
+
+        try:
+            data = dispatch(name, **args)
+            failed = False
+        except (ValueError, KeyError, OSError, TypeError) as exc:
+            data = {"contract": shorty3.CONTRACT, "state": "failed", "error": str(exc)}
+            failed = True
+        return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
+                "isError": failed}
     required = ACTIONS[name]
     argv = [name] + [
         str(args[k])

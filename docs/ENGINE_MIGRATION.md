@@ -14,3 +14,9 @@ Suite historique 52 tests en 99,42 s dont un ignoré. Deux tests de caractérisa
 ## 1 · Projection temporelle
 
 Extraction de window et words dans tools.engine.timeline, avec façade historique. Filtrer les éléments avant copie JSON évite la copie des mots hors fenêtre. Temps rationnel Span pour les nouvelles opérations, secondes v1 préservées. 12 tests ciblés réussis. Pilote identique aux deux empreintes de référence, médiane rendu 4,601 s, 1 000 projections en 0,196 s contre 0,253 et 0,416 s précédemment. Variabilité trop élevée pour conclure sur le rendu.
+
+## 2 · Révision locale et pilotage
+
+SDK tools.shorty_sdk.LocalProject, commandes project inspect et project set-text, mêmes noms MCP sans préfixe project. L’inspection pagine par 12 éléments sur 30 s maximum. Un élément v1 sans id utilise un repère @piste.index valable à la révision inspectée. La modification passe par la validation et le verrou historiques. La simulation --dry-run annonce la plage et le coût d’un export complet. Un conflit demande de relire la révision. Pas de réécriture du projet pour un texte inchangé.
+
+Reproduction sur une copie du banc précédent avec `./.venv/Scripts/python.exe -B scripts/engine_proof.py CHEMIN_DU_BANC`. Inspection, simulation, modification MCP, rejet d’une révision périmée, aperçu et cache, export, restauration CLI et nouvel export. Le son décodé est identique. Erreur absolue moyenne en luminance de 5,858 dans la zone du titre pendant les deux premières secondes, 0,00037 sous le titre et 0,1375 ensuite dans sa zone. Les écarts résiduels sont compatibles avec le réencodage. Après restauration les deux empreintes sont identiques. 9 tests ciblés réussis. Rendu témoin 4,873 / 9,141 / 7,291 s. Variabilité importante, aucun gain de vitesse revendiqué.

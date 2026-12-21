@@ -502,14 +502,30 @@ def main(argv=None):
     q.add_argument(
         "--mode", choices=["preview", "audio", "frame", "words"], default="preview"
     )
+    q = sub.add_parser("inspect")
+    q.add_argument("project")
+    q.add_argument("--start", type=float, required=True)
+    q.add_argument("--duration", type=float, required=True)
+    q.add_argument("--offset", type=int, default=0)
+    q = sub.add_parser("set-text")
+    q.add_argument("project")
+    q.add_argument("--target", required=True)
+    q.add_argument("--text", required=True)
+    q.add_argument("--revision", type=int, required=True)
+    q.add_argument("--dry-run", action="store_true")
     sub.add_parser("capabilities")
     a = parser.parse_args(argv)
     try:
-        if a.action == "capabilities":
+        if a.action in ("inspect", "set-text"):
+            from tools.shorty_sdk import dispatch
+
+            response = dispatch(**vars(a))
+        elif a.action == "capabilities":
             response = {
                 "contract": CONTRACT,
                 "schema": SCHEMA,
                 "operations": [
+                    "inspect", "set-text",
                     "create",
                     "open",
                     "validate",
