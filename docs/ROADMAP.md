@@ -38,6 +38,32 @@ Exemple de commande **future**, à ne pas envoyer au moteur actuel. La durée es
 
 **Points de départ** — [Timeline](../tools/engine/timeline.py), [Project](../tools/engine/project.py), [SDK](../tools/shorty_sdk.py), [CLI](../tools/shorty3.py), [MCP](../tools/shorty3_mcp.py), [tests de révision](../tests/test_engine_project.py) et [preuve pilote](../scripts/engine_proof.py).
 
+### Réversibilité · conditions supplémentaires de sortie
+
+**Portée** — J1 prouve la réversibilité des commandes de texte et de durée prises en charge sur un titre statique. Toute nouvelle commande devra passer les mêmes tests avant de rejoindre le parcours commun. Les commandes historiques qui remplacent un document entier restent des restaurations globales tant que leur effet local ne peut pas être établi.
+
+**Contre-exemple vérifié sur le moteur v1** — Deux titres A et B sont modifiés successivement, A par un agent puis B manuellement. Restaurer la révision 0 depuis la révision 2 produit une révision 3 avec A et B initiaux. Restaurer ensuite la 2 récupère les deux modifications. Pour annuler uniquement le travail de l’agent, il faut obtenir A initial et B modifié. La restauration globale du [moteur](../tools/shorty3.py#L408) seule ne fournit pas cette opération.
+
+- [ ] **Annuler et rétablir.** Modifier texte et durée dans une transaction, fermer et rouvrir, annuler en un geste, rétablir, puis vérifier les valeurs, les identifiants, l’ordre et les références. Les numéros de révision avancent. Une nouvelle édition après annulation ne doit pas réappliquer une ancienne suite de commandes par erreur.
+- [ ] **Annulation ciblée.** Conserver la retouche indépendante sur B lors du retrait de A. Si une intervention ultérieure modifie la même durée ou dépend de la nouvelle fin, retourner les dépendances en conflit et ne rien écrire. Ne jamais restaurer silencieusement le projet entier.
+- [ ] **Atomicité.** Identifier chaque transaction et sa révision de base. Une erreur en deuxième opération, une nouvelle tentative après perte de réponse ou une interruption pendant l’écriture ne doivent laisser ni demi-montage ni double application. Après redémarrage, retrouver une révision complète et son historique cohérent.
+- [ ] **Compatibilité.** Vérifier une copie v1 avec audio continu, calques superposés, fondus, mots et métadonnées inconnues. Préserver intégralement les données hors cible. Si le titre fixe la fin du projet, contient une animation dépendante de sa durée ou appartient à une composition non comprise, refuser la modification ambiguë sans toucher au fichier.
+- [ ] **Ressources.** Tester source déplacée, média remplacé sous le même nom et cache vide. Conserver l’historique consultable, signaler les dépendances manquantes ou différentes et bloquer le rendu fidèle jusqu’à résolution. Ne pas exiger de régénérer un contenu IA pour annuler une édition.
+
+### Contrat à étendre à chaque fonctionnalité
+
+Pour chaque commande, préciser les propriétés modifiées, références et ancrages, la plage réellement affectée, les conflits possibles et les ressources requises pour rejouer. Commencer avec les instantanés existants et un diff ciblé avant/après pour les opérations connues. Mesurer le coût de stockage avant de généraliser le journal.
+
+| À prouver au jalon concerné | Cas de régression obligatoire |
+|---|---|
+| Musique, SFX et voix | Déplacer un mot avec un SFX attaché et une musique indépendante. Annuler rétablit l’ancrage et le mix sans déplacer la musique |
+| B-roll, calques et transitions | Supprimer puis rétablir une occurrence avec son ordre, ses marges et ses voisins sans dupliquer la source |
+| Titres animés et sous-titres | Après raccourcissement puis annulation, retrouver les images clés, la phase, les mots et les corrections manuelles |
+| Color grading et effets | Désactiver puis rétablir un effet au même emplacement avec ses paramètres et sa LUT identifiée |
+| Agents, galerie et campagnes | Annuler une proposition groupée sans perdre les retouches indépendantes. Conserver les exports et leur lien avec la révision réellement rendue |
+
+Distinguer l’état du projet, la fidélité du rendu et les effets externes. La restauration du document ne récupère pas un original supprimé, ne rembourse pas un appel payant et n’annule pas une publication. La comparaison exacte des empreintes décodées s’applique aux témoins déterministes dans un environnement identique. Conserver les ressources et versions nécessaires pour les autres cas.
+
 ## Séquence proposée après J1
 
 | Jalon | Dépendance | Démonstration qui clôt le jalon |
