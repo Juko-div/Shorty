@@ -80,15 +80,9 @@ class LocalProject:
 
     def update_title(self, target, *, revision, text=None, duration=None) -> Project:
         """Apply a title edit as one revision when the document changes."""
-        document = self.load()
-        project = Project(document)
-        if type(revision) is not int or revision != project.revision:
-            raise ValueError("REVISION_CONFLICT")
+        project = self._at_revision(revision)
         updated = project.update_title(target, text=text, duration=duration)
-        candidate = updated.to_document()
-        if candidate == document:
-            return updated
-        return Project(self.commit(candidate, revision, f"Title {target}"))
+        return self._commit_edit(project, updated, f"Title {target}")
 
     def _at_revision(self, revision):
         project = self.open()

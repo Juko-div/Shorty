@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import math
 import sys
 
 from tools import shorty3
@@ -51,6 +52,95 @@ HELP = {
 }
 
 
+def _project_tool(description, method, *, required=None, optional=None, edit=True, **fixed):
+    required_fields = {"project": "string"}
+    if edit:
+        required_fields["revision"] = "integer"
+    required_fields.update(required or {})
+    fields = required_fields | (optional or {})
+    schema = {
+        "type": "object",
+        "properties": {key: {"type": kind} for key, kind in fields.items()},
+        "required": list(required_fields),
+        "additionalProperties": False,
+    }
+    return description, schema, method, fixed
+
+
+PROJECT_EDIT_TOOLS = {
+    "update-title": _project_tool(
+        "Change a title's text, duration in seconds, or both at the supplied revision.",
+        "update_title", required={"target": "string"},
+        optional={"text": "string", "duration": "number"},
+    ),
+    "subtitles-list": _project_tool(
+        "Read one page of project-time subtitle cues and the track's resolved style.",
+        "list_subtitles", edit=False, optional={"offset": "integer", "limit": "integer"},
+    ),
+    "subtitles-generate": _project_tool(
+        "Generate a subtitle track from existing project words, preserving a track already present.",
+        "generate_subtitles",
+    ),
+    "subtitles-edit": _project_tool(
+        "Correct one subtitle by ID. Start and end are project seconds, with an exclusive end.",
+        "update_subtitle", required={"target": "string"},
+        optional={"text": "string", "start": "number", "end": "number"},
+    ),
+    "subtitles-style": _project_tool(
+        "Set supplied track style fields. Positions: top, center, bottom. "
+        "Animations: none, fade, pop. Presets: simple, bold. Colors use #RRGGBB.",
+        "style_subtitles",
+        optional={
+            "font": "string", "size": "integer", "color": "string", "outline_color": "string",
+            "outline": "integer", "position": "string", "animation": "string", "preset": "string",
+        },
+    ),
+    "subtitles-hide": _project_tool(
+        "Hide all subtitles while keeping their text, timings and style.",
+        "set_subtitles_enabled", enabled=False,
+    ),
+    "subtitles-show": _project_tool(
+        "Show the project's saved subtitles again.",
+        "set_subtitles_enabled", enabled=True,
+    ),
+    "subtitles-restore": _project_tool(
+        "Restore only the subtitle track from a saved revision.",
+        "restore_subtitles", required={"version": "integer"},
+    ),
+}
+
+
+def _edit_project(name, args):
+    from tools.shorty_sdk import LocalProject
+
+    _, schema, method, fixed = PROJECT_EDIT_TOOLS[name]
+    if not isinstance(args, dict):
+        raise ValueError("Expected an arguments object")
+    required = set(schema["required"])
+    missing = required - args.keys()
+    if missing:
+        raise ValueError("Missing arguments: " + ", ".join(sorted(missing)))
+    properties = schema["properties"]
+    unknown = args.keys() - properties.keys()
+    if unknown:
+        raise ValueError("Unknown arguments: " + ", ".join(sorted(unknown)))
+    types = {"string": (str,), "integer": (int,), "number": (int, float)}
+    for key, value in args.items():
+        kind = properties[key]["type"]
+        if type(value) not in types[kind]:
+            raise ValueError(f"{key} must be of type {kind}")
+        if type(value) is float and not math.isfinite(value):
+            raise ValueError(f"{key} must be finite")
+    if name == "update-title" and args.keys().isdisjoint({"text", "duration"}):
+        raise ValueError("Specify at least one title field")
+    local = LocalProject(args["project"])
+    params = {key: value for key, value in args.items() if key != "project"}
+    updated = getattr(local, method)(**params, **fixed)
+    if method == "list_subtitles":
+        return updated
+    return shorty3.result(local.path, {"revision": updated.revision})
+
+
 def tools_list():
     result = []
     for name, required in ACTIONS.items():
@@ -91,17 +181,24 @@ def tools_list():
                 },
             }
         )
+    result.extend(
+        {"name": name, "description": description, "inputSchema": schema}
+        for name, (description, schema, _, _) in PROJECT_EDIT_TOOLS.items()
+    )
     return result
 
 
 def call(name, args):
-    if name not in ACTIONS:
+    if name not in ACTIONS and name not in PROJECT_EDIT_TOOLS:
         raise ValueError("Unknown tool")
-    if name in ("inspect", "set-text"):
-        from tools.shorty_sdk import dispatch
-
+    if name in ("inspect", "set-text") or name in PROJECT_EDIT_TOOLS:
         try:
-            data = dispatch(name, **args)
+            if name in PROJECT_EDIT_TOOLS:
+                data = _edit_project(name, args)
+            else:
+                from tools.shorty_sdk import dispatch
+
+                data = dispatch(name, **args)
             failed = False
         except (ValueError, KeyError, OSError, TypeError) as exc:
             data = {"contract": shorty3.CONTRACT, "state": "failed", "error": str(exc)}
