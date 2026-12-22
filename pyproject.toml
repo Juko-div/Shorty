@@ -23,10 +23,14 @@ dependencies = [
     "numpy>=1.24.0",
     "scipy>=1.11.0",
     "filelock>=3.12",
+    "httpx>=0.27,<1",
 ]
 
 [project.scripts]
 shorty = "tools.shorty_entry:main"
+
+[tool.setuptools]
+py-modules = ["config"]
 
 [tool.setuptools.packages.find]
 include = ["tools*"]

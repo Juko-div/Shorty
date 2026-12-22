@@ -1,6 +1,6 @@
 # Chantier 1 · Réparer les défauts de l'audit
 
-Validée par l'utilisateur le : **pas encore validée, ne pas commencer**.
+Validée par l'utilisateur le : 22 décembre 2026, dans la conversation (« Okay vas-y »).
 
 ## But
 
@@ -32,4 +32,4 @@ Corriger les défauts confirmés avant de découper le moteur, pour ne pas les r
 
 ## Résultats
 
-Pas commencé.
+En cours.

@@ -8,6 +8,7 @@ et permet une réactivation sécurisée de l'option `--skip-existing`.
 import os
 import json
 import hashlib
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -18,7 +19,10 @@ from config import VERSION, CANVAS_WIDTH, CANVAS_HEIGHT
 MANIFEST_SCHEMA_VERSION = "shorty.manifest/v1"
 
 # Cache mémoire pour éviter de recalculer le SHA-256 de grosses vidéos sources plusieurs fois
-_SOURCE_DIGEST_CACHE: Dict[Tuple[str, int, float], str] = {}
+_SOURCE_DIGEST_CACHE: Dict[Tuple, str] = {}
+# Partagé entre les commandes. Reconstructible, réservé aux fichiers longs à relire.
+DIGEST_CACHE_DIR = Path(__file__).resolve().parents[1] / "temp" / "digests"
+DIGEST_CACHE_MIN_BYTES = 8 << 20
 
 
 def compute_file_digest(file_path: Union[str, Path], chunk_size: int = 1048576) -> str:
@@ -36,16 +40,49 @@ def compute_file_digest(file_path: Union[str, Path], chunk_size: int = 1048576) 
     return hasher.hexdigest()
 
 
+def _file_stamp(path: Path) -> Tuple:
+    """Change dès que le fichier est modifié ou remplacé, même à taille et date égales."""
+    stat = path.stat()
+    return str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
+
+
 def get_cached_file_digest(file_path: Union[str, Path]) -> str:
-    """Récupère le digest SHA-256 avec cache basé sur (chemin, taille, mtime)."""
+    """SHA-256 du fichier, recalculé seulement si le fichier a changé."""
     p = Path(file_path).resolve()
-    stat = p.stat()
-    cache_key = (str(p), stat.st_size, stat.st_mtime)
-    if cache_key in _SOURCE_DIGEST_CACHE:
-        return _SOURCE_DIGEST_CACHE[cache_key]
+    stamp = _file_stamp(p)
+    if stamp in _SOURCE_DIGEST_CACHE:
+        return _SOURCE_DIGEST_CACHE[stamp]
+    entry = None
+    if stamp[1] >= DIGEST_CACHE_MIN_BYTES:
+        entry = DIGEST_CACHE_DIR / (hashlib.sha256(stamp[0].encode("utf-8")).hexdigest() + ".json")
+        try:
+            saved = json.loads(entry.read_text(encoding="utf-8"))
+            if saved["stamp"] == list(stamp) and len(saved["sha256"]) == 64:
+                _SOURCE_DIGEST_CACHE[stamp] = saved["sha256"]
+                return saved["sha256"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     digest = compute_file_digest(p)
-    _SOURCE_DIGEST_CACHE[cache_key] = digest
+    if _file_stamp(p) != stamp:
+        return digest  # Fichier modifié pendant la lecture.
+    _SOURCE_DIGEST_CACHE[stamp] = digest
+    # Une écriture toute récente pourrait être suivie d'une autre à la même date.
+    if entry is not None and time.time_ns() - stamp[2] > 2 * 10**9:
+        _save_digest(entry, {"stamp": stamp, "sha256": digest})
     return digest
+
+
+def _save_digest(entry: Path, data: Dict[str, Any]) -> None:
+    staging = None
+    try:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile("w", dir=entry.parent, encoding="utf-8", delete=False) as stream:
+            staging = Path(stream.name)
+            json.dump(data, stream)
+        staging.replace(entry)
+    except OSError:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
 
 
 def render_library_digest() -> str:
@@ -78,6 +115,20 @@ def get_manifest_path(export_path: Union[str, Path], *, create=True) -> Path:
     return manifest_dir / f"{p.name}.manifest.json"
 
 
+_IDENTITY_OPTIONS = frozenset({
+    "mode", "sub_template", "duo_mode", "framing_focus", "enable_subtitles", "enable_title",
+    "title_duration", "watermark_path", "watermark_config", "guest_name", "bleep", "bleep_sound",
+    "money_sfx", "podcast_sfx", "intro", "intro_sound", "text_sfx", "encoder", "exposure", "sharpen",
+    "video_filter", "square_bg", "end_cta", "title_font", "loudnorm", "title_keywords",
+    "transcript_sha256", "preparation", "render_library_sha256",
+})
+
+
+def _sharpen_identity(value: Any) -> Union[bool, float]:
+    """Garde vrai et faux tels quels pour les manifestes existants, et la force sinon."""
+    return float(value) if value and not isinstance(value, bool) else bool(value)
+
+
 def build_clip_identity(
     video_path: Union[str, Path],
     start: float,
@@ -92,6 +143,9 @@ def build_clip_identity(
     """
     Construit la structure d'identité complète d'un clip et calcule son identity_hash.
     """
+    unknown = sorted(set(render_params) - _IDENTITY_OPTIONS)
+    if unknown:
+        raise ValueError(f"Options absentes de l'identité du clip : {', '.join(unknown)}")
     src_path = Path(video_path).resolve()
     if src_path.is_file():
         src_stat = src_path.stat()
@@ -155,7 +209,7 @@ def build_clip_identity(
            if render_params.get("intro", "none") != "none" or render_params.get("text_sfx", "none") != "none" else {}),
         "encoder": render_params.get("encoder"),
         "exposure": render_params.get("exposure"),
-        "sharpen": bool(render_params.get("sharpen", False)),
+        "sharpen": _sharpen_identity(render_params.get("sharpen", False)),
         "video_filter": render_params.get("video_filter"),
         "square_bg": render_params.get("square_bg", "blur"),
         "end_cta": render_params.get("end_cta"),

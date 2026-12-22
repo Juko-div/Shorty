@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from filelock import FileLock, Timeout
+
 from tools.engine.timeline import Span, window, words
 from tools.engine.validation import SCHEMA, validate_document
 
@@ -43,6 +45,8 @@ def sha256(path):
 
 
 def _validate(p, path):
+    from tools.manifest import get_cached_file_digest
+
     document = validate_document(p)
     errors = list(document.errors)
     sources = {}
@@ -53,7 +57,7 @@ def _validate(p, path):
             errors.append(f"Média introuvable : {source}")
             continue
         sources[media.id] = source
-        if media.sha256 and sha256(source) != media.sha256:
+        if media.sha256 and get_cached_file_digest(source) != media.sha256:
             errors.append(f"Empreinte différente : {media.id}")
     for use in document.media_uses:
         source = sources.get(use.id)
@@ -399,13 +403,19 @@ def render(
     return str(dest)
 
 
+def exclusive(path, message):
+    """Hold a lock that the system releases when its process stops, even after a crash."""
+    lock = FileLock(str(path), timeout=0)
+    try:
+        lock.acquire()
+    except Timeout:
+        raise ValueError(message) from None
+    return lock
+
+
 def apply(path, new, expected, summary):
     path = Path(path).resolve()
-    lock = path.with_suffix(path.suffix + ".lock")
-    try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise ValueError("Projet verrouillé")
+    lock = exclusive(path.with_suffix(path.suffix + ".lock"), "Projet verrouillé")
     try:
         old = load(path)
         if old.get("revision", 0) != expected:
@@ -423,8 +433,7 @@ def apply(path, new, expected, summary):
         save(path, new)
         return new
     finally:
-        os.close(fd)
-        lock.unlink(missing_ok=True)
+        lock.release()
 
 
 def result(path, obj, state="ready", **extra):

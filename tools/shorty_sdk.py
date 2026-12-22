@@ -208,6 +208,7 @@ class LocalProject:
     def track_faces(self, target="cut", *, revision, duo=False, replace=False):
         from tools.engine.framing import video
         from tools.face_tracks import observe
+        from tools.manifest import get_cached_file_digest
         project = self._at_revision(revision)
         doc = project.to_document()
         item = video(doc, target)
@@ -219,7 +220,7 @@ class LocalProject:
             raise ValueError("Le duo superposé requiert une sortie verticale")
         media = next(m for m in doc["media"] if m["id"] == item["media"])
         path = (self.path.resolve().parent / media["path"]).resolve()
-        if media.get("sha256") and shorty3.sha256(path) != media["sha256"]:
+        if media.get("sha256") and get_cached_file_digest(path) != media["sha256"]:
             raise ValueError("La source de la coupe a changé")
         plan = observe(path, float(item.get("source_start", 0)), float(item["duration"]), duo)
         return self._commit_edit(project, project.with_framing(target, plan), "Suivi des visages")

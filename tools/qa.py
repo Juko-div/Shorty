@@ -18,6 +18,18 @@ from tools.campaign import load_campaign_profile
 from tools.ffmpeg import get_ffmpeg_exe, get_video_metadata
 
 
+class _Errors(List[str]):
+    """Messages pour les personnes, avec un code stable par message pour les programmes."""
+
+    def __init__(self):
+        super().__init__()
+        self.codes: List[str] = []
+
+    def add(self, code: str, message: str) -> None:
+        self.append(message)
+        self.codes.append(code)
+
+
 def audit_caption_compliance(
     caption: Optional[str],
     campaign_data: Optional[Dict[str, Any]],
@@ -26,15 +38,15 @@ def audit_caption_compliance(
     Vérifie qu'une légende respecte les mentions, hashtags et la règle
     `first_line_mention_mandatory` d'une campagne.
     """
-    errors: List[str] = []
+    errors = _Errors()
     warnings: List[str] = []
 
     if not campaign_data:
-        return {"errors": errors, "warnings": warnings}
+        return {"errors": errors, "error_codes": errors.codes, "warnings": warnings}
 
     if not caption or not caption.strip():
-        errors.append("Légende absente alors qu'une campagne est active.")
-        return {"errors": errors, "warnings": warnings}
+        errors.add("CAPTION_MISSING", "Légende absente alors qu'une campagne est active.")
+        return {"errors": errors, "error_codes": errors.codes, "warnings": warnings}
 
     cap_text = caption.strip()
     cap_lower = cap_text.lower()
@@ -45,11 +57,12 @@ def audit_caption_compliance(
 
     for mention in mentions:
         if mention.lower() not in cap_lower:
-            errors.append(f"Mention obligatoire manquante dans la légende : {mention}")
+            errors.add("CAPTION_MENTION_MISSING", f"Mention obligatoire manquante dans la légende : {mention}")
 
     if campaign_data.get("first_line_mention_mandatory") and mentions:
         if not any(m.lower() in first_line for m in mentions):
-            errors.append(
+            errors.add(
+                "CAPTION_FIRST_LINE",
                 f"La règle 'first_line_mention_mandatory' exige une mention ({', '.join(mentions)}) sur la première ligne."
             )
 
@@ -57,7 +70,7 @@ def audit_caption_compliance(
     if missing_tags:
         warnings.append(f"Hashtag(s) de campagne absent(s) : {' '.join(missing_tags)}")
 
-    return {"errors": errors, "warnings": warnings}
+    return {"errors": errors, "error_codes": errors.codes, "warnings": warnings}
 
 
 def probe_audio_and_black_frames(
@@ -149,7 +162,7 @@ def audit_export_clip(
     Audite un clip vidéo exporté (intégrité, durée, ratio, audio, frames noires, légende).
     """
     vp = Path(video_path)
-    errors: List[str] = []
+    errors = _Errors()
     warnings: List[str] = []
     metrics: Dict[str, Any] = {}
     contact_sheet_path: Optional[str] = None
@@ -160,6 +173,7 @@ def audit_export_clip(
             "name": vp.name,
             "passed": False,
             "errors": [f"Fichier introuvable : {vp}"],
+            "error_codes": ["FILE_MISSING"],
             "warnings": [],
             "metrics": {},
             "contact_sheet": None,
@@ -168,7 +182,7 @@ def audit_export_clip(
     size_bytes = vp.stat().st_size
     metrics["size_bytes"] = size_bytes
     if size_bytes < 1024:
-        errors.append(f"Fichier vidéo anormalement petit ({size_bytes} octets).")
+        errors.add("FILE_TOO_SMALL", f"Fichier vidéo anormalement petit ({size_bytes} octets).")
 
     duration = 0.0
     if check_ffmpeg and size_bytes >= 1024:
@@ -187,30 +201,30 @@ def audit_export_clip(
             })
 
             if width == 0 or height == 0:
-                errors.append("Métadonnées vidéo illisibles (largeur/hauteur = 0).")
+                errors.add("METADATA_UNREADABLE", "Métadonnées vidéo illisibles (largeur/hauteur = 0).")
             elif expected_mode is not None or campaign_data:
                 from tools.layout_specs import resolve_format_id
 
                 mode = resolve_format_id(expected_mode or (campaign_data or {}).get("default_mode") or "full")
                 expected_ratio, layout = (1, "1:1") if mode == "square" else (9 / 16, "9:16")
                 if abs(ratio - expected_ratio) > 0.02:
-                    errors.append(f"Ratio incompatible avec le format {mode} ({width}x{height}, attendu {layout}).")
+                    errors.add("RATIO_MISMATCH", f"Ratio incompatible avec le format {mode} ({width}x{height}, attendu {layout}).")
             elif ratio > 0.70:
                 warnings.append(f"Format non vertical détecté ({width}x{height}, ratio={ratio:.2f}).")
 
             if duration <= 0.5:
-                errors.append(f"Durée vidéo invalide ({duration:.2f}s).")
+                errors.add("DURATION_INVALID", f"Durée vidéo invalide ({duration:.2f}s).")
         except Exception as exc:
-            errors.append(f"Impossible de lire les métadonnées vidéo via FFmpeg : {exc}")
+            errors.add("METADATA_UNREADABLE", f"Impossible de lire les métadonnées vidéo via FFmpeg : {exc}")
 
     # Vérification des bornes de campagne
     if campaign_data and duration > 0:
         min_d = campaign_data.get("min_duration")
         max_d = campaign_data.get("max_duration")
         if min_d is not None and duration < float(min_d) - 0.5:
-            errors.append(f"Durée trop courte ({duration:.1f}s < min campagne {float(min_d):.1f}s).")
+            errors.add("DURATION_TOO_SHORT", f"Durée trop courte ({duration:.1f}s < min campagne {float(min_d):.1f}s).")
         if max_d is not None and duration > float(max_d) + 0.5:
-            errors.append(f"Durée trop longue ({duration:.1f}s > max campagne {float(max_d):.1f}s).")
+            errors.add("DURATION_TOO_LONG", f"Durée trop longue ({duration:.1f}s > max campagne {float(max_d):.1f}s).")
 
     # Analyse audio + frames noires
     if check_ffmpeg and size_bytes >= 1024:
@@ -236,7 +250,7 @@ def audit_export_clip(
                 warnings.append(f"Image quasi fixe pendant au moins 2 s à partir de {start:.2f} s.")
 
             if mean_db is None or mean_db < -45.0:
-                errors.append(f"Piste audio quasi-muette détectée (mean_volume={mean_db} dB).")
+                errors.add("AUDIO_SILENT", f"Piste audio quasi-muette détectée (mean_volume={mean_db} dB).")
             elif mean_db < -28.0:
                 warnings.append(f"Volume audio moyen faible ({mean_db:.1f} dB, cible idéale ~ -14 à -18 dB).")
             elif mean_db > -7.0:
@@ -250,12 +264,13 @@ def audit_export_clip(
                 elif blk["duration"] >= 1.5:
                     warnings.append(f"Écran noir détecté au milieu du clip ({blk['start']:.1f}s -> {blk['end']:.1f}s).")
         else:
-            errors.append(f"Échec du contrôle audio/vidéo FFmpeg : {probe.get('error') or 'cause inconnue'}")
+            errors.add("PROBE_FAILED", f"Échec du contrôle audio/vidéo FFmpeg : {probe.get('error') or 'cause inconnue'}")
 
     # Conformité légende
     if campaign_data:
         cap_audit = audit_caption_compliance(caption, campaign_data)
-        errors.extend(cap_audit["errors"])
+        for code, message in zip(cap_audit["error_codes"], cap_audit["errors"]):
+            errors.add(code, message)
         warnings.extend(cap_audit["warnings"])
 
     # Planche contact optionnelle
@@ -275,6 +290,7 @@ def audit_export_clip(
         "name": vp.name,
         "passed": len(errors) == 0,
         "errors": errors,
+        "error_codes": errors.codes,
         "warnings": warnings,
         "metrics": metrics,
         "contact_sheet": contact_sheet_path,

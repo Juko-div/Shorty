@@ -54,12 +54,24 @@ def _failure(error, stage):
             "details": lines[-8:]}
 
 
-def _integrity_retries(qa_errors):
-    integrity = ("Fichier vidéo anormalement petit", "Métadonnées vidéo illisibles",
-                 "Impossible de lire les métadonnées", "Échec du contrôle audio/vidéo")
-    return {name for name, errors in qa_errors.items()
-            if any(error.startswith(integrity) for error in errors)
-            and not any(error.startswith("Durée") for error in errors)}
+INTEGRITY_CODES = {"FILE_TOO_SMALL", "METADATA_UNREADABLE", "PROBE_FAILED"}
+DURATION_CODES = {"DURATION_INVALID", "DURATION_TOO_SHORT", "DURATION_TOO_LONG"}
+# Lots commencés avant l'enregistrement des codes. Ne pas compléter : utiliser les codes.
+_MESSAGES_BEFORE_CODES = (
+    ("Fichier vidéo anormalement petit", "FILE_TOO_SMALL"), ("Métadonnées vidéo illisibles", "METADATA_UNREADABLE"),
+    ("Impossible de lire les métadonnées", "METADATA_UNREADABLE"), ("Échec du contrôle audio/vidéo", "PROBE_FAILED"),
+    ("Durée", "DURATION_INVALID"),
+)
+
+
+def _codes_before_codes(qa_errors):
+    return {name: [code for message in messages for start, code in _MESSAGES_BEFORE_CODES if message.startswith(start)]
+            for name, messages in qa_errors.items()}
+
+
+def _integrity_retries(qa_codes):
+    return {name for name, codes in qa_codes.items()
+            if INTEGRITY_CODES.intersection(codes) and DURATION_CODES.isdisjoint(codes)}
 
 
 def _advance(job, folder, profile, target, persist):
@@ -72,7 +84,8 @@ def _advance(job, folder, profile, target, persist):
     pack = folder / "curation"
     plan = pack / "plan.json"
     if "retry_exports" not in job:
-        job["retry_exports"] = sorted(_integrity_retries(job.get("result", {}).get("qa_errors", {})))
+        job["retry_exports"] = sorted(_integrity_retries(
+            _codes_before_codes(job.get("result", {}).get("qa_errors", {}))))
     if not job.get("video") or not Path(job["video"]).is_file():
         _set_stage(job, "download", persist)
         job["video"] = _acquire(job["source"], folder / "media")
@@ -177,10 +190,14 @@ def _advance(job, folder, profile, target, persist):
     write_batch_publication(output, batch["title"], Path(video).stem, args.mode, args.sub_template,
                             [item for name, item in rendered.items() if name in ready])
     qa_errors = {**blocked_names, **{item["name"]: item["errors"] for item in report["clips"] if not item["passed"]}}
-    job["retry_exports"] = sorted(_integrity_retries(qa_errors) | (retry_exports & render_errors.keys()))
-    duration_rejections = {name: [message for message in errors if message.startswith("Durée")]
-                           for name, errors in qa_errors.items()
-                           if any(message.startswith("Durée") for message in errors)}
+    # A blocked clip was not rendered again: its recorded duration rejection still applies.
+    failures = {name: [("DURATION_INVALID", message) for message in errors] for name, errors in blocked_names.items()}
+    failures.update({item["name"]: list(zip(item["error_codes"], item["errors"]))
+                     for item in report["clips"] if not item["passed"]})
+    qa_codes = {name: [code for code, _ in found] for name, found in failures.items()}
+    job["retry_exports"] = sorted(_integrity_retries(qa_codes) | (retry_exports & render_errors.keys()))
+    duration_rejections = {name: [message for code, message in found if code in DURATION_CODES]
+                           for name, found in failures.items() if DURATION_CODES.intersection(qa_codes[name])}
     job["duration_blocks"] = [{"bounds": clip_bounds[name], "errors": errors}
                               for name, errors in duration_rejections.items()]
     return {"qa_errors": qa_errors, "render_errors": render_errors,

@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from tools import shorty3, shorty3_mcp
+from tools import manifest, shorty3, shorty3_mcp
 from tools.engine.clipping import MediaAsset
 from tools.engine.project import Project
 from tools.shorty_sdk import LocalProject
@@ -50,7 +50,7 @@ class ProjectEditTests(unittest.TestCase):
         ]
 
     def test_one_media_validation_and_restore(self):
-        with patch.object(shorty3, "sha256", wraps=shorty3.sha256) as digest:
+        with patch.object(manifest, "get_cached_file_digest", wraps=manifest.get_cached_file_digest) as digest:
             result = self.local.edit(self.edits, revision=0)
         digest.assert_called_once_with(self.source.resolve())
         self.probe.assert_called_once()

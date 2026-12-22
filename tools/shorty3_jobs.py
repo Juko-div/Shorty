@@ -48,10 +48,7 @@ def start(project, output, preview=False, start=None, duration=None):
     directory = path.parent / ".shorty3-jobs"
     directory.mkdir(exist_ok=True)
     job = directory / (identity + ".json")
-    try:
-        fd = os.open(str(job) + ".lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise ValueError("Tâche en cours de création")
+    lock = shorty3.exclusive(str(job) + ".lock", "Tâche en cours de création")
     try:
         if job.exists():
             return control("status", str(job))
@@ -73,8 +70,7 @@ def start(project, output, preview=False, start=None, duration=None):
         launch(job)
         return control("status", str(job))
     finally:
-        os.close(fd)
-        Path(str(job) + ".lock").unlink(missing_ok=True)
+        lock.release()
 
 
 def alive(pid):
