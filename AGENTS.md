@@ -1,6 +1,40 @@
 # Shorty AI
 
-Pour une évolution du moteur ou du Studio, commencer par le [tableau de bord](docs/README.md) et le [prochain chantier](docs/ROADMAP.md). À la clôture d’un jalon, actualiser le statut, les preuves et les contrats concernés.
+Pour faire évoluer le moteur, suivre la section [Travailler sur le moteur](#travailler-sur-le-moteur). Pour produire des clips, suivre [Produire une campagne](#produire-une-campagne).
+
+## Travailler sur le moteur
+
+La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite.
+
+**Au début de chaque session**
+
+1. Lire la feuille de route, puis la fiche du chantier « En cours ».
+2. Lancer `git status -sb` et `git log -5 --oneline`. Signaler à l'utilisateur tout écart avec la fiche.
+
+**Pendant un chantier**
+
+- Un seul chantier à la fois. Aucun code avant que l'utilisateur ait validé la fiche. Partir du [modèle](docs/chantiers/MODELE.md).
+- Rester dans le périmètre de la fiche. Noter toute autre idée ou anomalie dans [Plus tard](docs/PLUS_TARD.md) et la signaler. Un défaut qui bloque le chantier se discute avec l'utilisateur.
+- Faire de petits commits locaux, préfixés par le chantier, par exemple `[C1] fix: …`. Ne rien publier sans demande.
+- Ne jamais contourner le contrôle (`--no-verify`), ni augmenter une limite de `scripts/architecture_debt.json`, ni retirer un test pour faire passer un commit. Demander à l'utilisateur.
+- Après deux tentatives ratées sur le même problème, s'arrêter et expliquer ce qui bloque.
+
+**Dire ce qui est vrai**
+
+- « Fait » veut dire exécuté : donner la commande et son résultat. Écrire « non vérifié » pour le reste.
+- Vérifier dans le code qu'une fonction, une option ou un fichier existe avant d'en parler. Les anciens documents peuvent être dépassés.
+- Annoncer une mesure avec ses conditions : source, durée, nombre d'essais.
+
+**Pour clore un chantier**
+
+1. `./.venv/Scripts/python.exe -B scripts/check.py full` réussit, dossier de travail propre.
+2. Une relecture par un agent sans contexte compare le code à la fiche.
+3. L'utilisateur regarde et écoute les vidéos produites, si le chantier touche au rendu.
+4. Cocher les preuves, remplir « Résultats », passer le chantier à « Terminé », préparer la fiche suivante.
+
+Sur une nouvelle copie du dépôt, activer le contrôle avec `git config core.hooksPath .githooks`.
+
+## Produire une campagne
 
 Lire le parcours par défaut et la section « Identifier la source et le brief » du [runbook](RUNBOOK.md). Pour une campagne, utiliser campaign run du lancement à la livraison. Consulter les sections détaillées selon le résultat retourné, et les journaux si un blocage le nécessite.
 

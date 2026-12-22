@@ -1,5 +1,7 @@
 # Shorty · Architecture de référence du moteur audiovisuel programmable
 
+> Première étude, conservée comme référence. Le plan suivi est celui de la [feuille de route](ROADMAP.md).
+
 **Décision proposée · version 0.1 · étude avant implémentation**  
 Périmètre du dépôt actif autour de `9559323`, y compris le travail local non suivi. Complément de [l’audit initial](AUDIT_INGENIERIE_SHORTY.md). Les noms d’API et de fichiers futurs sont des propositions. Les liens vers le code documentent l’existant.
 

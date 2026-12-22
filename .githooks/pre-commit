@@ -1,0 +1,7 @@
+#!/bin/sh
+# Contrôle rapide avant chaque commit. Installation : git config core.hooksPath .githooks
+for python in .venv/Scripts/python.exe .venv/bin/python; do
+  [ -x "$python" ] && exec "$python" -B scripts/check.py quick
+done
+echo "Environnement Python .venv introuvable, contrôle impossible." >&2
+exit 1

@@ -1,0 +1,18 @@
+# Plus tard
+
+Toute idée hors du chantier en cours est notée ici, puis on reprend le chantier. Rien ici n'est prévu ni promis. Seul l'utilisateur fait passer une idée dans la [feuille de route](ROADMAP.md).
+
+| Idée | Pourquoi elle attend |
+|---|---|
+| Motion design : B-rolls animés et typographie écrits en HTML, rendus en calque transparent | Reporté par l'utilisateur le 22 décembre 2026. Essai concluant sur ce PC avec Chrome : transparence correcte, 4 à 6 images par seconde |
+| Sous-titres qui combinent texte, B-roll et motion design | Dépend du motion design |
+| Musique, B-roll, transitions | Après les SFX et la couleur, qui prouvent la modularité |
+| Kinetic et Editorial encodés en une seule passe | Gain mesuré d'environ 30 % sur un extrait de 4 s. À confirmer sur trois sources, une fois le rendu découpé |
+| Empreinte de rendu limitée aux effets utilisés | Demande le catalogue du chantier 4 |
+| Édition de la durée d'un titre et annulation ciblée | Spécification détaillée dans l'ancienne feuille de route, `git show 2a52b0b:docs/ROADMAP.md` |
+| Téléchargement par extraits et cache de sources partagé | Idem |
+| Studio natif | Voir la [vision Studio](STUDIO.md) |
+
+## Questions ouvertes
+
+- Editorial sort toujours à 24 i/s, même pour une source à 30. Est-ce voulu ? Le comportement reste inchangé en attendant la réponse.

@@ -1,5 +1,7 @@
 # Journal de migration du moteur
 
+> Journal clos le 22 décembre 2026. La suite est dans les [fiches de chantier](ROADMAP.md).
+
 ## 0 · Référence
 
 Tag local `shorty-pre-engine`, branche `refactor/shorty-engine`. Pour consulter une copie indépendante, utiliser `git worktree add --detach ../shorty-reference shorty-pre-engine`. Les médias privés, les poids MODNet, la musique de travail et l’environnement restent locaux. Les effets Essentials fournis sans licence sont réservés au dépôt local. Ne pas redistribuer la sauvegarde telle quelle.
