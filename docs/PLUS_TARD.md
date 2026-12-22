@@ -11,7 +11,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Empreinte de rendu limitée aux effets utilisés | Demande le catalogue du chantier 4 |
 | Édition de la durée d'un titre et annulation ciblée | Spécification détaillée dans l'ancienne feuille de route, `git show 2a52b0b:docs/ROADMAP.md` |
 | Téléchargement par extraits et cache de sources partagé | Idem |
-| Rendre une vidéo depuis un paquet installé hors du dépôt | Il faudrait embarquer polices, styles, sons et modèles |
+| Rendre une vidéo depuis un paquet installé hors du dépôt | Il faudrait embarquer polices, styles, sons, modèles et `formats_spec.json`, sans lequel `shorty formats` échoue aussi |
+| Hacher le contenu d'un fichier cité dans `video_filter` | Aujourd'hui, modifier une LUT sans changer son nom ne change pas l'identité du clip. À traiter avec la couleur |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

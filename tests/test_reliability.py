@@ -59,6 +59,9 @@ class SourceDigests(Folder):
         cache = patch.object(manifest, "DIGEST_CACHE_DIR", self.folder / "digests", create=True)
         cache.start()
         self.addCleanup(cache.stop)
+        settle = patch.object(manifest, "DIGEST_SETTLE_NS", 0)
+        settle.start()
+        self.addCleanup(settle.stop)
         self.reads = []
         self.opened = open
 
@@ -99,13 +102,21 @@ class SourceDigests(Folder):
             with self.assertRaisesRegex(ValueError, "Empreinte différente"):
                 local.set_text("t", "c", 1)
 
-    def test_recent_or_damaged_entries_are_not_trusted(self):
-        self.age(self.source, 0)
-        manifest.get_cached_file_digest(self.source)
+    def test_source_rewritten_in_place_with_its_old_date_is_detected(self):
+        before = manifest.get_cached_file_digest(self.source)
+        stamp = self.source.stat()
+        with self.opened(self.source, "r+b") as stream:
+            stream.write(b"b")
+        os.utime(self.source, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertNotEqual(manifest.get_cached_file_digest(self.source), before)
         self.new_process()
-        manifest.get_cached_file_digest(self.source)
+        self.assertNotEqual(manifest.get_cached_file_digest(self.source), before)
+
+    def test_recent_or_damaged_entries_are_not_trusted(self):
+        with patch.object(manifest, "DIGEST_SETTLE_NS", 60 * 10**9):
+            for _ in range(2):  # Its old modification date does not hide the recent write.
+                manifest.get_cached_file_digest(self.source)
         self.assertEqual(len(self.reads), 2)
-        self.age(self.source)
         self.new_process()
         expected = manifest.get_cached_file_digest(self.source)
         for entry in (self.folder / "digests").glob("*.json"):
@@ -155,13 +166,25 @@ class AbandonedLocks(Folder):
         finally:
             child.kill()
             child.wait()
-        self.act(kind)
+        return self.act(kind)
 
     def test_project_lock_is_respected_then_recovered(self):
         self.check("project", "Projet verrouillé")
 
     def test_job_lock_is_respected_then_recovered(self):
-        self.check("job", "Tâche en cours de création")
+        self.assertEqual(self.check("job", "Tâche en cours de création")["state"], "interrupted")
+        job = next((self.folder / ".shorty3-jobs").glob("*.json"))
+        with patch.object(shorty3_jobs, "launch") as launch:
+            shorty3_jobs.control("resume", job)
+        launch.assert_called_once_with(job.resolve())
+
+    def test_queued_job_follows_its_process(self):
+        with patch.object(shorty3, "validate", return_value=([], 1)), patch.object(
+                shorty3_jobs.subprocess, "Popen", return_value=Namespace(pid=os.getpid())):
+            status = shorty3_jobs.start(self.path, self.folder / "out.mp4")
+        self.assertEqual(status["state"], "queued")
+        with patch.object(shorty3_jobs, "alive", return_value=False):
+            self.assertEqual(shorty3_jobs.control("status", status["job"])["state"], "interrupted")
 
 
 class ErrorCodes(Folder):

@@ -7,7 +7,9 @@ et permet une réactivation sécurisée de l'option `--skip-existing`.
 
 import os
 import json
+import ctypes
 import hashlib
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +25,8 @@ _SOURCE_DIGEST_CACHE: Dict[Tuple, str] = {}
 # Partagé entre les commandes. Reconstructible, réservé aux fichiers longs à relire.
 DIGEST_CACHE_DIR = Path(__file__).resolve().parents[1] / "temp" / "digests"
 DIGEST_CACHE_MIN_BYTES = 8 << 20
+# Une écriture toute récente peut être suivie d'une autre à la même date.
+DIGEST_SETTLE_NS = 2 * 10**9
 
 
 def compute_file_digest(file_path: Union[str, Path], chunk_size: int = 1048576) -> str:
@@ -40,10 +44,27 @@ def compute_file_digest(file_path: Union[str, Path], chunk_size: int = 1048576) 
     return hasher.hexdigest()
 
 
+def _change_time_ns(path: Path, stat: os.stat_result) -> int:
+    """Date du dernier changement tenue par le système, qu'une copie ne peut pas antidater."""
+    if os.name != "nt":
+        return stat.st_ctime_ns
+    import msvcrt
+
+    info = (ctypes.c_longlong * 5)()  # FILE_BASIC_INFO. ChangeTime est le quatrième champ.
+    descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+    try:
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(descriptor))
+        if not ctypes.windll.kernel32.GetFileInformationByHandleEx(handle, 0, info, ctypes.sizeof(info)):
+            return time.time_ns()  # Date inconnue : ne pas garder l'empreinte.
+    finally:
+        os.close(descriptor)
+    return (info[3] - 116444736000000000) * 100
+
+
 def _file_stamp(path: Path) -> Tuple:
     """Change dès que le fichier est modifié ou remplacé, même à taille et date égales."""
     stat = path.stat()
-    return str(path), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
+    return str(path), stat.st_size, stat.st_mtime_ns, _change_time_ns(path, stat), stat.st_ino
 
 
 def get_cached_file_digest(file_path: Union[str, Path]) -> str:
@@ -63,11 +84,10 @@ def get_cached_file_digest(file_path: Union[str, Path]) -> str:
         except (OSError, ValueError, KeyError, TypeError):
             pass
     digest = compute_file_digest(p)
-    if _file_stamp(p) != stamp:
-        return digest  # Fichier modifié pendant la lecture.
+    if _file_stamp(p) != stamp or time.time_ns() - max(stamp[2], stamp[3]) < DIGEST_SETTLE_NS:
+        return digest  # Fichier modifié pendant la lecture ou juste avant.
     _SOURCE_DIGEST_CACHE[stamp] = digest
-    # Une écriture toute récente pourrait être suivie d'une autre à la même date.
-    if entry is not None and time.time_ns() - stamp[2] > 2 * 10**9:
+    if entry is not None:
         _save_digest(entry, {"stamp": stamp, "sha256": digest})
     return digest
 
