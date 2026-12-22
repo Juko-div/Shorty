@@ -12,6 +12,7 @@ from filelock import FileLock
 
 from tools import shorty3 as project_api
 from tools.ffmpeg import get_ffmpeg_exe
+from tools import shorty3_preview_seek
 
 MODES = {"preview": ".mp4", "audio": ".wav", "frame": ".png", "words": None}
 
@@ -26,7 +27,7 @@ def _selection(plan, start, duration):
     return cut
 
 
-def _fingerprint(cut, root):
+def _fingerprint(cut, root, *, seek_preview=False):
     # Cache decoded work, never the transcript or the full project. File identity
     # avoids re-reading gigabytes of original footage on every editing gesture.
     def stamp(name):
@@ -47,7 +48,12 @@ def _fingerprint(cut, root):
         refs.append(stamp(Path(__file__).with_name("shorty3_subtitles.py")))
     if any(i["type"] == "framed_video" for t in cut["tracks"] for i in t["items"]):
         refs.append(stamp(Path(__file__).with_name("shorty3_framing.py")))
-    key = json.dumps([plan, refs], sort_keys=True, ensure_ascii=False, allow_nan=False)
+    if seek_preview:
+        refs.append(stamp(Path(shorty3_preview_seek.__file__)))
+    dependencies = [plan, refs]
+    if seek_preview:
+        dependencies.append("preview_input_seek")
+    key = json.dumps(dependencies, sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -114,14 +120,21 @@ def review(project, start, duration, mode="preview"):
     cut = _selection(p, start, duration)
     cache = path.parent / ".shorty3-review"
     cache.mkdir(exist_ok=True)
-    key = _fingerprint(_audio_dependencies(cut) if mode == "audio" else cut, path.parent)
+    seek_preview = mode == "preview" and shorty3_preview_seek.enabled()
+    key = _fingerprint(
+        _audio_dependencies(cut) if mode == "audio" else cut, path.parent,
+        seek_preview=seek_preview,
+    )
     target = cache / (key + MODES[mode])
     with FileLock(str(cache / (key + ".lock")), timeout=40):
         hit = target.exists() and target.stat().st_size > 0
         if not hit:
             with tempfile.TemporaryDirectory(dir=cache) as tmp:
                 local = Path(tmp) / "review.mp4"
-                project_api.render(cut, path, local, preview=True, _audio_only=mode == "audio")
+                project_api.render(
+                    cut, path, local, preview=True, _audio_only=mode == "audio",
+                    _preview_seek=seek_preview,
+                )
                 if mode == "preview":
                     os.replace(local, target)
                 else:

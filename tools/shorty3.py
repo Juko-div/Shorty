@@ -94,11 +94,17 @@ def num(x):
     return format(float(x), ".9f").rstrip("0").rstrip(".") or "0"
 
 
-def render(p, path, destination, preview=False, cancel_file=None, _lossless=False, *, _audio_only=False):
+def render(
+    p, path, destination, preview=False, cancel_file=None, _lossless=False,
+    *, _audio_only=False, _preview_seek=None,
+):
     import re
 
     from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder
+    from tools.shorty3_preview_seek import enabled, supports_input_seek
 
+    seek_preview = preview and not _audio_only and (enabled() if _preview_seek is None else _preview_seek)
+    seekable = {}
     errors, duration = validate(p, path)
     if errors:
         raise ValueError("; ".join(errors))
@@ -167,6 +173,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                 start = float(i.get("start", 0))
                 length = float(i["duration"])
                 offset = float(i.get("source_start", 0))
+                trim_start = num(offset)
                 st = num(start)
                 dur = num(length)
                 if kind == "text":
@@ -198,9 +205,28 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                 elif kind in ("video", "audio", "image"):
                     if kind == "image":
                         cmd += ["-loop", "1", "-framerate", str(fps)]
-                    cmd += ["-threads", "2", "-i", str(media[i["media"]])]
+                    source = media[i["media"]]
+                    seek = None
+                    if seek_preview and kind == "video" and offset >= 10:
+                        if source not in seekable:
+                            seekable[source] = supports_input_seek(source)
+                        if seekable[source]:
+                            # Leave at least two seconds of decoded preroll before the trim.
+                            seek = int(offset) - 2
+                            cmd += ["-ss", str(seek)]
+                            whole, point, fraction = trim_start.partition(".")
+                            trim_start = f"{int(whole) - seek}{point}{fraction}"
+                    if seek is not None:
+                        cmd += ["-an"]
+                    cmd += ["-threads", "2", "-i", str(source)]
                     current = index
                     index += 1
+                    audio_input = current
+                    if seek is not None and i.get("audio", False):
+                        # AAC decoding after a seek does not reliably reproduce linear PCM.
+                        cmd += ["-vn", "-threads", "2", "-i", str(source)]
+                        audio_input = index
+                        index += 1
                 phase = float(i.get("_phase", 0))
                 full = float(i.get("_full_duration", length))
                 fade_in = float(i.get("fade_in", 0))
@@ -235,7 +261,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                     if fade_out:
                         fades += f",fade=t=out:st={num(max(0, full - fade_out))}:d={num(fade_out)}:alpha=1"
                     filters.append(
-                        f"[{current}:v]trim=start={num(offset)}:duration={dur},setpts=PTS-STARTPTS+{num(phase)}/TB,{transform}{fades},setpts=PTS-{num(phase)}/TB+{st}/TB,fps={fps}[v{n}]"
+                        f"[{current}:v]trim=start={trim_start}:duration={dur},setpts=PTS-STARTPTS+{num(phase)}/TB,{transform}{fades},setpts=PTS-{num(phase)}/TB+{st}/TB,fps={fps}[v{n}]"
                     )
                     move = i.get("move", {})
                     move_duration = float(move.get("duration", full))
@@ -262,7 +288,7 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                     if fade_out:
                         afades += f",afade=t=out:st={num(max(0, full - fade_out))}:d={num(fade_out)}"
                     filters.append(
-                        f"[{current}:a]atrim=start={num(offset)}:duration={dur},asetpts=PTS-STARTPTS+{num(phase)}/TB,aresample=48000,volume={num(i.get('volume', 1))}{afades},asetpts=PTS-STARTPTS,adelay={round(start * 1000)}:all=1[a{n}]"
+                        f"[{audio_input}:a]atrim=start={num(offset)}:duration={dur},asetpts=PTS-STARTPTS+{num(phase)}/TB,aresample=48000,volume={num(i.get('volume', 1))}{afades},asetpts=PTS-STARTPTS,adelay={round(start * 1000)}:all=1[a{n}]"
                     )
                     sounds.append(f"a{n}")
                 elif kind == "shape":
