@@ -1,6 +1,9 @@
 """Clip-local framing decisions. No decoding or analysis here."""
+from collections.abc import Sequence
 from copy import deepcopy
-from math import isfinite
+from math import hypot, isfinite
+
+from .face_observations import FaceObservation
 
 EPS = 1e-8
 
@@ -105,3 +108,49 @@ def attach(item, plan):
         item["framing"] = deepcopy(plan)
         item["type"] = "framed_video"
         validate(item)
+
+
+def plan_from_observations(samples: Sequence[FaceObservation], *, duo: bool):
+    """Resolve trajectories from reusable, ordered clip-relative face observations."""
+    # Establish the two seats from the first unambiguous observation.
+    if duo:
+        pair = next(
+            (row for _, row in samples if len(row) == 2 and row[1].x - row[0].x >= .20),
+            None,
+        )
+        if pair is None:
+            raise ValueError("Deux visages distincts requis dans le même plan")
+        seam = (pair[0].x + pair[1].x) / 2
+        names = ("left", "right")
+    else:
+        names = ("solo",)
+    tracks = {name: [] for name in names}
+    missed = {name: 0 for name in names}
+    for t, row in samples:
+        for name, points in tracks.items():
+            candidates = row if not duo else [
+                face for face in row
+                if (face.x < seam - .015 if name == "left" else face.x > seam + .015)
+            ]
+            if points:
+                _, px, py = points[-1]
+                face = min(candidates, key=lambda f: hypot(f.x - px, f.y - py), default=None)
+                if not face or hypot(face.x - px, face.y - py) > .25:
+                    missed[name] += 1
+                    continue
+                x, y, _ = face
+                if abs(x - px) < .012 and abs(y - py) < .018:
+                    continue
+                # Hold during detection gaps, ease only into the next sample.
+                if t - points[-1][0] > .38:
+                    points.append([round(t - .24, 6), px, py])
+                points.append([t, round(px + .55 * (x - px), 5), round(py + .55 * (y - py), 5)])
+            elif candidates:
+                x, y, _ = max(candidates, key=lambda f: f.reference_area)
+                points.append([0, round(x, 5), round(y, 5)])
+            else:
+                missed[name] += 1
+    if not all(tracks.values()):
+        raise ValueError("Visage non détecté sur la coupe")
+    return {"version": 1, "tracks": tracks, "layouts": [[0, "duo" if duo else "solo"]],
+            "overrides": {}, "samples": len(samples), "missed": missed}

@@ -5,6 +5,8 @@ from pathlib import Path
 from math import ceil
 from tempfile import TemporaryDirectory
 
+from tools.engine.face_observations import normalize_faces
+
 
 def observe_shots(path, start, end, cuts, *, preserve_illustrations=False):
     import cv2
@@ -33,8 +35,9 @@ def observe_shots(path, start, end, cuts, *, preserve_illustrations=False):
                 _, faces = detector.detect(cv2.resize(frame, (dw, dh)))
                 # The face-size guardrail uses source-scale pixels, even on the analysis proxy.
                 ref_w = 1920
-                valid = filter_valid_human_faces(faces, dw, dh, ref_w, round(h * ref_w / w))
-                centers = sorted(float(face["cx"]) / ref_w for face in valid)
+                ref_h = round(h * ref_w / w)
+                valid = filter_valid_human_faces(faces, dw, dh, ref_w, ref_h)
+                centers = [face.x for face in normalize_faces(valid, ref_w, ref_h)]
                 observations.append((t, centers))
                 if preserve_illustrations:
                     gray = cv2.cvtColor(cv2.resize(frame, (dw, dh)), cv2.COLOR_BGR2GRAY)
