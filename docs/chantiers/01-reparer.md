@@ -25,11 +25,25 @@ Corriger les défauts confirmés avant de découper le moteur, pour ne pas les r
 
 ## Preuve attendue
 
-- [ ] Un test par défaut, montré en échec avant la correction puis réussi après.
-- [ ] Changer un mot sur la source de 555 Mio : aucune relecture complète, temps avant et après.
-- [ ] Un fichier remplacé sous le même nom est toujours détecté.
-- [ ] `check.py full` réussi.
+- [x] Un test par défaut, montré en échec avant la correction puis réussi après.
+- [x] Changer un mot sur la source de 555 Mio : aucune relecture complète, temps avant et après.
+- [x] Un fichier remplacé sous le même nom est toujours détecté.
+- [x] `check.py full` réussi.
 
 ## Résultats
 
-En cours.
+- `scripts/check.py full` sur `9499a3d`, dossier propre : 155 tests, 1 ignoré (transcription réelle, média absent), 112 s.
+- `tests/test_reliability.py` : 13 tests. Sur le code d'avant (`fa500b0`), 8 des 11 premiers échouaient, au moins un par défaut. Les 3 autres sont des garde-fous.
+- Changer un mot, source de 555 Mio, un processus par essai. Avant : 2,26, 2,01 et 2,00 s, une lecture complète à chaque fois. Après, sur `9499a3d` : 6,08 s avec une lecture, puis 0,10 et 0,30 s sans lecture.
+- Vraies tâches de rendu sur une source synthétique de 3 s : une tâche normale terminée, une tâche orpheline signalée « interrupted », puis reprise et terminée.
+- Relecture par un agent sans contexte sur `eeaebcf` : rien de grave, deux défauts corrigés dans `9499a3d`. Une tâche interrompue avant son lancement restait en attente. Une source réécrite sur place avec son ancienne date n'était pas détectée sous Windows, cas reproduit par l'agent.
+- `tests/test_project_group_edits.py` surveille désormais la fonction d'empreinte avec cache, avec la même exigence d'un seul appel.
+- Commits : `eeaebcf`, `9499a3d`.
+
+**Limites**
+
+- Les corrections de `9499a3d` n'ont pas été relues par un autre agent.
+- La première modification d'une source nouvelle ou changée la lit encore une fois en entier.
+- L'identité des clips change : `--skip-existing` rendra une fois de plus les clips déjà exportés.
+- Un serveur MCP ouvert avant la mise à jour doit être redémarré.
+- Le paquet est testé en construisant ses fichiers et en lançant `shorty --help` hors du dépôt, pas par une installation complète avec `pip`.
