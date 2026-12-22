@@ -253,20 +253,30 @@ def plan_face_intervals(shots):
 MONTAGE_VERSION = 6
 
 
+def prepare_podcast_boundaries(path, start, end, transcript, metadata, *, align,
+                               min_duration, max_duration):
+    """Align the approved audio without running visual analysis."""
+    from tools.clip_boundaries import resolve_clip_boundaries
+
+    approved = [start, end]
+    notes = {}
+    if align:
+        start, end, notes = resolve_clip_boundaries(path, start, end, transcript, metadata["duration"])
+        if not min_duration <= end - start <= max_duration:
+            start, end = approved
+            notes = {"status": "campaign_duration_limit"}
+    return start, end, approved, notes
+
+
 def prepare_podcast(path, start, end, transcript, metadata, *, align=True, captions=True,
                     min_duration=0, max_duration=float("inf"), preserve_illustrations=False,
                     framing_focus=None, duo_mode="speaker"):
     """Prepare one approved passage for either rendering entry point."""
-    from tools.clip_boundaries import resolve_clip_boundaries
-
     evidence = dict(transcript)
-    approved = [start, end]
-    notes = {}
-    if align:
-        start, end, notes = resolve_clip_boundaries(path, start, end, evidence, metadata["duration"])
-        if not min_duration <= end - start <= max_duration:
-            start, end = approved
-            notes = {"status": "campaign_duration_limit"}
+    start, end, approved, notes = prepare_podcast_boundaries(
+        path, start, end, evidence, metadata, align=align,
+        min_duration=min_duration, max_duration=max_duration,
+    )
     if framing_focus == "scene":
         plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
                 "intervals": [{"start": 0, "end": end - start, "frame": "wide",

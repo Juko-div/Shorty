@@ -69,11 +69,8 @@ class CampaignBatch:
         return plan
 
 
-def prepare(plan, transcript_data, metadata, notify=None):
-    """Second pass after a cache miss. Never realign director-approved compositions."""
-    if plan.duo:
-        return plan
-    p, opts = plan.preparation, plan.options
+def _prepare_bounds(plan, transcript_data, notify=None):
+    p = plan.preparation
     start, end, edit = plan.start, plan.end, plan.edit_plan
     align = not (plan.editorial_plan or p.visual_only)
     minimum = 0 if p.min_duration is None else p.min_duration
@@ -93,6 +90,16 @@ def prepare(plan, transcript_data, metadata, notify=None):
         else:
             if notify and (start, end) != (plan.start, plan.end):
                 notify(f"Micro-Snap {plan.start}s->{plan.end}s ajusté à {start}s->{end}s")
+    return start, end, align, minimum, maximum
+
+
+def prepare(plan, transcript_data, metadata, notify=None):
+    """Second pass after a cache miss. Never realign director-approved compositions."""
+    if plan.duo:
+        return plan
+    p, opts = plan.preparation, plan.options
+    edit = plan.edit_plan
+    start, end, align, minimum, maximum = _prepare_bounds(plan, transcript_data, notify)
     if edit is None and metadata and opts["mode"] in PODCAST_MODES and not p.preview_legacy:
         from tools.podcast import prepare_podcast
 
@@ -103,6 +110,31 @@ def prepare(plan, transcript_data, metadata, notify=None):
             preserve_illustrations=p.preserve_illustrations, min_duration=minimum, max_duration=maximum,
         )
     return plan.prepared(start, end, edit)
+
+
+def validate_project_duo(plan, metadata):
+    opts = plan.options
+    if opts["mode"] != "split" or opts["duo_mode"] != "split":
+        raise ValueError("--project-framing duo requiert le format et le mode duo split.")
+    if opts["framing_focus"]:
+        raise ValueError("Le cadrage de campagne explicite est incompatible avec --project-framing duo.")
+    if plan.edit_plan is not None or plan.editorial_plan is not None or plan.duo is not None:
+        raise ValueError("--project-framing duo ne peut remplacer un montage, un plan éditorial ou une révision duo.")
+    if metadata["width"] <= metadata["height"] or metadata.get("rotation"):
+        raise ValueError("--project-framing duo requiert une source horizontale sans rotation.")
+
+
+def prepare_project_duo(plan, transcript_data, metadata):
+    """Keep the historical cut preparation and leave visual decisions to the project."""
+    from tools.podcast import prepare_podcast_boundaries
+
+    validate_project_duo(plan, metadata)
+    start, end, align, minimum, maximum = _prepare_bounds(plan, transcript_data)
+    start, end, approved, notes = prepare_podcast_boundaries(
+        plan.video, start, end, dict(transcript_data), metadata, align=align,
+        min_duration=minimum, max_duration=maximum,
+    )
+    return plan.prepared(start, end, None), {"approved_bounds": approved, "audio_boundaries": notes}
 
 
 def identity(plan):

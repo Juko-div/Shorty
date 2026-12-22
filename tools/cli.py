@@ -309,10 +309,11 @@ def _batch_clip_title(clip):
 
 def _batch_project_destination(args):
     destination = getattr(args, "save_project", None)
-    if getattr(args, "project_subtitles", False) and (
-        destination is None or not getattr(args, "allow_draft", False)
-    ):
-        raise ValueError("--project-subtitles requiert --save-project et --allow-draft.")
+    for option in ("project_subtitles", "project_framing"):
+        if getattr(args, option, None) and (
+            destination is None or not getattr(args, "allow_draft", False)
+        ):
+            raise ValueError(f"--{option.replace('_', '-')} requiert --save-project et --allow-draft.")
     if destination is None:
         if getattr(args, "allow_draft", False):
             raise ValueError("--allow-draft requiert --save-project.")
@@ -384,6 +385,14 @@ def _run_batch(args, project_destination=None):
         if project_destination is not None:
             raise
         is_vertical = False
+
+    project_framing = getattr(args, "project_framing", None)
+    if project_framing == "duo":
+        profile = campaign_data or {}
+        if (getattr(args, "duo_mode", None) or profile.get("duo_mode")) != "split":
+            raise ValueError("--project-framing duo requiert un mode duo split explicite dans la commande ou le profil.")
+        if (getattr(args, "framing_focus", None) or profile.get("framing_focus")) not in (None, "auto"):
+            raise ValueError("Le cadrage de campagne explicite est incompatible avec --project-framing duo.")
 
     resolved_opts = apply_campaign_and_layout_defaults(
         args, campaign_data, is_vertical=is_vertical, is_json=is_json
@@ -478,20 +487,25 @@ def _run_batch(args, project_destination=None):
 
         idx, clip = tasks[0]
         requested = batch.resolve(clip, _batch_clip_title(clip))
-        if (
-            requested.edit_plan is None
-            and meta
-            and requested.options["mode"] in PODCAST_MODES
-            and requested.options["framing_focus"] != "scene"
-            and meta["width"] / meta["height"] > 0.65
-        ):
-            # The adaptive podcast analysis encodes a temporary MP4 proxy.
-            raise ValueError("--save-project requiert ici un plan de cadrage déjà approuvé.")
-        plan = campaign_render.prepare(requested, transcript_data, meta)
+        duo_boundaries = None
+        if project_framing == "duo":
+            plan, duo_boundaries = campaign_render.prepare_project_duo(requested, transcript_data, meta)
+        else:
+            if (
+                requested.edit_plan is None
+                and meta
+                and requested.options["mode"] in PODCAST_MODES
+                and requested.options["framing_focus"] != "scene"
+                and meta["width"] / meta["height"] > 0.65
+            ):
+                # The adaptive podcast analysis encodes a temporary MP4 proxy.
+                raise ValueError("--save-project requiert ici un plan de cadrage déjà approuvé.")
+            plan = campaign_render.prepare(requested, transcript_data, meta)
         return save_campaign_project(
             plan, project_destination, selection=args.clips, index=idx,
             transcript_data=transcript_data, allow_draft=getattr(args, "allow_draft", False),
             project_subtitles=getattr(args, "project_subtitles", False),
+            duo_boundaries=duo_boundaries,
         )
 
     def _render_batch_clip(item):
@@ -1200,6 +1214,8 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Autoriser un projet brouillon si la conversion a des limites")
     p_batch.add_argument("--project-subtitles", action="store_true",
                          help="Créer une piste de sous-titres modifiable dans le brouillon")
+    p_batch.add_argument("--project-framing", choices=["duo"],
+                         help="Créer deux suivis de visage modifiables dans le brouillon")
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")

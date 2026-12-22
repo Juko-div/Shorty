@@ -87,8 +87,7 @@ def _title(plan, mode, duration):
     return {"text": text, "configured_duration": configured, "clip_interval": limits}
 
 
-def _check_subtitle_words(plan, words):
-    edit = plan.edit_plan or {}
+def _check_subtitle_words(edit, words):
     notes = edit.get("audio_boundaries", {})
     anchors = {side: notes[f"{side}_word"] for side in ("start", "end") if f"{side}_word" in notes}
     if not anchors:
@@ -106,12 +105,14 @@ def _check_subtitle_words(plan, words):
             raise ValueError("Les corrections locales des mots restent dans le pipeline historique.")
 
 
-def _differences(plan, meta, output, title, *, project_subtitles):
+def _differences(plan, meta, output, title, *, project_subtitles, duo_boundaries):
     opts = plan.options
     differences = []
     edit = plan.edit_plan
     simple_auto = edit is not None and edit["intervals"][0]["frame"] == "auto"
-    if (opts["mode"] not in _NATIVE_MODES or (edit is not None and not simple_auto)
+    if duo_boundaries is not None:
+        differences.append("Cadrage split remplacé par deux suivis locaux et des vues jointives. Composition et suivi de campagne non reproduits.")
+    elif (opts["mode"] not in _NATIVE_MODES or (edit is not None and not simple_auto)
             or (edit is None and opts.get("framing_focus"))
             or (meta["width"], meta["height"]) != (output.width, output.height)
             or meta.get("rotation") != 0):
@@ -136,18 +137,27 @@ def _differences(plan, meta, output, title, *, project_subtitles):
         differences.append("Censure et effets sonores de campagne absents.")
     if opts["exposure"] or opts["sharpen"] or opts["intro"] != "none":
         differences.append("Effets d’image, étalonnage et effets d’ouverture de campagne absents.")
-    notes = edit.get("audio_boundaries", {}) if edit else {}
+    notes = (duo_boundaries or edit or {}).get("audio_boundaries", {})
     if not project_subtitles and opts["enable_subtitles"] and {"start_word", "end_word"}.intersection(notes):
         differences.append("Mots de la transcription source conservés sans corrections locales des sous-titres.")
     return differences
 
 
 def save_campaign_project(plan, destination, *, selection, index, transcript_data,
-                          allow_draft=False, project_subtitles=False):
+                          allow_draft=False, project_subtitles=False, duo_boundaries=None):
     """Import prepared decisions without modifying the campaign or producing a render."""
     path, selection_data, selection_sha = _selection_snapshot(selection, index, plan)
     transcript = _transcript_snapshot(path, selection_data, plan, transcript_data)
     _check_edit_plan(plan.edit_plan)
+    project_duo = duo_boundaries is not None
+    if project_duo:
+        if not allow_draft or plan.edit_plan is not None:
+            raise ValueError("Le suivi duo requiert un brouillon sans montage approuvé.")
+        from tools.layout_specs import resolve_format_id
+
+        clip_mode = selection_data["clips"][index - 1].get("mode", "split")
+        if not isinstance(clip_mode, str) or resolve_format_id(clip_mode) != "split":
+            raise ValueError("Le format approuvé du clip est incompatible avec le projet duo.")
     opts = plan.options
     if project_subtitles:
         if not allow_draft:
@@ -161,6 +171,10 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
     meta = get_video_metadata(plan.video)
     if not meta["has_audio"]:
         raise ValueError("Le cutter historique requiert une piste audio source.")
+    if project_duo:
+        from tools.campaign_render import validate_project_duo
+
+        validate_project_duo(plan, meta)
     # Match the cutter's input seek precision and minimum duration.
     start = float(f"{plan.start:.3f}")
     legacy_duration = max(0.5, plan.end - plan.start)
@@ -176,7 +190,9 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
                             encoder=encoder if encoder in ("cpu", "qsv", "auto") else "auto")
     duration = float(Fraction(str(end)) - Fraction(str(start)))
     title = _title(plan, opts["mode"], duration)
-    differences = _differences(plan, meta, output, title, project_subtitles=project_subtitles)
+    differences = _differences(
+        plan, meta, output, title, project_subtitles=project_subtitles, duo_boundaries=duo_boundaries,
+    )
     if differences and not allow_draft:
         raise ValueError("Import fidèle indisponible. " + " ".join(differences) + " Utiliser --allow-draft pour un brouillon.")
 
@@ -196,10 +212,20 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
     cut["audio"] = False
     document["tracks"].append({"id": "audio", "items": [audio]})
     if project_subtitles:
-        _check_subtitle_words(plan, cut["words"])
+        _check_subtitle_words(duo_boundaries or plan.edit_plan or {}, cut["words"])
         if not any(word["word"] for word in cut["words"]):
             raise ValueError("Aucun mot exploitable pour les sous-titres de la coupe effective.")
-        document = Project(document).with_subtitles().to_document()
+        style = {"position": "center"} if project_duo else None
+        document = Project(document).with_subtitles(style=style).to_document()
+    if project_duo:
+        from tools.engine.framing import plan_from_observations
+        from tools.face_tracks import collect_observations
+
+        samples = collect_observations(Path(plan.video).resolve(), cut["source_start"], cut["duration"])
+        if any(len(sample.faces) > 2 for sample in samples):
+            raise ValueError("Plus de deux visages détectés : le suivi duo est ambigu.")
+        framing = plan_from_observations(samples, duo=True)
+        document = Project(document).with_framing("cut", framing).to_document()
     decision = {
         "kind": "campaign_clip",
         "selection": str(path),
@@ -222,6 +248,9 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
         "differences": differences,
         "fidelity": "draft" if differences else "decisions_only",
     }
+    if project_duo:
+        decision["project_framing"] = "duo"
+        decision["alignment"] = duo_boundaries
     document["decisions"] = [decision]
     local = LocalProject(destination)
     saved = local.create(Project(document))

@@ -1,6 +1,6 @@
 import unittest
 
-import test_campaign_project as fixture
+from tests import test_campaign_project as fixture
 from tools.manifest import render_library_digest
 from tools.shorty_sdk import LocalProject
 
