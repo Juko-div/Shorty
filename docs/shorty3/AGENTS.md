@@ -8,7 +8,7 @@ Consulter [les opérations de cadrage](../SHORTY3_ENGINE.md#cadrage-modifiable) 
 
 ## Sous-titres d’un projet
 
-Consulter [le contrat](../SHORTY3_ENGINE.md#sous-titres-modifiables). Commencer par `project subtitles list PROJET --limit 20`. Utiliser la révision courante pour toute modification. Pour annuler uniquement les sous-titres, choisir `project subtitles restore`. La commande globale `project restore` rétablit aussi les autres pistes. Ces opérations sont accessibles par CLI et SDK, sans nouvel outil MCP.
+Consulter [le contrat](../SHORTY3_ENGINE.md#sous-titres-modifiables). Commencer par `project subtitles list PROJET --limit 20`. Utiliser la révision courante pour toute modification. Pour annuler uniquement les sous-titres, choisir `project subtitles restore`. La commande globale `project restore` rétablit aussi les autres pistes. Voir les [corrections ciblées avec MCP](../SHORTY3_ENGINE.md#corrections-ciblées-avec-un-agent).
 
 ## Prise en main
 
@@ -21,7 +21,7 @@ $film = 'output/shorty3_validation/pilote/projet.json'
 & $python shorty.py project review $film --start 31 --duration 5 --mode preview
 ~~~
 
-Le serveur utilise des entrées et sorties standard UTF-8. Fournir les deux chemins absolus ci-dessus à un client qui ne démarre pas dans ce dossier. Les opérations sont les mêmes en CLI et en MCP. Le lanceur fixe le répertoire de travail et le calcul local. Il ne démarre aucun service HTTP. Il accède aux fichiers avec les permissions du processus hôte. N’utiliser que des projets et des sources de confiance.
+Le serveur utilise des entrées et sorties standard UTF-8. Fournir les deux chemins absolus ci-dessus à un client qui ne démarre pas dans ce dossier. Vérifier les outils réellement exposés par `tools/list`. Une commande CLI ne garantit pas son exposition en MCP. Le lanceur fixe le répertoire de travail et le calcul local. Il ne démarre aucun service HTTP. Il accède aux fichiers avec les permissions du processus hôte. N’utiliser que des projets et des sources de confiance.
 
 ## Connexion facultative par client
 

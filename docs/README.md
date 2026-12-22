@@ -2,7 +2,7 @@
 
 **Priorité** — Améliorer la CLI de production et préserver les capacités existantes. Le Studio natif est reporté.
 
-**Où on en est** — Le [cadrage solo et duo](SHORTY3_ENGINE.md#cadrage-modifiable) est écrit côté projet, sans vérification audiovisuelle. La [piste de sous-titres modifiable](SHORTY3_ENGINE.md#sous-titres-modifiables) est écrite dans le SDK et la CLI. Son rendu reste à vérifier. [Priorité au modèle objet et au montage versionné](ROADMAP.md). [Coupe avec audio et titre modifiable](SHORTY3_ENGINE.md#coupe-et-titre-depuis-la-cli-et-python) implémentée en Python et CLI, sans exécution de validation. L’[import d’une coupe de campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit et reste à vérifier en exécution. Les [mesures de reprise sous batch](ENGINE_MIGRATION.md) portent sur deux vidéos locales. La vérification de bout en bout sous `campaign run` est suspendue. La coupe manuelle du duo reste à écouter avant livraison.
+**Où on en est** — Les [corrections de titre et de sous-titres](SHORTY3_ENGINE.md#corrections-ciblées-avec-un-agent) sont vérifiées en CLI, Python et MCP. Le [cadrage solo et duo](SHORTY3_ENGINE.md#cadrage-modifiable) a été vérifié sur un témoin synthétique et un extrait réel. Les conversions de campagne restent en contrôle avant bascule. Voir le [journal des résultats](ENGINE_MIGRATION.md) et le [prochain chantier](ROADMAP.md).
 
 ## Retrouver la bonne information
 

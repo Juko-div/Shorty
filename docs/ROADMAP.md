@@ -6,12 +6,12 @@
 
 ## Priorité actuelle · Un montage commun à Shorty 3 et aux campagnes
 
-La suite des essais de reprise est suspendue sur décision du propriétaire. Les mesures de `batch` restent acquises dans leur périmètre. La reprise complète de `campaign run` reste ouverte et ne conditionne plus le travail sur le modèle. Les étapes 0 à 6 restent les repères de l’architecture validée.
+Les contrôles du moteur ont repris. Les mesures de `batch` restent acquises dans leur périmètre. La reprise complète de `campaign run` reste à vérifier. Les étapes 0 à 6 sont les repères de l’architecture validée.
 
 | Ordre de travail | Résultat concret attendu |
 |---|---|
-| Maintenant · Modèle objet et représentation intermédiaire (IR) | Construire une coupe avec son d’origine et titre, sauvegarder un document `shorty.project/v1`, le rouvrir, changer le texte et la durée, exporter une révision et pouvoir revenir en arrière. |
-| Ensuite · Convergence | Importer fidèlement un clip de campagne simple avec ses décisions effectives. Partager les opérations entre Python, CLI et MCP. Conserver le moteur actuel pour tout style ou effet non représentable. Puis traiter le duo. |
+| Socle vérifié · Modèle et montage versionné | Une coupe avec son et titre, modification ciblée et restauration. Maintenir les tests communs à chaque évolution. |
+| Maintenant · Convergence | Préserver les décisions réelles de campagne dans les projets, comparer les rendus et le coût. Garder le chemin actuel pour les capacités sans parité. |
 | Observations communes | Relier mots, scènes et visages aux mêmes repères temporels. Identifier la source, la version de l’analyseur et ses réglages. Partager seulement les résultats compatibles. |
 | Calcul incrémental | Déduire du montage les dépendances utiles. Pour chaque modification, expliquer ce qui reste valide et ce qui repart au calcul. Mesurer les coûts avant de conserver un intermédiaire. |
 | Exécution | Comparer séparément fusion des opérations, décodages, mémoire et concurrence sur les mêmes décisions de montage. |
@@ -19,11 +19,11 @@ La suite des essais de reprise est suspendue sur décision du propriétaire. Les
 
 ### Point de passage vers les campagnes
 
-Le [premier import depuis une campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) est écrit, avec revue statique uniquement. Il distingue coupe préparée et sélection initiale. Les écarts identifiés bloquent la création par défaut. Le brouillon est volontaire et ne vaut pas livraison.
+L’[import depuis une campagne](SHORTY3_ENGINE.md#reprendre-une-coupe-de-campagne-dans-un-projet) retrouve les bornes effectives du témoin simple. Le brouillon est volontaire. Contrôler encore la fidélité du style, du mix et de la cadence avant toute bascule.
 
-**Sous-titres** — [Piste indépendante](SHORTY3_ENGINE.md#sous-titres-modifiables) implémentée sur projet local. Correction, minutage, style, masquage et restauration ciblée ont été relus sans exécution. Le parcours campagne conserve son habillage actuel. La reprise automatique de ses styles et corrections reste à traiter.
+**Sous-titres** — [Piste indépendante](SHORTY3_ENGINE.md#sous-titres-modifiables) vérifiée en CLI, SDK et MCP. Un brouillon de campagne peut reprendre les mots en créant une piste modifiable. Le regroupement et les styles historiques ne sont pas encore tous repris.
 
-**Cadrage de projet** — [Suivi local, changement solo/duo et correction par plage](SHORTY3_ENGINE.md#cadrage-modifiable) écrits. Les essais restent en pause. La campagne conserve son propre rendu. Prochaine intégration proposée, partager les décisions de cadrage avec la campagne après vérification de la stabilité des vues, de l’absence de bande, de la lisibilité du texte et du son unique. Les masques et les formats avancés restent reportés.
+**Cadrage de projet** — [Suivi et correction par plage](SHORTY3_ENGINE.md#cadrage-modifiable) vérifiés sur témoins. Étendre la comparaison à la coupe réelle complète et à la reprise des choix de campagne. Les masques et formats avancés restent reportés.
 
 ### Suivi de chaque livraison
 
@@ -41,7 +41,7 @@ La [section 7 de l’architecture validée](ARCHITECTURE_CIBLE_SHORTY.md#migrati
 | Étape du plan | État et travail restant |
 |---|---|
 | 0 · Référence | Sauvegarde, premiers témoins et mesures disponibles. Vérifier encore la reproduction des tests indispensables sur poste propre sans médias privés. |
-| 1 · Lecture | 75 fenêtres comparées sur trois projets. Terminer la séparation du lecteur et de la validation pure. |
+| 1 · Lecture | 75 fenêtres comparées sur trois projets. Validation pure extraite avec contrôles de fichiers locaux conservés. Maintenir la lecture sans modification de v1. |
 | 2 · Premier parcours vertical | Modification ciblée démontrée sur le pilote, revue et restauration vérifiées. Le rendu v1 reste disponible. |
 | 3 · Premier clip de campagne | Préparation extraite, deux témoins conformes. Révision duo disponible sur demande explicite. Écoute et validation des bornes encore nécessaires pour le cas manuel. |
 | 4 · Réutilisation | Cache QA et correction de l’encodeur livrés. Échec du manifeste bloquant en campagne. Reprise de trois clips vérifiée sous `batch` sur deux témoins locaux. Vérifier la reprise et la livraison via `campaign run`, puis les observations partagées et les reçus. |
@@ -59,7 +59,7 @@ Voir les [résultats](ENGINE_MIGRATION.md). Le plan approuvé et la variante man
 
 **Critère de passage** — La même commande de production garde son comportement et ses garanties. Un import de bornes seul ne valide pas cette étape. Chaque différence doit être expliquée avant de basculer le cas concerné.
 
-## Étape 4 · Scénario de reprise suspendu
+## Étape 4 · Scénario de reprise à vérifier
 
 Le lot de trois clips ci-dessous est un test complémentaire de la stratégie de réutilisation. Il peut servir de témoin dès l’étape 3.
 

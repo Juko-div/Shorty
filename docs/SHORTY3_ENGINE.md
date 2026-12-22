@@ -4,7 +4,7 @@ Le contrat expérimental est `shorty.project/v1`. Les commandes `shorty.py proje
 
 ## Coupe et titre depuis la CLI et Python
 
-**Implémenté, non exécuté lors de cette livraison.** Les deux exemples sont des alternatives. Utiliser un nouveau nom de projet, une source locale d’au moins 45 secondes et des destinations libres.
+**Vérifié sur coupe synthétique avec son, titre et historique.** Les deux exemples sont des alternatives. Utiliser un nouveau nom de projet, une source locale d’au moins 45 secondes et des destinations libres.
 
 ```powershell
 $py = "./.venv/Scripts/python.exe"
@@ -42,11 +42,11 @@ local.restore(current.revision, revision=edited.revision)
 - `Project.from_clip`, `with_title` et `update_title` travaillent en mémoire. Une modification produit un autre projet à la même révision. `to_document()` renvoie une copie du document. Le stockage et le rendu relèvent de `LocalProject`. Seul un changement enregistré incrémente la révision lors de la mise à jour du titre.
 - La CLI crée un titre facultatif identifié par `title`, dès la première image, pendant trois secondes au plus par défaut. En Python, `start` se mesure à partir du début du montage. Choisir une durée positive qui ne dépasse pas la fin vidéo. Un identifiant ambigu ou une modification de durée sur un titre animé, fondu ou extrait d’une fenêtre est refusé. Conserver les opérations v1 pour ces cas.
 - La création du JSON nécessite un volume acceptant les liens physiques. Un JSON existant ou un historique homonyme contenant des instantanés bloque cette création. Les projets créés avec `from_source` référencent le chemin absolu de la source. Conserver ce fichier et le dossier d’historique associé au JSON.
-- Le rendu utilise la composition v1 et son style de texte par défaut. Ni recadrage automatique du locuteur, ni habillage de campagne, ni garantie de mise en page des titres longs. Vérifier la lisibilité et les marges avant diffusion. Les nouvelles commandes ne sont pas exposées comme opérations MCP dans cette livraison.
+- Le rendu utilise la composition v1 et son style de texte par défaut. Ni recadrage automatique du locuteur, ni habillage de campagne, ni garantie de mise en page des titres longs. Vérifier la lisibilité et les marges avant diffusion. MCP expose `update-title` pour modifier le texte ou la durée sur une révision donnée. La création depuis une source reste en CLI ou en Python.
 
 ## Reprendre une coupe de campagne dans un projet
 
-**État** — Code relu, sans essai ni rendu. La commande est volontaire et vise une seule sélection approuvée, conservée sur la machine. Le chemin de production des campagnes reste disponible.
+**État** — Import strict vérifié sur une fixture à métadonnées simulées. Un brouillon réel de campagne a été rouvert et exporté. La commande est volontaire et vise une seule sélection approuvée, conservée sur la machine. Le chemin de production des campagnes reste disponible.
 
 ```powershell
 $py = "./.venv/Scripts/python.exe"
@@ -55,16 +55,16 @@ $py = "./.venv/Scripts/python.exe"
 
 Utiliser le même média, le même profil et les mêmes options que pour le lot, avec un nom de projet neuf. Le numéro commence à 1. La préparation repart du plan approuvé et des réglages actuels. Elle ne lit pas les décisions d’un ancien MP4. Un profil modifié peut donc donner une coupe différente.
 
-Le projet conserve les bornes approuvées et les bornes issues de la préparation. Par exemple, le témoin de campagne déjà documenté se terminait à 9,79 s après ajustement d’une fin proposée à 10,04 s. Cette mesure antérieure explique la distinction. Elle ne vaut pas vérification du nouvel import.
+Le projet conserve les bornes approuvées et les bornes issues de la préparation. Par exemple, le témoin de campagne déjà documenté se terminait à 9,79 s après ajustement d’une fin proposée à 10,04 s. L’import avec `--framing-focus scene` a retrouvé la plage 2,22 à 9,79 s sur le même témoin. Cette option demande expressément la scène entière. Elle ne rejoue pas le choix automatique du cadre.
 
 - Par défaut, tout écart identifié bloque l’écriture. Le cas visé est une coupe verticale native en 1080 × 1920 à cadence entière, avec audio, sans rotation, habillage ni effets. `ready` et `decisions_only` indiquent un projet créé, sans engagement sur l’identité des images ou du mixage, ni validation de livraison.
-- Ajouter `--allow-draft` pour autoriser un brouillon si le passage reste simple. Lire `campaign_import.differences` avant utilisation. Un titre actif devient un texte statique modifiable avec la cible `title`. Les mots sont conservés sans incrustation. Le son d’origine garde ses fondus de coupe sur une piste séparée. Attention, les traitements de volume, la censure audio et les bruitages demandés peuvent manquer. Ne pas publier ce brouillon.
+- Ajouter `--allow-draft` pour autoriser un brouillon si le passage reste simple. Lire `campaign_import.differences` avant utilisation. Un titre actif devient un texte statique modifiable avec la cible `title`. Les mots sont conservés sans incrustation par défaut. Avec `--allow-draft --project-subtitles`, une piste modifiable est créée dès la révision zéro si les sous-titres sont activés et les mots exploitables. Une correction locale de minutage non reprise provoque un refus. Le regroupement, les incrustations déjà dans la source et les styles de campagne demandent un contrôle. Le son d’origine garde ses fondus de coupe sur une piste séparée. Attention, les traitements de volume, la censure audio et les bruitages demandés peuvent manquer. Ne pas publier ce brouillon.
 - La commande refuse les révisions duo, les montages complexes, les sources muettes, les références externes non prises en charge et les cadrages qui nécessiteraient une vidéo d’analyse. Conserver alors la commande de campagne habituelle. `project import-selection` garde son rôle d’import des bornes initiales.
 - Le projet enregistre l’origine, les réglages retenus et les écarts au moment de la conversion. Ces informations historiques ne sont pas actualisées quand on modifie le titre. Aucun MP4 n’est demandé par cette commande. Le projet dépend encore des fichiers locaux.
 
 ## Cadrage modifiable
 
-**Statut** — Implémenté dans le projet local et relu sans exécution. Aucun rendu de référence pour ce nouveau chemin. Utiliser une copie avec un plan continu, caméra fixe, deux personnes assises et séparées pour le duo. Le pipeline historique de campagne reste disponible. La nouvelle opération ne convertit pas automatiquement une révision duo de campagne.
+**Statut** — Trajectoires, changements de vue et restauration vérifiés sur source synthétique. Un aperçu réel a été contrôlé sur cinq secondes. Le suivi représente des positions, sans identification des personnes. Utiliser une copie avec un plan continu, caméra fixe, deux personnes assises et séparées pour le duo. Le pipeline historique de campagne reste disponible. La nouvelle opération ne convertit pas automatiquement une révision duo de campagne.
 
 Le suivi est attaché à la vidéo identifiée par `cut` par défaut. Pour une autre vidéo du montage, passer son identifiant explicite avec `--target`. Les secondes sont relatives au début de cette vidéo dans le montage. La fin de chaque intervalle est exclue. Sans bornes, la modification porte sur toute la coupe.
 
@@ -104,7 +104,7 @@ Le type `framed_video` conserve les champs vidéo et ajoute une décision de cad
 
 ## Sous-titres modifiables
 
-La piste de sous-titres appartient au projet. Ses corrections n’altèrent ni les mots source ni la légende de publication. Elle est superposée après la composition vidéo, sans bande réservée au texte. Un export vidéo reste nécessaire pour produire un nouveau MP4. Cette livraison a fait l’objet d’une relecture statique uniquement.
+La piste de sous-titres appartient au projet. Ses corrections n’altèrent ni les mots source ni la légende de publication. Elle est superposée après la composition vidéo, sans bande réservée au texte. Un export vidéo reste nécessaire pour produire un nouveau MP4. Rendu, masquage, restauration et reprise du fondu en milieu de phrase sont vérifiés sur coupe synthétique. Le regroupement des mots reste à relire sur chaque vidéo réelle.
 
 ### Reprendre une coupe
 
@@ -153,6 +153,10 @@ local.restore_subtitles(subtitled.revision, revision=styled.revision)
 La génération regroupe les mots déjà disponibles. Elle conserve une piste existante pour ne pas effacer les retouches. Pour reprendre entièrement la segmentation, utiliser `replace`. La consultation renvoie la révision, les phrases, le style et `next_offset`. Une restauration depuis une version antérieure à la création de la piste la retire. Les instants restaurés doivent rester compatibles avec la durée actuelle.
 
 Une seule piste est prise en charge. Le préréglage règle la graisse, la taille et le contour. Les réglages explicites de taille et de contour ont priorité. Le rendu ASS arrondit les instants au centième de seconde. Une phrase trop brève peut disparaître. Contrôler notamment les textes longs et les collisions avec les visages. Le positionnement est manuel. Le cache de scènes est écarté en présence de la piste, y compris masquée.
+
+## Corrections ciblées avec un agent
+
+Commencer par `inspect` sur une courte fenêtre ou `subtitles-list` avec `offset` et `limit`. Conserver la révision reçue. `update-title` accepte la cible et le nouveau texte, la nouvelle durée ou les deux. Les commandes `subtitles-generate`, `subtitles-edit`, `subtitles-style`, `subtitles-hide`, `subtitles-show` et `subtitles-restore` utilisent les mêmes opérations Python que la CLI. La dernière ne restaure que les sous-titres. Après un conflit, relire la zone avant de préparer une nouvelle correction.
 
 ## Exemple de document v1
 
