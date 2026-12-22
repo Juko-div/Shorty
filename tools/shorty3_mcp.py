@@ -3,14 +3,15 @@
 import contextlib
 import io
 import json
-import math
 import sys
 
 from tools import shorty3
+from tools.engine.project_edits import ACTIONS as EDIT_ACTIONS, EDITS_SCHEMA, validate_fields
 
 ACTIONS = {
     "inspect": ["project", "start", "duration"],
     "set-text": ["project", "target", "text", "revision"],
+    "edit": ["project", "revision", "edits"],
     "story": ["script", "project"],
     "capabilities": [],
     "create": ["project"],
@@ -33,6 +34,7 @@ ACTIONS = {
 HELP = {
     "inspect": "List up to 12 items and locators in a window up to 30 seconds. Page via offset.",
     "set-text": "Change one title at a specific revision. Use dry_run for an impact preview.",
+    "edit": "Apply an ordered list of corrections as one revision. dry_run simulates without writing.",
     "story": "Build a new French vertical project from a storyboard JSON file with scenes (title, voiceover, optional image and usage). voice can be kokoro, sapi or none.",
     "capabilities": "Discover the local Shorty project contract and available actions.",
     "create": "Create an empty project JSON at a new path. Dimensions are even pixels.",
@@ -67,11 +69,15 @@ def _project_tool(description, method, *, required=None, optional=None, edit=Tru
     return description, schema, method, fixed
 
 
+def _shared_edit_tool(name, description, method, **fixed):
+    _, required, optional = EDIT_ACTIONS[name]
+    return _project_tool(description, method, required=required, optional=optional, **fixed)
+
+
 PROJECT_EDIT_TOOLS = {
-    "update-title": _project_tool(
-        "Change a title's text, duration in seconds, or both at the supplied revision.",
-        "update_title", required={"target": "string"},
-        optional={"text": "string", "duration": "number"},
+    "update-title": _shared_edit_tool(
+        "update-title", "Change a title's text, duration in seconds, or both at the supplied revision.",
+        "update_title",
     ),
     "subtitles-list": _project_tool(
         "Read one page of project-time subtitle cues and the track's resolved style.",
@@ -81,19 +87,14 @@ PROJECT_EDIT_TOOLS = {
         "Generate a subtitle track from existing project words, preserving a track already present.",
         "generate_subtitles",
     ),
-    "subtitles-edit": _project_tool(
-        "Correct one subtitle by ID. Start and end are project seconds, with an exclusive end.",
-        "update_subtitle", required={"target": "string"},
-        optional={"text": "string", "start": "number", "end": "number"},
+    "subtitles-edit": _shared_edit_tool(
+        "subtitles-edit", "Correct one subtitle by ID. Start and end are project seconds, with an exclusive end.",
+        "update_subtitle",
     ),
-    "subtitles-style": _project_tool(
-        "Set supplied track style fields. Positions: top, center, bottom. "
+    "subtitles-style": _shared_edit_tool(
+        "subtitles-style", "Set supplied track style fields. Positions: top, center, bottom. "
         "Animations: none, fade, pop. Presets: simple, bold. Colors use #RRGGBB.",
         "style_subtitles",
-        optional={
-            "font": "string", "size": "integer", "color": "string", "outline_color": "string",
-            "outline": "integer", "position": "string", "animation": "string", "preset": "string",
-        },
     ),
     "subtitles-hide": _project_tool(
         "Hide all subtitles while keeping their text, timings and style.",
@@ -116,21 +117,8 @@ def _edit_project(name, args):
     _, schema, method, fixed = PROJECT_EDIT_TOOLS[name]
     if not isinstance(args, dict):
         raise ValueError("Expected an arguments object")
-    required = set(schema["required"])
-    missing = required - args.keys()
-    if missing:
-        raise ValueError("Missing arguments: " + ", ".join(sorted(missing)))
-    properties = schema["properties"]
-    unknown = args.keys() - properties.keys()
-    if unknown:
-        raise ValueError("Unknown arguments: " + ", ".join(sorted(unknown)))
-    types = {"string": (str,), "integer": (int,), "number": (int, float)}
-    for key, value in args.items():
-        kind = properties[key]["type"]
-        if type(value) not in types[kind]:
-            raise ValueError(f"{key} must be of type {kind}")
-        if type(value) is float and not math.isfinite(value):
-            raise ValueError(f"{key} must be finite")
+    fields = {key: spec["type"] for key, spec in schema["properties"].items()}
+    validate_fields(args, schema["required"], fields)
     if name == "update-title" and args.keys().isdisjoint({"text", "duration"}):
         raise ValueError("Specify at least one title field")
     local = LocalProject(args["project"])
@@ -146,7 +134,7 @@ def tools_list():
     for name, required in ACTIONS.items():
         optional = (
             ["offset"] if name == "inspect" else
-            ["dry_run"] if name == "set-text" else
+            ["dry_run"] if name in ("set-text", "edit") else
             ["mode"]
             if name == "review"
             else ["width", "height", "fps"]
@@ -158,7 +146,7 @@ def tools_list():
             else []
         )
         props = {
-            key: {
+            key: EDITS_SCHEMA if key == "edits" else {
                 "type": "integer"
                 if key in ("offset", "revision", "version", "width", "height", "fps")
                 else "number"
@@ -191,13 +179,17 @@ def tools_list():
 def call(name, args):
     if name not in ACTIONS and name not in PROJECT_EDIT_TOOLS:
         raise ValueError("Unknown tool")
-    if name in ("inspect", "set-text") or name in PROJECT_EDIT_TOOLS:
+    if name in ("inspect", "set-text", "edit") or name in PROJECT_EDIT_TOOLS:
         try:
             if name in PROJECT_EDIT_TOOLS:
                 data = _edit_project(name, args)
             else:
                 from tools.shorty_sdk import dispatch
 
+                if name == "edit" and (
+                    not isinstance(args, dict) or type(args.get("project")) is not str
+                ):
+                    raise ValueError("project must be a string")
                 data = dispatch(name, **args)
             failed = False
         except (ValueError, KeyError, OSError, TypeError) as exc:

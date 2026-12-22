@@ -489,6 +489,11 @@ def main(argv=None):
     q.add_argument("--text", required=True)
     q.add_argument("--revision", type=int, required=True)
     q.add_argument("--dry-run", action="store_true")
+    q = sub.add_parser("edit", help="Apply a JSON list of corrections in one revision")
+    q.add_argument("project")
+    q.add_argument("--revision", type=int, required=True)
+    q.add_argument("--edits", required=True, help="JSON file containing the list of corrections")
+    q.add_argument("--dry-run", action="store_true")
     q = sub.add_parser("from-clip")
     q.add_argument("project")
     q.add_argument("source")
@@ -564,6 +569,12 @@ def main(argv=None):
             from tools.shorty_sdk import dispatch
 
             response = dispatch(**vars(a))
+        elif a.action == "edit":
+            from tools.shorty_sdk import LocalProject
+
+            response = LocalProject(a.project).edit(
+                load(a.edits), revision=a.revision, dry_run=a.dry_run
+            )
         elif a.action in ("from-clip", "update-title"):
             from tools.shorty_sdk import LocalProject
 
@@ -630,7 +641,7 @@ def main(argv=None):
                 "contract": CONTRACT,
                 "schema": SCHEMA,
                 "operations": [
-                    "inspect", "set-text", "import-selection",
+                    "inspect", "set-text", "edit", "import-selection",
                     "from-clip",
                     "update-title",
                     "framing list", "framing track", "framing layout",

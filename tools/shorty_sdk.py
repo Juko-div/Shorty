@@ -78,6 +78,30 @@ class LocalProject:
         doc, diff = edit_title(self, target, text, revision, dry_run=dry_run)
         return shorty3.result(self.path, doc, "planned" if dry_run else "ready", diff=diff)
 
+    def edit(self, edits, *, revision, dry_run=False):
+        """Apply ordered corrections as one revision, or simulate without writing."""
+        from tools.engine.project_edits import apply_edits, visual_diff
+
+        if type(dry_run) is not bool:
+            raise ValueError("dry_run must be a boolean")
+        project = self._at_revision(revision)
+        candidate = apply_edits(project, edits)
+        before, after = project.to_document(), candidate.to_document()
+        if dry_run:
+            from tools.engine.validation import validate_document
+
+            validation = validate_document(after)
+            if validation.errors:
+                raise ValueError("; ".join(validation.errors))
+        diff = visual_diff(before, after)
+        if diff["changed"] and not dry_run:
+            candidate = self._commit_edit(project, candidate, f"Corrections groupées ({len(edits)})")
+        return shorty3.result(
+            self.path, {"revision": candidate.revision},
+            "planned" if dry_run else "ready", changed=diff["changed"], edit_count=len(edits),
+            diff=diff,
+        )
+
     def update_title(self, target, *, revision, text=None, duration=None) -> Project:
         """Apply a title edit as one revision when the document changes."""
         project = self._at_revision(revision)
@@ -256,6 +280,8 @@ def dispatch(action, project, **params):
         return local.inspect(**params)
     if action == "set-text":
         return local.set_text(**params)
+    if action == "edit":
+        return local.edit(**params)
     raise ValueError("Unknown operation")
 
 
