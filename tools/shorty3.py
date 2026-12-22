@@ -3,17 +3,15 @@
 import argparse
 import hashlib
 import json
-import math
 import os
-import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from tools.engine.timeline import Span, window, words
+from tools.engine.validation import SCHEMA, validate_document
 
-SCHEMA = "shorty.project/v1"
 CONTRACT = "shorty.api/v1"
 
 
@@ -45,152 +43,44 @@ def sha256(path):
 
 
 def _validate(p, path):
-    errors = []
-    duration = 0
-    out = p.get("output", {})
-    dims = [out.get(x) for x in ("width", "height", "fps")]
-    if p.get("schema") != SCHEMA:
-        errors.append("Version de projet inconnue")
-    if not all(
-        isinstance(x, int) and (not isinstance(x, bool)) and (x > 0) for x in dims
-    ):
-        errors.append("Dimensions ou cadence invalides")
-    elif dims[0] % 2 or dims[1] % 2:
-        errors.append("Dimensions impaires")
-    tracks = p.get("tracks", [])
-    if any(track.get("type") == "subtitles" for track in tracks):
-        from tools.engine.subtitles import validate_subtitles
-
-        validate_subtitles(p)
-    media = {}
+    document = validate_document(p)
+    errors = list(document.errors)
+    sources = {}
     probes = {}
-    for m in p.get("media", []):
-        ident = m.get("id")
-        if not ident or ident in media:
-            errors.append("Identifiant média absent ou dupliqué")
+    for media in document.media:
+        source = (Path(path).resolve().parent / media.path).resolve()
+        if not source.is_file():
+            errors.append(f"Média introuvable : {source}")
             continue
-        media[ident] = m
-        f = (Path(path).resolve().parent / m.get("path", "")).resolve()
-        if not f.is_file():
-            errors.append(f"Média introuvable : {f}")
-        elif m.get("sha256") and sha256(f) != m["sha256"]:
-            errors.append(f"Empreinte différente : {ident}")
-    for t in tracks:
-        for i in t.get("items", []):
-            kind = i.get("type")
-            if kind == "framed_video":
-                from tools.engine.framing import validate as validate_framing
-                validate_framing(i)
-                kind = "video"
-            elif "framing" in i:
-                errors.append("Cadrage réservé aux vidéos suivies")
-            if kind == "subtitle":
-                if t.get("type") != "subtitles":
-                    errors.append("Un sous-titre doit appartenir à la piste de sous-titres")
-                continue
-            if kind not in ("video", "audio", "image", "text", "shape"):
-                errors.append(f"Type inconnu : {kind}")
-                continue
-            try:
-                a = float(i.get("start", 0))
-                d = float(i["duration"])
-                s = float(i.get("source_start", 0))
-                if (
-                    not all(math.isfinite(x) for x in (a, d, s))
-                    or a < 0
-                    or d <= 0
-                    or (s < 0)
-                ):
-                    raise ValueError()
-                duration = max(duration, a + d)
-            except (ValueError, TypeError, KeyError):
-                errors.append("Intervalle invalide")
-                continue
-            color = i.get("color", "white")
-            if kind in ("shape", "text") and (
-                not isinstance(color, str)
-                or not re.fullmatch(
-                    r"(?:[A-Za-z]+|0x[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?)", color
-                )
-            ):
-                errors.append("Couleur invalide")
-            try:
-                for key in (
-                    "x",
-                    "y",
-                    "width",
-                    "height",
-                    "volume",
-                    "fade_in",
-                    "fade_out",
-                ):
-                    if key in i and not math.isfinite(float(i[key])):
-                        raise ValueError()
-                if any(float(i.get(k, 0)) < 0 for k in ("fade_in", "fade_out")):
-                    raise ValueError()
-                for key in ("width", "height"):
-                    if key in i and float(i[key]) <= 0:
-                        raise ValueError()
-                if float(i.get("volume", 1)) < 0:
-                    raise ValueError()
-                if "move" in i:
-                    move = i["move"]
-                    if (
-                        not isinstance(move, dict)
-                        or float(move.get("duration", d)) <= 0
-                        or not all(
-                            math.isfinite(float(move.get(k, i.get(k, 0))))
-                            for k in ("x", "y", "duration")
-                        )
-                    ):
-                        raise ValueError()
-            except (TypeError, ValueError):
-                errors.append("Paramètres de calque invalides")
-            if kind in ("video", "audio", "image") and i.get("media") not in media:
-                errors.append(f"Média non référencé : {i.get('media')}")
-                continue
-            if kind in ("video", "audio"):
-                source = (
-                    Path(path).resolve().parent / media[i["media"]].get("path", "")
-                ).resolve()
-                if not source.is_file():
-                    continue
-                try:
-                    if source not in probes:
-                        import av
+        sources[media.id] = source
+        if media.sha256 and sha256(source) != media.sha256:
+            errors.append(f"Empreinte différente : {media.id}")
+    for use in document.media_uses:
+        source = sources.get(use.id)
+        if source is None:
+            continue
+        try:
+            if source not in probes:
+                import av
 
-                        with av.open(str(source)) as container:
-                            probes[source] = (
-                                float(container.duration / av.time_base)
-                                if container.duration
-                                else None,
-                                {stream.type for stream in container.streams},
-                            )
-                    length, streams = probes[source]
-                    if kind not in streams or (
-                        kind == "video"
-                        and i.get("audio", False)
-                        and ("audio" not in streams)
-                    ):
-                        errors.append(f"Piste {kind} absente : {source}")
-                    if length is not None and s + d > length + 1 / max(dims[2] or 1, 1):
-                        errors.append(f"Plage hors média : {source}")
-                except (
-                    OSError,
-                    ValueError,
-                    TypeError,
-                    ImportError,
-                    RuntimeError,
-                ) as exc:
-                    errors.append(f"Média illisible : {source} ({exc})")
-    limit = p.get("brief", {}).get("max_duration")
-    if limit is not None and (
-        not math.isfinite(float(limit)) or duration > float(limit) + 1e-8
-    ):
-        errors.append("La durée dépasse la limite du brief")
-    if duration <= 0:
-        errors.append("Aucun élément sur la timeline")
-    return (errors, duration)
+                with av.open(str(source)) as container:
+                    probes[source] = (
+                        float(container.duration / av.time_base)
+                        if container.duration
+                        else None,
+                        {stream.type for stream in container.streams},
+                    )
+            length, streams = probes[source]
+            if use.stream not in streams or (
+                use.stream == "video" and use.audio and "audio" not in streams
+            ):
+                errors.append(f"Piste {use.stream} absente : {source}")
+            fps = p.get("output", {}).get("fps")
+            if length is not None and use.source_end > length + 1 / max(fps or 1, 1):
+                errors.append(f"Plage hors média : {source}")
+        except (OSError, ValueError, TypeError, ImportError, RuntimeError) as exc:
+            errors.append(f"Média illisible : {source} ({exc})")
+    return errors, document.duration
 
 
 def validate(p, path):
