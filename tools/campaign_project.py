@@ -87,7 +87,26 @@ def _title(plan, mode, duration):
     return {"text": text, "configured_duration": configured, "clip_interval": limits}
 
 
-def _differences(plan, meta, output, title):
+def _check_subtitle_words(plan, words):
+    edit = plan.edit_plan or {}
+    notes = edit.get("audio_boundaries", {})
+    anchors = {side: notes[f"{side}_word"] for side in ("start", "end") if f"{side}_word" in notes}
+    if not anchors:
+        return
+
+    # Analysis can record an anchor without changing its timestamp. Only accept
+    # this case when the cutter's additional filtering would also be a no-op.
+    if any(not isinstance(anchor, dict) or side not in anchor
+           or anchor[side] != anchor.get("time") for side, anchor in anchors.items()):
+        raise ValueError("Les corrections locales des mots restent dans le pipeline historique.")
+    approved = edit.get("approved_bounds")
+    for word in words:
+        if (word["start"] > word["end"] - 0.01 or
+                (approved and (word["end"] <= approved[0] or word["start"] >= approved[1]))):
+            raise ValueError("Les corrections locales des mots restent dans le pipeline historique.")
+
+
+def _differences(plan, meta, output, title, *, project_subtitles):
     opts = plan.options
     differences = []
     edit = plan.edit_plan
@@ -103,7 +122,13 @@ def _differences(plan, meta, output, title):
         differences.append("Cadence de la source remplacée par la cadence entière du projet.")
     if title["clip_interval"] is not None:
         differences.append("Titre statique éditable avec le style du projet. L’habillage et la limite à l’image de campagne peuvent différer.")
-    if opts["enable_subtitles"] and opts["sub_template"] != "none":
+    if project_subtitles:
+        differences.append("Sous-titres éditables regroupés à partir des mots source, avec le style du projet au lieu du style, de l’animation et du placement de campagne.")
+        if plan.preparation.source_caption_policy:
+            differences.append("Incrustations source non détectées. La règle de conservation ou de complément de campagne ne s’applique pas.")
+        if opts["bleep"]:
+            differences.append("Texte des sous-titres conservé sans censure de campagne.")
+    elif opts["enable_subtitles"] and opts["sub_template"] != "none":
         differences.append("Mots horodatés conservés sans sous-titres superposés ni style de campagne.")
     if opts["loudnorm"]:
         differences.append("Son source conservé sans normalisation de campagne.")
@@ -112,17 +137,23 @@ def _differences(plan, meta, output, title):
     if opts["exposure"] or opts["sharpen"] or opts["intro"] != "none":
         differences.append("Effets d’image, étalonnage et effets d’ouverture de campagne absents.")
     notes = edit.get("audio_boundaries", {}) if edit else {}
-    if opts["enable_subtitles"] and {"start_word", "end_word"}.intersection(notes):
+    if not project_subtitles and opts["enable_subtitles"] and {"start_word", "end_word"}.intersection(notes):
         differences.append("Mots de la transcription source conservés sans corrections locales des sous-titres.")
     return differences
 
 
-def save_campaign_project(plan, destination, *, selection, index, transcript_data, allow_draft=False):
+def save_campaign_project(plan, destination, *, selection, index, transcript_data,
+                          allow_draft=False, project_subtitles=False):
     """Import prepared decisions without modifying the campaign or producing a render."""
     path, selection_data, selection_sha = _selection_snapshot(selection, index, plan)
     transcript = _transcript_snapshot(path, selection_data, plan, transcript_data)
     _check_edit_plan(plan.edit_plan)
     opts = plan.options
+    if project_subtitles:
+        if not allow_draft:
+            raise ValueError("--project-subtitles requiert --allow-draft.")
+        if not opts["enable_subtitles"] or opts["sub_template"] == "none":
+            raise ValueError("--project-subtitles requiert des sous-titres de campagne activés.")
     external = [key for key in _EXTERNAL_OPTIONS if opts.get(key)]
     if external:
         raise ValueError("Références ou filtres externes réservés au pipeline historique : " + ", ".join(external))
@@ -145,7 +176,7 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
                             encoder=encoder if encoder in ("cpu", "qsv", "auto") else "auto")
     duration = float(Fraction(str(end)) - Fraction(str(start)))
     title = _title(plan, opts["mode"], duration)
-    differences = _differences(plan, meta, output, title)
+    differences = _differences(plan, meta, output, title, project_subtitles=project_subtitles)
     if differences and not allow_draft:
         raise ValueError("Import fidèle indisponible. " + " ".join(differences) + " Utiliser --allow-draft pour un brouillon.")
 
@@ -164,6 +195,11 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
     audio.update(id="source-audio", type="audio", fade_in=round(fade_in, 3), fade_out=round(fade_out, 3))
     cut["audio"] = False
     document["tracks"].append({"id": "audio", "items": [audio]})
+    if project_subtitles:
+        _check_subtitle_words(plan, cut["words"])
+        if not any(word["word"] for word in cut["words"]):
+            raise ValueError("Aucun mot exploitable pour les sous-titres de la coupe effective.")
+        document = Project(document).with_subtitles().to_document()
     decision = {
         "kind": "campaign_clip",
         "selection": str(path),
@@ -180,6 +216,7 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
             "encoder", "exposure", "sharpen",
         )},
         "source_caption_policy": plan.preparation.source_caption_policy,
+        "project_subtitles": project_subtitles,
         "framing_interval": plan.edit_plan["intervals"][0] if plan.edit_plan else None,
         "title": title,
         "differences": differences,

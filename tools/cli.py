@@ -309,6 +309,10 @@ def _batch_clip_title(clip):
 
 def _batch_project_destination(args):
     destination = getattr(args, "save_project", None)
+    if getattr(args, "project_subtitles", False) and (
+        destination is None or not getattr(args, "allow_draft", False)
+    ):
+        raise ValueError("--project-subtitles requiert --save-project et --allow-draft.")
     if destination is None:
         if getattr(args, "allow_draft", False):
             raise ValueError("--allow-draft requiert --save-project.")
@@ -449,7 +453,7 @@ def _run_batch(args, project_destination=None):
     transcript_file = Path(transcript_path) if transcript_path else None
     transcript_data = json.loads(transcript_file.read_text(encoding="utf-8")) if transcript_file and transcript_file.is_file() else {}
     transcript_digest = get_cached_file_digest(transcript_file) if transcript_file and transcript_file.is_file() else None
-    library_digest = render_library_digest() if project_destination is None else ""
+    library_digest = render_library_digest()
     total = len(tasks)
     if project_destination is None:
         print(f"\n🎬 Rendu par lot de {total} Shorts pour {stem} dans {out_dir}/...")
@@ -487,6 +491,7 @@ def _run_batch(args, project_destination=None):
         return save_campaign_project(
             plan, project_destination, selection=args.clips, index=idx,
             transcript_data=transcript_data, allow_draft=getattr(args, "allow_draft", False),
+            project_subtitles=getattr(args, "project_subtitles", False),
         )
 
     def _render_batch_clip(item):
@@ -1193,6 +1198,8 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Créer un projet Shorty depuis un seul passage approuvé, sans rendu")
     p_batch.add_argument("--allow-draft", action="store_true",
                          help="Autoriser un projet brouillon si la conversion a des limites")
+    p_batch.add_argument("--project-subtitles", action="store_true",
+                         help="Créer une piste de sous-titres modifiable dans le brouillon")
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")
