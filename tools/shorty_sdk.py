@@ -1,6 +1,8 @@
 """Local v1 adapter shared by Python, CLI and MCP."""
 import os
 import tempfile
+from fractions import Fraction
+from math import isfinite
 from pathlib import Path
 
 from tools import shorty3
@@ -255,6 +257,63 @@ class LocalProject:
         candidate = shorty3.load(history / f"{version:08d}.json")
         return Project(self.commit(candidate, revision, f"Restauration {version}"))
 
+    def bleep(self, start, duration, *, offset=0, limit=20, lang=None):
+        """Audit supplied transcript words in an absolute, half-open project window."""
+        from tools.bleeper import find_profanities_in_words
+        from tools.engine.timeline import visible, words_for_item
+
+        if (type(start) not in (int, float) or type(duration) not in (int, float)
+                or not 0 <= start or not 0 < duration <= 30):
+            raise ValueError("Indiquer une plage positive de 30 secondes au maximum")
+        try:
+            end = float(Fraction(str(start)) + Fraction(str(duration)))
+        except (OverflowError, ValueError):
+            raise ValueError("Fenêtre d’audit invalide") from None
+        if not isfinite(end) or end <= start:
+            raise ValueError("Fenêtre d’audit invalide")
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 20:
+            raise ValueError("Indiquer un offset positif ou nul et une limite de 1 à 20")
+        if lang not in (None, "fr", "en", "es"):
+            raise ValueError("Langue d’audit attendue : fr, en ou es")
+
+        document = self.load()
+        checked_words = []
+        uncovered_items = []
+        transcribed_ranges = set()
+        for track in document["tracks"]:
+            for item in track.get("items", []):
+                if item["type"] not in ("video", "framed_video", "audio") or not visible(item, start, end):
+                    continue
+                word_count = len(checked_words)
+                for word in words_for_item(item):
+                    a, b = word["start"], word["end"]
+                    text = word.get("word") or word.get("text")
+                    # Source-to-project float arithmetic can move a boundary by a few ulps.
+                    if min(b, end) - max(a, start) > 1e-9 and isinstance(text, str) and text.strip():
+                        checked_words.append({"word": text, "start": a, "end": b})
+                placement = (item.get("media"), float(item.get("source_start", 0)),
+                             float(item.get("start", 0)), float(item["duration"]))
+                if len(checked_words) == word_count:
+                    uncovered_items.append(placement)
+                elif placement[0] is not None:
+                    transcribed_ranges.add(placement)
+        media_without_words = sum(placement not in transcribed_ranges for placement in uncovered_items)
+        checked_words.sort(key=lambda word: word["start"])
+        detections = find_profanities_in_words(checked_words, lang=lang)
+        occurrences = [
+            {"word": hit["raw_word"], "start": hit["start"], "end": hit["end"]}
+            for hit in detections[offset:offset + limit]
+        ]
+        coverage = "no_words" if not checked_words else ("partial" if media_without_words else "words_available")
+        return shorty3.result(
+            self.path, document, start=start, duration=duration, lang=lang,
+            scope="transcript_words_only", coverage=coverage,
+            word_count=len(checked_words), media_items_without_words=media_without_words,
+            total_profanities=len(detections), occurrences=occurrences,
+            next_offset=offset + len(occurrences) if offset + len(occurrences) < len(detections) else None,
+            limitations="Seuls les mots de transcription fournis ont été vérifiés. Aucun son n’a été vérifié ou censuré.",
+        )
+
     def preview(self, start, duration):
         return review(self.path, start, duration)
 
@@ -282,6 +341,8 @@ def dispatch(action, project, **params):
         return local.set_text(**params)
     if action == "edit":
         return local.edit(**params)
+    if action == "bleep":
+        return local.bleep(**params)
     raise ValueError("Unknown operation")
 
 

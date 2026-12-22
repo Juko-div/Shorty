@@ -491,6 +491,13 @@ def main(argv=None):
     q.add_argument("--start", type=float, required=True)
     q.add_argument("--duration", type=float, required=True)
     q.add_argument("--offset", type=int, default=0)
+    q = sub.add_parser("bleep", help="Auditer les mots fournis sans écouter ni censurer le son")
+    q.add_argument("project")
+    q.add_argument("--start", type=float, required=True)
+    q.add_argument("--duration", type=float, required=True)
+    q.add_argument("--offset", type=int, default=0)
+    q.add_argument("--limit", type=int, default=20)
+    q.add_argument("--lang", choices=("fr", "en", "es"))
     q = sub.add_parser("set-text")
     q.add_argument("project")
     q.add_argument("--target", required=True)
@@ -573,7 +580,7 @@ def main(argv=None):
             from tools.shorty_sdk import import_selection
 
             response = import_selection(a.plan, a.index, a.project)
-        elif a.action in ("inspect", "set-text"):
+        elif a.action in ("inspect", "set-text", "bleep"):
             from tools.shorty_sdk import dispatch
 
             response = dispatch(**vars(a))
@@ -666,6 +673,7 @@ def main(argv=None):
                     "open",
                     "validate",
                     "words",
+                    "bleep",
                     "render",
                     "preview",
                     "apply",

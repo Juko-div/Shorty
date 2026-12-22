@@ -52,24 +52,26 @@ def window(project, start, length):
     return result
 
 
+def words_for_item(item):
+    if item.get("type") not in ("video", "framed_video", "audio"):
+        return
+    src = float(item.get("source_start", 0))
+    end = src + float(item["duration"])
+    dst = float(item.get("start", 0))
+    for word in item.get("words", []):
+        a = float(word["start"])
+        b = float(word["end"])
+        if a < end and b > src:
+            yield {
+                **word,
+                "start": dst + max(a, src) - src,
+                "end": dst + min(b, end) - src,
+            }
+
+
 def words(p):
-    out = []
-    for t in p.get("tracks", []):
-        for i in t.get("items", []):
-            if i.get("type") not in ("video", "framed_video", "audio"):
-                continue
-            src = float(i.get("source_start", 0))
-            end = src + float(i["duration"])
-            dst = float(i.get("start", 0))
-            for word in i.get("words", []):
-                a = float(word["start"])
-                b = float(word["end"])
-                if a < end and b > src:
-                    out.append(
-                        {
-                            **word,
-                            "start": dst + max(a, src) - src,
-                            "end": dst + min(b, end) - src,
-                        }
-                    )
-    return sorted(out, key=lambda w: w["start"])
+    return sorted(
+        (word for track in p.get("tracks", []) for item in track.get("items", [])
+         for word in words_for_item(item)),
+        key=lambda word: word["start"],
+    )

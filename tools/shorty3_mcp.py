@@ -28,6 +28,7 @@ ACTIONS = {
     "cancel": ["job"],
     "resume": ["job"],
     "review": ["project", "start", "duration"],
+    "bleep": ["project", "start", "duration"],
 }
 
 
@@ -51,6 +52,9 @@ HELP = {
     "cancel": "Request cancellation of a queued or running render by job path.",
     "resume": "Restart an interrupted, cancelled or failed rendering job from its saved spec.",
     "review": "Inspect up to 30 seconds locally. mode is preview, frame, audio or words. Returns only a path or timed words.",
+    "bleep": "Audit supplied transcript words overlapping a project window of up to 30 seconds. "
+             "Returns project times and up to 20 detections per page. Optional lang: fr, en or es. "
+             "Does not certify or censor audio.",
 }
 
 
@@ -134,6 +138,7 @@ def tools_list():
     for name, required in ACTIONS.items():
         optional = (
             ["offset"] if name == "inspect" else
+            ["offset", "limit", "lang"] if name == "bleep" else
             ["dry_run"] if name in ("set-text", "edit") else
             ["mode"]
             if name == "review"
@@ -148,7 +153,7 @@ def tools_list():
         props = {
             key: EDITS_SCHEMA if key == "edits" else {
                 "type": "integer"
-                if key in ("offset", "revision", "version", "width", "height", "fps")
+                if key in ("offset", "limit", "revision", "version", "width", "height", "fps")
                 else "number"
                 if key in ("start", "duration")
                 else "boolean"
@@ -157,6 +162,12 @@ def tools_list():
             }
             for key in set(required + optional)
         }
+        if name == "bleep":
+            props["lang"]["enum"] = ["fr", "en", "es"]
+            props["start"]["minimum"] = 0
+            props["duration"].update(exclusiveMinimum=0, maximum=30)
+            props["offset"]["minimum"] = 0
+            props["limit"].update(minimum=1, maximum=20)
         result.append(
             {
                 "name": name,
@@ -179,7 +190,7 @@ def tools_list():
 def call(name, args):
     if name not in ACTIONS and name not in PROJECT_EDIT_TOOLS:
         raise ValueError("Unknown tool")
-    if name in ("inspect", "set-text", "edit") or name in PROJECT_EDIT_TOOLS:
+    if name in ("inspect", "set-text", "edit", "bleep") or name in PROJECT_EDIT_TOOLS:
         try:
             if name in PROJECT_EDIT_TOOLS:
                 data = _edit_project(name, args)
