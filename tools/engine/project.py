@@ -12,6 +12,7 @@ from .subtitles import (
     validate_subtitles,
 )
 from .timeline import Span, visible, window
+from .validation import valid_title_text
 
 
 class ProjectStore(Protocol):
@@ -73,7 +74,7 @@ class Project:
 
     @staticmethod
     def _validate_text(text):
-        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+        if not valid_title_text(text):
             raise ValueError("INVALID_TEXT")
 
     @staticmethod
@@ -106,7 +107,7 @@ class Project:
             raise ValueError("UNKNOWN_OR_AMBIGUOUS_TITLE")
         return matches[0]
 
-    def with_title(self, target, text, *, start=0, duration=3):
+    def with_title(self, target, text, *, start=0, duration=3, title_layout=None):
         if (
             not isinstance(target, str)
             or not target.strip()
@@ -118,9 +119,15 @@ class Project:
         self._validate_text(text)
         start, duration = self._title_interval(start, duration)
         new = Project(self._data)
-        new._data["tracks"].append({
-            "items": [dict(id=target, type="text", text=text, start=start, duration=duration)],
-        })
+        item = dict(id=target, type="text", text=text, start=start, duration=duration)
+        new._data["tracks"].append({"items": [item]})
+        if title_layout is not None:
+            from .validation import validate_document
+
+            item["title_layout"] = title_layout
+            errors = validate_document(new._data).errors
+            if errors:
+                raise ValueError(". ".join(errors))
         return new
 
     def update_title(self, target, *, text=None, duration=None):

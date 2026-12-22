@@ -14,7 +14,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Dossier local de stockage des émojis Apple
 EMOJIS_DIR = Path(__file__).resolve().parent.parent / "assets" / "emojis" / "apple"
-EMOJIS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Regex Unicode robuste couvrant tous les blocs d'émojis standard
 # Y compris les émoticônes, pictogrammes, symboles, dingbats et séquences ZWJ
@@ -55,7 +54,16 @@ def char_to_hex_full(char_seq: str) -> str:
     codepoints = [f"{ord(c):x}" for c in char_seq]
     return "-".join(codepoints).lower()
 
-def get_apple_emoji_image(emoji_char: str, target_size: int) -> Optional[Image.Image]:
+def apple_emoji_paths(emoji_char: str) -> tuple[Path, Path]:
+    return (
+        EMOJIS_DIR / f"{char_to_hex(emoji_char)}.png",
+        EMOJIS_DIR / f"{char_to_hex_full(emoji_char)}.png",
+    )
+
+
+def get_apple_emoji_image(
+    emoji_char: str, target_size: int, *, allow_download: bool = True
+) -> Optional[Image.Image]:
     """
     Récupère l'image PNG officielle Apple (iOS) pour un émoji donné,
     redimensionnée avec antialiasing Lanczos à la taille cible (target_size x target_size).
@@ -64,18 +72,18 @@ def get_apple_emoji_image(emoji_char: str, target_size: int) -> Optional[Image.I
     if not emoji_char:
         return None
 
-    hex_code = char_to_hex(emoji_char)
-    hex_code_full = char_to_hex_full(emoji_char)
 
-    local_file = EMOJIS_DIR / f"{hex_code}.png"
-    local_file_full = EMOJIS_DIR / f"{hex_code_full}.png"
+    local_file, local_file_full = apple_emoji_paths(emoji_char)
 
     target_path = None
     if local_file.exists():
         target_path = local_file
     elif local_file_full.exists():
         target_path = local_file_full
-    else:
+    elif allow_download:
+        EMOJIS_DIR.mkdir(parents=True, exist_ok=True)
+        hex_code = local_file.stem
+        hex_code_full = local_file_full.stem
         # Téléchargement à la demande depuis le dépôt de référence iamcal/emoji-data (Apple 160x160)
         urls = [
             f"https://raw.githubusercontent.com/iamcal/emoji-data/master/img-apple-160/{hex_code}.png",

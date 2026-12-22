@@ -62,6 +62,34 @@ STOP_WORDS: Set[str] = {
     "EST", "SONT", "ET", "OU", "MAIS", "DONC", "POUR", "AVEC", "DANS", "SUR", "PAR", "SANS"
 }
 
+def bold_font_paths() -> tuple[Path, ...]:
+    """Candidates for the standard headline, in historical selection order."""
+    repo_fonts = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+    advercase = DEFAULT_TITLE_FONT if DEFAULT_TITLE_FONT.exists() else repo_fonts / "Advercase-Bold.otf"
+    return (
+        advercase,
+        repo_fonts / "Advercase-Regular.otf",
+        repo_fonts / "Inter-Bold.ttf",
+        # Inter installée dans le système
+        Path("C:/Windows/Fonts/Inter-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/inter/Inter-Bold.ttf"),
+        Path("/Library/Fonts/Inter-Bold.ttf"),
+        # Windows fallbacks
+        Path("C:/Windows/Fonts/ariblk.ttf"),    # Arial Black
+        Path("C:/Windows/Fonts/arialbd.ttf"),   # Arial Bold
+        Path("C:/Windows/Fonts/segoeuib.ttf"),  # Segoe UI Bold
+        Path("C:/Windows/Fonts/impact.ttf"),    # Impact
+        # Linux fallbacks
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
+        # macOS fallbacks
+        Path("/System/Library/Fonts/Supplemental/Arial Black.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+        Path("/Library/Fonts/Arial Bold.ttf"),
+    )
+
+
 def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> ImageFont.FreeTypeFont:
     """Charge en priorité Advercase-Bold (ou Inter-Bold / polices système en fallback)."""
     # 0. Chemin explicite si spécifié ou alias dans assets/fonts/
@@ -83,55 +111,10 @@ def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> Ima
                     except Exception:
                         pass
 
-    # 1. Priorité absolue : Advercase-Bold officiel dans assets/fonts/
-    repo_advercase = DEFAULT_TITLE_FONT if DEFAULT_TITLE_FONT.exists() else (Path(__file__).resolve().parent.parent / "assets" / "fonts" / "Advercase-Bold.otf")
-    if repo_advercase.exists():
-        try:
-            return ImageFont.truetype(str(repo_advercase), size)
-        except Exception:
-            pass
-
-    # 1b. Advercase-Regular
-    repo_advercase_reg = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "Advercase-Regular.otf"
-    if repo_advercase_reg.exists():
-        try:
-            return ImageFont.truetype(str(repo_advercase_reg), size)
-        except Exception:
-            pass
-
-    # 1c. Inter-Bold
-    repo_inter = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "Inter-Bold.ttf"
-    if repo_inter.exists():
-        try:
-            return ImageFont.truetype(str(repo_inter), size)
-        except Exception:
-            pass
-
-    # 2. Répertoires standards de l'OS (polices grasses système)
-    candidate_paths: List[str] = [
-        # Inter installée dans le système
-        "C:/Windows/Fonts/Inter-Bold.ttf",
-        "/usr/share/fonts/truetype/inter/Inter-Bold.ttf",
-        "/Library/Fonts/Inter-Bold.ttf",
-        # Windows fallbacks
-        "C:/Windows/Fonts/ariblk.ttf",    # Arial Black
-        "C:/Windows/Fonts/arialbd.ttf",   # Arial Bold
-        "C:/Windows/Fonts/segoeuib.ttf",  # Segoe UI Bold
-        "C:/Windows/Fonts/impact.ttf",    # Impact
-        # Linux fallbacks
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-        # macOS fallbacks
-        "/System/Library/Fonts/Supplemental/Arial Black.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/Library/Fonts/Arial Bold.ttf"
-    ]
-
-    for fp in candidate_paths:
-        if os.path.exists(fp):
+    for path in bold_font_paths():
+        if path.exists():
             try:
-                return ImageFont.truetype(fp, size)
+                return ImageFont.truetype(str(path), size)
             except Exception:
                 pass
 
@@ -312,7 +295,9 @@ def create_title_overlay(
     keyword_color: Optional[Tuple[int, int, int, int]] = None,
     letter_spacing: int = 0,
     font_path: Optional[str | Path] = None,
-    uppercase: Optional[bool] = None
+    uppercase: Optional[bool] = None,
+    *,
+    allow_emoji_download: bool = True,
 ) -> str:
     """
     Génère un calque transparent 1080x1920 avec le titre d'accroche et un badge d'invités optionnel.
@@ -677,7 +662,7 @@ def create_title_overlay(
         for t, is_em, rx, col, t_w in line_items:
             token_x = line_start_x + rx
             if is_em:
-                em_img = get_apple_emoji_image(t, emoji_size)
+                em_img = get_apple_emoji_image(t, emoji_size, allow_download=allow_emoji_download)
                 if em_img:
                     # Ombre douce pour l'émoji Apple
                     shadow = Image.new("RGBA", em_img.size, (0, 0, 0, 160))

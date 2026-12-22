@@ -48,6 +48,17 @@ def _fingerprint(cut, root, *, seek_preview=False):
         refs.append(stamp(Path(__file__).with_name("shorty3_subtitles.py")))
     if any(i["type"] == "framed_video" for t in cut["tracks"] for i in t["items"]):
         refs.append(stamp(Path(__file__).with_name("shorty3_framing.py")))
+    full_titles = [
+        str(item.get("text", "")) for track in cut["tracks"] for item in track["items"]
+        if item.get("title_layout") == "full"
+    ]
+    if full_titles:
+        from tools.shorty3_title import dependencies_for_titles
+
+        refs.extend(
+            stamp(path) if path.is_file() else [str(path), None]
+            for path in dependencies_for_titles(full_titles)
+        )
     if seek_preview:
         refs.append(stamp(Path(shorty3_preview_seek.__file__)))
     dependencies = [plan, refs]

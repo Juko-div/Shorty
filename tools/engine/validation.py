@@ -9,6 +9,15 @@ from .subtitles import validate_subtitles
 
 
 SCHEMA = "shorty.project/v1"
+FULL_TITLE_CANVAS = (1080, 1920)
+FULL_TITLE_OVERRIDES = frozenset({
+    "x", "y", "width", "height", "position", "move", "style",
+    "font", "font_size", "color", "fade_in", "fade_out",
+})
+
+
+def valid_title_text(text):
+    return isinstance(text, str) and bool(text.strip()) and len(text) <= 2000
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,17 @@ def _validate(document):
     for track in tracks:
         for item in track.get("items", []):
             kind = item.get("type")
+            if "title_layout" in item:
+                if kind != "text" or item["title_layout"] != "full":
+                    errors.append("Disposition de titre inconnue ou appliquée à un autre calque")
+                else:
+                    if tuple(dims[:2]) != FULL_TITLE_CANVAS:
+                        errors.append("Le titre plein écran requiert un canevas 1080 × 1920")
+                    if overrides := FULL_TITLE_OVERRIDES.intersection(item):
+                        fields = ", ".join(sorted(overrides))
+                        errors.append(f"Propriétés incompatibles avec le titre plein écran : {fields}")
+                    if not valid_title_text(item.get("text")):
+                        errors.append("Le titre plein écran requiert de 1 à 2 000 caractères")
             if kind == "framed_video":
                 validate_framing(item)
                 kind = "video"

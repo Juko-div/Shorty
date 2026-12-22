@@ -119,7 +119,10 @@ def render(
     if (
         o.get("scene_cache") is True
         and subtitle_track is None
-        and not any(i["type"] == "framed_video" for t in p["tracks"] for i in t.get("items", []))
+        and not any(
+            i["type"] == "framed_video" or i.get("title_layout") == "full"
+            for t in p["tracks"] for i in t.get("items", [])
+        )
         and not preview
         and not _lossless
         and not _audio_only
@@ -177,28 +180,33 @@ def render(
                 st = num(start)
                 dur = num(length)
                 if kind == "text":
-                    from PIL import Image, ImageDraw, ImageFont
-
-                    img = Image.new("RGBA", (w, h))
-                    font = i.get("font") or (
-                        "C:/Windows/Fonts/arial.ttf"
-                        if os.name == "nt"
-                        else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-                    )
-                    ImageDraw.Draw(img).multiline_text(
-                        (int(i.get("x", 0) * factor), int(i.get("y", 0) * factor)),
-                        str(i.get("text", "")),
-                        font=ImageFont.truetype(
-                            font, max(1, int(i.get("font_size", 48) * factor))
-                        ),
-                        fill=(
-                            "#" + i["color"][2:]
-                            if str(i.get("color", "")).startswith("0x")
-                            else i.get("color", "white")
-                        ),
-                    )
                     file = Path(scratch) / f"{n}.png"
-                    img.save(file)
+                    if i.get("title_layout") == "full":
+                        from tools.shorty3_title import render_full_title
+
+                        render_full_title(str(i.get("text", "")), file, (w, h))
+                    else:
+                        from PIL import Image, ImageDraw, ImageFont
+
+                        img = Image.new("RGBA", (w, h))
+                        font = i.get("font") or (
+                            "C:/Windows/Fonts/arial.ttf"
+                            if os.name == "nt"
+                            else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+                        )
+                        ImageDraw.Draw(img).multiline_text(
+                            (int(i.get("x", 0) * factor), int(i.get("y", 0) * factor)),
+                            str(i.get("text", "")),
+                            font=ImageFont.truetype(
+                                font, max(1, int(i.get("font_size", 48) * factor))
+                            ),
+                            fill=(
+                                "#" + i["color"][2:]
+                                if str(i.get("color", "")).startswith("0x")
+                                else i.get("color", "white")
+                            ),
+                        )
+                        img.save(file)
                     cmd += ["-loop", "1", "-framerate", str(fps), "-i", str(file)]
                     current = index
                     index += 1

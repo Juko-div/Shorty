@@ -10,6 +10,7 @@ from tools.boundary import load_all_words
 from tools.engine.clipping import ExportSettings
 from tools.engine.project import Project
 from tools.engine.render_plan import audio_fades, effective_title
+from tools.engine.validation import FULL_TITLE_CANVAS
 from tools.ffmpeg import get_video_metadata
 from tools.shorty_sdk import LocalProject
 
@@ -87,6 +88,21 @@ def _title(plan, mode, duration):
     return {"text": text, "configured_duration": configured, "clip_interval": limits}
 
 
+def _can_share_title(opts, output, title):
+    interval = title["clip_interval"]
+    if (not interval or interval[1] <= 0 or opts["mode"] != "full"
+            or (output.width, output.height) != FULL_TITLE_CANVAS
+            or any(opts.get(key) for key in ("guest_name", "title_keywords", "title_font"))
+            or "advercase" in str(opts["sub_template"]).lower()):
+        return False
+
+    from tools.emoji import apple_emoji_paths, split_title_tokens
+    from tools.title import format_title_casing
+
+    tokens = split_title_tokens(format_title_casing(title["text"].strip()))
+    return all(any(path.is_file() for path in apple_emoji_paths(token)) for token, is_emoji in tokens if is_emoji)
+
+
 def _check_subtitle_words(edit, words):
     notes = edit.get("audio_boundaries", {})
     anchors = {side: notes[f"{side}_word"] for side in ("start", "end") if f"{side}_word" in notes}
@@ -121,7 +137,9 @@ def _differences(plan, meta, output, title, *, project_subtitles, duo_boundaries
         differences.append("Encodeur de campagne indisponible dans le projet. Sélection automatique utilisée.")
     if meta["fps"] != output.fps:
         differences.append("Cadence de la source remplacée par la cadence entière du projet.")
-    if title["clip_interval"] is not None:
+    if title.get("title_layout") == "full":
+        differences.append("Titre éditable avec l’habillage de campagne. Il peut disparaître une image plus tôt dans le projet.")
+    elif title["clip_interval"] is not None:
         differences.append("Titre statique éditable avec le style du projet. L’habillage et la limite à l’image de campagne peuvent différer.")
     if project_subtitles:
         differences.append("Sous-titres éditables regroupés à partir des mots source, avec le style du projet au lieu du style, de l’animation et du placement de campagne.")
@@ -190,6 +208,8 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
                             encoder=encoder if encoder in ("cpu", "qsv", "auto") else "auto")
     duration = float(Fraction(str(end)) - Fraction(str(start)))
     title = _title(plan, opts["mode"], duration)
+    if allow_draft and _can_share_title(opts, output, title):
+        title["title_layout"] = "full"
     differences = _differences(
         plan, meta, output, title, project_subtitles=project_subtitles, duo_boundaries=duo_boundaries,
     )
@@ -199,7 +219,9 @@ def save_campaign_project(plan, destination, *, selection, index, transcript_dat
     project = LocalProject.from_source(plan.video, start, end, output=output,
                                        words=load_all_words(transcript_data))
     if title["clip_interval"] is not None and title["clip_interval"][1] > 0:
-        project = project.with_title("title", title["text"], duration=title["clip_interval"][1])
+        project = project.with_title(
+            "title", title["text"], duration=title["clip_interval"][1], title_layout=title.get("title_layout"),
+        )
     document = project.to_document()
     source_digest = selection_data.get("source_sha256")
     if source_digest and document["media"][0]["sha256"] != source_digest:
