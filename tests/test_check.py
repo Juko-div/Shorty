@@ -2,7 +2,7 @@
 import contextlib
 import importlib.util
 import io
-import shutil
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +13,11 @@ spec = importlib.util.spec_from_file_location("shorty_check", ROOT / "scripts" /
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
-SHEET = "# C\n\n" + "\n\n".join(f"## {title}\n\n- [x] ok" for title in check.FICHE_SECTIONS) + "\n"
+SHEET = "# C\n\nValidée par l'utilisateur le : 1er janvier 2026.\n\n" + "\n\n".join(f"## {title}\n\n- [x] ok, commande lancée et résultat obtenu, détaillé ici" for title in check.FICHE_SECTIONS) + "\n"
+
+
+def long_function(name, lines):
+    return f"def {name}():\n" + "    a = 1\n" * (lines - 1)
 
 
 class ArchitectureGuards(unittest.TestCase):
@@ -23,16 +27,20 @@ class ArchitectureGuards(unittest.TestCase):
         self.root = Path(folder.name)
         for folder in ("tools/engine", "scripts"):
             (self.root / folder).mkdir(parents=True)
-        shutil.copy(ROOT / "tools/cutter.py", self.root / "tools/cutter.py")
-        shutil.copy(ROOT / check.DEBT, self.root / check.DEBT)
+        (self.root / "tools/ancien.py").write_text(long_function("ancienne", 260), encoding="utf-8")
+        self.record()
+
+    def record(self):
+        self.debt = check.measure(self.root)[0]
+        (self.root / check.DEBT).write_text(json.dumps(self.debt), encoding="utf-8")
 
     def refused(self, name, text):
         (self.root / name).write_text(text, encoding="utf-8")
-        return "\n".join(check.check_architecture(self.root)[0])
+        return "\n".join(check.check_architecture(self.root))
 
     def test_current_code_is_accepted(self):
-        self.assertEqual(check.check_architecture(ROOT)[0], [])
-        self.assertEqual(check.check_architecture(self.root)[0], [])
+        self.assertEqual(check.check_architecture(ROOT), [])
+        self.assertEqual(check.check_architecture(self.root), [])
 
     def test_engine_cannot_import_the_rest_of_shorty(self):
         for line in ("from tools import cutter", "from tools.ffmpeg import run_ffmpeg", "import config",
@@ -41,18 +49,29 @@ class ArchitectureGuards(unittest.TestCase):
                 self.assertIn("lui-même", self.refused("tools/engine/essai.py", line + "\n"))
 
     def test_no_new_encoder_or_argument_parser(self):
-        self.assertIn("encode une vidéo", self.refused("tools/essai.py", "a = ['-c:v', 'libx264']\n"))
-        self.assertIn("analyse des arguments", self.refused("tools/essai.py", "p.parse_args([])\n"))
+        for option in ("['-c:v']", "['-codec:v:0']", "['-vcodec']", "'ffmpeg -i a -c:v libx264 b'"):
+            with self.subTest(option=option):
+                self.assertIn("encode une vidéo", self.refused("tools/essai.py", f"a = {option}\n"))
+        for call in ("parse_args", "parse_known_args"):
+            self.assertIn("lit des arguments", self.refused("tools/essai.py", f"p.{call}([])\n"))
 
     def test_long_functions_cannot_appear_or_grow(self):
-        body = "\ndef longue():\n" + "    a = 1\n" * 251
-        self.assertIn("plus de 250 lignes", self.refused("tools/essai.py", body))
-        path = self.root / "tools/cutter.py"
-        source = path.read_text(encoding="utf-8-sig")
-        marker = "    v_path = Path(video_path)\n"
-        self.assertEqual(source.count(marker), 1)
-        path.write_text(source.replace(marker, marker + "    v_path = v_path\n"), encoding="utf-8")
-        self.assertIn("626 -> 627", "\n".join(check.check_architecture(self.root)[0]))
+        self.assertIn("plus de 250 lignes", self.refused("tools/essai.py", long_function("neuve", 251)))
+        self.assertIn("260 -> 261", self.refused("tools/ancien.py", long_function("ancienne", 261)))
+
+    def test_progress_is_recorded_and_limits_never_go_back_up(self):
+        self.assertIn("check.py debt", self.refused("tools/ancien.py", long_function("ancienne", 255)))
+        before = self.debt
+        self.refused("tools/ancien.py", long_function("ancienne", 270))
+        self.record()
+        self.assertEqual(check.check_architecture(self.root), [])
+        self.assertIn("Limite relevée", "\n".join(check.check_architecture(self.root, before)))
+
+    def test_removed_tests_are_refused(self):
+        (self.root / "tests").mkdir()
+        self.refused("tests/test_a.py", "def test_a(): pass\ndef test_b(): pass\n")
+        self.record()
+        self.assertIn("Tests retirés : 2 -> 1", self.refused("tests/test_a.py", "def test_a(): pass\n"))
 
 
 class RoadmapGuards(unittest.TestCase):
@@ -84,6 +103,14 @@ class RoadmapGuards(unittest.TestCase):
         self.assertIn("2 trouvé(s)", self.errors())
         self.write(["Terminé", "À faire"])
         self.assertIn("0 trouvé(s)", self.errors())
+        for states in (["Terminé", "À valider"], ["Terminé", "Terminé"]):
+            self.write(states)
+            self.assertEqual(self.errors(), "")
+
+    def test_work_starts_only_after_the_user_validates(self):
+        sheet = self.root / "docs" / "chantiers" / "1.md"
+        sheet.write_text(SHEET.replace("1er janvier 2026", "pas encore validée"), encoding="utf-8")
+        self.assertIn("validation par l'utilisateur absente", self.errors())
 
     def test_length_status_and_links(self):
         self.write(["En cours", "Presque"], "x\n" * 60 + "[a](absent.md)\n")
@@ -97,6 +124,8 @@ class RoadmapGuards(unittest.TestCase):
         (sheets / "0.md").write_text(SHEET.replace("[x]", "[ ]"), encoding="utf-8")
         (sheets / "1.md").write_text(SHEET.replace("## Périmètre", ""), encoding="utf-8")
         self.assertIn("preuves non cochées", self.errors())
+        (sheets / "0.md").write_text(SHEET.split("## Résultats")[0] + "## Résultats\n\nEn cours.\n", encoding="utf-8")
+        self.assertIn("résultats absents", self.errors())
         self.assertIn("« Périmètre » absente", self.errors())
         (sheets / "1.md").unlink()
         self.assertIn("Fiche absente", self.errors())
@@ -104,7 +133,8 @@ class RoadmapGuards(unittest.TestCase):
 
 class TestRunnerGuards(unittest.TestCase):
     def test_failing_or_empty_test_modules_are_refused(self):
-        cases = {"ok": "def test_a(self): pass", "ko": "def test_a(self): self.fail('non')", "vide": "pass"}
+        cases = {"ok": "def test_a(self): pass", "ko": "def test_a(self): self.fail('non')", "vide": "pass",
+                 "saute": "def test_a(self): self.skipTest('absent')"}
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "tests").mkdir()
             for name, body in cases.items():
@@ -115,4 +145,5 @@ class TestRunnerGuards(unittest.TestCase):
                 errors = "\n".join(check.run_tests("quick"))
         self.assertIn("test_ko", errors)
         self.assertIn("test_vide", errors)
+        self.assertIn("test_saute", errors)
         self.assertNotIn("test_ok", errors)

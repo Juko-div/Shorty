@@ -32,5 +32,6 @@
     "tools/shorty3.py:render": 303,
     "tools/subtitles.py:generate_subtitles_ass": 488,
     "tools/title.py:create_title_overlay": 417
-  }
+  },
+  "tests": 142
 }

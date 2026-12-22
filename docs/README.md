@@ -22,6 +22,6 @@
 ./.venv/Scripts/python.exe -B scripts/check.py full
 ~~~
 
-`quick` vérifie les règles et les tests rapides. Il se lance seul avant chaque commit. `full` ajoute les tests de rendu et sert à clore un chantier. Le tag local `shorty-pre-engine` préserve le code d’avant la migration.
+`quick` vérifie les règles et les tests rapides. Il se lance seul à chaque `git commit`, une fois activé dans la copie du dépôt. `full` ajoute les tests de rendu et sert à clore un chantier. Le tag local `shorty-pre-engine` préserve le code d’avant la migration.
 
 Pour savoir si une opération est disponible, vérifier le code et ses tests. Une commande CLI n’implique pas automatiquement un outil MCP.

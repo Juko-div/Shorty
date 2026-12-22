@@ -2,6 +2,7 @@
 
     python scripts/check.py quick   règles, feuille de route et tests rapides (avant chaque commit)
     python scripts/check.py full    les mêmes règles et tous les tests (fin de chantier)
+    python scripts/check.py debt    enregistrer une dette réduite ou des tests ajoutés, jamais l'inverse
 """
 import argparse
 import ast
@@ -27,6 +28,8 @@ RENDER_TESTS = (
 )
 SPLIT_TESTS = ("test_media_pipeline",)  # Independent tests, too long for one process.
 WORKERS = 2  # The reference PC has 8 GB of RAM. Two renders at most.
+VIDEO_CODEC_OPTION = re.compile(r"(?:^|\s)-(?:(?:c|codec):v(?::\d+)?|vcodec)(?:\s|$)")
+VALIDATED = re.compile(r"^Validée par l'utilisateur le : \d{1,2}(?:er)? \w+ \d{4}", re.M)
 FICHE_SECTIONS = ("But", "Périmètre", "On ne touche pas", "Preuve attendue", "Résultats")
 
 
@@ -37,19 +40,25 @@ def _python_files(root, folder):
 def measure(root):
     """Collect the debts that the plan removes. None of them may grow."""
     encoders, parsers, functions, upward = [], [], {}, []
+    tests = sum(isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+                for path in _python_files(root, "tests")
+                for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))))
     for path in _python_files(root, "tools"):
         name = path.relative_to(root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
         package = path.relative_to(root).with_suffix("").parts[:-1]
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and node.value == "-c:v":
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and VIDEO_CODEC_OPTION.search(node.value):
                 encoders.append(name)
-            elif isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "parse_args":
+            elif isinstance(node, ast.Call) and getattr(node.func, "attr", "") in ("parse_args", "parse_known_args"):
                 parsers.append(name)
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 length = node.end_lineno - node.lineno + 1
                 if length > 250:
-                    functions[f"{name}:{node.name}"] = length
+                    key = f"{name}:{node.name}"
+                    while key in functions:
+                        key += "+"  # Same name in another class of the file.
+                    functions[key] = length
             elif isinstance(node, (ast.Import, ast.ImportFrom)) and "engine" in package:
                 if isinstance(node, ast.Import):
                     modules = [alias.name for alias in node.names]
@@ -63,28 +72,36 @@ def measure(root):
                            if module.split(".")[0] in ("tools", "config", "shorty", "scripts")
                            and not module.startswith("tools.engine")]
     return {"encoders": sorted(set(encoders)), "argument_parsers": sorted(set(parsers)),
-            "long_functions": functions}, upward
+            "long_functions": functions, "tests": tests}, upward
 
 
-def check_architecture(root):
-    current, upward = measure(root)
-    allowed = json.loads((root / DEBT).read_text(encoding="utf-8"))
-    errors = [f"Le moteur ne doit dépendre que de lui-même : {item}" for item in upward]
-    notes = []
-    for key, label in (("encoders", "encode une vidéo"), ("argument_parsers", "analyse des arguments")):
-        errors += [f"Nouveau module qui {label} : {name}" for name in current[key] if name not in allowed[key]]
-        notes += [f"{name} ne {label} plus" for name in allowed[key] if name not in current[key]]
-    for name, length in current["long_functions"].items():
-        limit = allowed["long_functions"].get(name)
+def growth(before, after):
+    """List what got worse between two debt records."""
+    worse = [f"Nouveau module qui encode une vidéo : {n}" for n in after["encoders"] if n not in before["encoders"]]
+    worse += [f"Nouveau module qui lit des arguments : {n}" for n in after["argument_parsers"]
+              if n not in before["argument_parsers"]]
+    for name, length in after["long_functions"].items():
+        limit = before["long_functions"].get(name)
         if limit is None:
-            errors.append(f"Fonction de plus de 250 lignes : {name} ({length})")
+            worse.append(f"Fonction de plus de 250 lignes : {name} ({length})")
         elif length > limit:
-            errors.append(f"Fonction longue qui grossit : {name} ({limit} -> {length})")
-        elif length < limit:
-            notes.append(f"{name} : {limit} -> {length} lignes")
-    notes += [f"{name} : passée sous 250 lignes ou supprimée"
-              for name in allowed["long_functions"] if name not in current["long_functions"]]
-    return errors, notes
+            worse.append(f"Fonction longue qui grossit : {name} ({limit} -> {length})")
+    if after["tests"] < before.get("tests", 0):
+        worse.append(f"Tests retirés : {before['tests']} -> {after['tests']}")
+    return worse
+
+
+def check_architecture(root, committed=None):
+    """Compare the code to its record, and the record to the last commit."""
+    current, upward = measure(root)
+    record = json.loads((root / DEBT).read_text(encoding="utf-8"))
+    errors = [f"Le moteur ne doit dépendre que de lui-même : {item}" for item in upward]
+    if committed is not None:
+        errors += [f"Limite relevée sans accord. {item}" for item in growth(committed, record)]
+    worse = growth(record, current)
+    if not worse and current != record:
+        errors.append("Dette réduite ou tests ajoutés : lancer « check.py debt » puis indexer " + DEBT)
+    return errors + worse
 
 
 def _broken_links(path, root):
@@ -105,11 +122,11 @@ def check_roadmap(root):
         errors.append(f"La feuille de route doit tenir sur une page : {len(lines)} lignes pour 60")
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
             for line in lines if re.match(r"\|\s*\d+\s*\|", line)]
-    active = [row for row in rows if row[-1] == "En cours"]
-    if len(active) != 1:
-        errors.append(f"Un seul chantier doit être « En cours » : {len(active)} trouvé(s)")
+    open_rows = [row for row in rows if row[-1] in ("À valider", "En cours")]
+    if len(open_rows) != 1 and not (rows and all(row[-1] == "Terminé" for row in rows)):
+        errors.append(f"Un seul chantier doit être « À valider » ou « En cours » : {len(open_rows)} trouvé(s)")
     for row in rows:
-        if row[-1] not in ("À faire", "En cours", "Terminé"):
+        if row[-1] not in ("À faire", "À valider", "En cours", "Terminé"):
             errors.append(f"Statut inconnu pour le chantier {row[0]} : {row[-1]}")
         if row[-1] == "À faire":
             continue
@@ -119,10 +136,16 @@ def check_roadmap(root):
             errors.append(f"Fiche absente pour le chantier {row[0]}")
             continue
         text = sheet.read_text(encoding="utf-8")
-        errors += [f"{sheet.name} : section « {title} » absente" for title in FICHE_SECTIONS
-                   if not re.search(rf"^## {re.escape(title)}\s*$", text, re.M)]
-        if row[-1] == "Terminé" and re.search(r"^- \[ \]", text, re.M):
-            errors.append(f"{sheet.name} : chantier terminé avec des preuves non cochées")
+        sections = {title.strip(): body for title, body in re.findall(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
+        errors += [f"{sheet.name} : section « {title} » absente" for title in FICHE_SECTIONS if title not in sections]
+        if row[-1] != "À valider" and not VALIDATED.search(text):
+            errors.append(f"{sheet.name} : date de validation par l'utilisateur absente")
+        if row[-1] == "Terminé":
+            proofs = sections.get("Preuve attendue", "")
+            if "- [ ]" in text or not re.search(r"^\s*- \[x\]", proofs, re.M):
+                errors.append(f"{sheet.name} : chantier terminé avec des preuves non cochées")
+            if len(sections.get("Résultats", "").strip()) < 40:
+                errors.append(f"{sheet.name} : résultats absents")
     documents = [root / "AGENTS.md", root / "README.md", *(root / "docs").glob("*.md"),
                  *(root / "docs" / "chantiers").glob("*.md")]
     for document in documents:
@@ -156,7 +179,7 @@ def run_shard(shard):
     skipped = re.search(r"skipped=(\d+)", output)
     return dict(name=name, seconds=time.perf_counter() - started, output=output,
                 ran=int(ran.group(1)) if ran else 0, skipped=int(skipped.group(1)) if skipped else 0,
-                ok=code == 0 and bool(ran) and int(ran.group(1)) > 0)
+                ok=code == 0 and bool(ran) and int(ran.group(1)) > (int(skipped.group(1)) if skipped else 0))
 
 
 def run_tests(mode):
@@ -186,17 +209,31 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=("quick", "full"))
-    mode = parser.parse_args().mode
+    parser.add_argument("mode", choices=("quick", "full", "debt"))
+    parser.add_argument("--commit", action="store_true", help="Refuser les fichiers oubliés à l'indexation")
+    options = parser.parse_args()
+    mode = options.mode
+    committed = _git("show", f"HEAD:{DEBT}")
+    committed = json.loads(committed) if committed else None
+    if mode == "debt":
+        current = measure(ROOT)[0]
+        worse = growth(json.loads((ROOT / DEBT).read_text(encoding="utf-8")), current)
+        if worse:
+            print("\n".join(["Rien d'enregistré, la dette augmente.", *worse]), file=sys.stderr)
+            return True
+        (ROOT / DEBT).write_text(json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"Enregistré dans {DEBT}")
+        return False
     # The checks read the working folder, which can differ from what is being committed.
     pending = [line[3:] for line in _git("status", "--porcelain").splitlines() if line[1] != " "]
     print(f"Contrôle {mode} sur {_git('rev-parse', '--short', 'HEAD').strip()}")
+    if pending and (options.commit or mode == "full"):
+        print("REFUS  Le contrôle lit le dossier de travail. Indexer ou mettre de côté : " + ", ".join(pending),
+              file=sys.stderr)
+        return True
     if pending:
         print(f"Attention, {len(pending)} fichier(s) non indexé(s) pris en compte : {', '.join(pending[:5])}")
-    errors, notes = check_architecture(ROOT)
-    errors += check_roadmap(ROOT)
-    for note in notes:
-        print(f"Dette réduite, à reporter dans {DEBT} : {note}")
+    errors = check_architecture(ROOT, committed) + check_roadmap(ROOT)
     errors = errors or run_tests(mode)
     for error in errors:
         print(f"REFUS  {error}", file=sys.stderr)

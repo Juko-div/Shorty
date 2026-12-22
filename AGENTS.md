@@ -8,7 +8,7 @@ La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite
 
 **Au début de chaque session**
 
-1. Lire la feuille de route, puis la fiche du chantier « En cours ».
+1. Lire la feuille de route, puis la fiche du chantier « En cours » ou « À valider ».
 2. Lancer `git status -sb` et `git log -5 --oneline`. Signaler à l'utilisateur tout écart avec la fiche.
 
 **Pendant un chantier**
@@ -16,7 +16,7 @@ La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite
 - Un seul chantier à la fois. Aucun code avant que l'utilisateur ait validé la fiche. Partir du [modèle](docs/chantiers/MODELE.md).
 - Rester dans le périmètre de la fiche. Noter toute autre idée ou anomalie dans [Plus tard](docs/PLUS_TARD.md) et la signaler. Un défaut qui bloque le chantier se discute avec l'utilisateur.
 - Faire de petits commits locaux, préfixés par le chantier, par exemple `[C1] fix: …`. Ne rien publier sans demande.
-- Ne jamais contourner le contrôle (`--no-verify`), ni augmenter une limite de `scripts/architecture_debt.json`, ni retirer un test pour faire passer un commit. Demander à l'utilisateur.
+- Ne jamais contourner le contrôle (`--no-verify`), ni augmenter une limite de `scripts/architecture_debt.json`, ni retirer un test pour faire passer un commit. Demander à l'utilisateur. Une dette réduite s'enregistre avec `scripts/check.py debt`.
 - Après deux tentatives ratées sur le même problème, s'arrêter et expliquer ce qui bloque.
 
 **Dire ce qui est vrai**
@@ -30,7 +30,7 @@ La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite
 1. `./.venv/Scripts/python.exe -B scripts/check.py full` réussit, dossier de travail propre.
 2. Une relecture par un agent sans contexte compare le code à la fiche.
 3. L'utilisateur regarde et écoute les vidéos produites, si le chantier touche au rendu.
-4. Cocher les preuves, remplir « Résultats », passer le chantier à « Terminé », préparer la fiche suivante.
+4. Cocher les preuves, remplir « Résultats », passer le chantier à « Terminé » et le suivant à « À valider », avec sa fiche. Il passe « En cours » quand l'utilisateur l'a validée, avec la date.
 
 Sur une nouvelle copie du dépôt, activer le contrôle avec `git config core.hooksPath .githooks`.
 
