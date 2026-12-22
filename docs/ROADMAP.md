@@ -6,8 +6,8 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 
 | # | Chantier | Preuve que c'est fini | État |
 |---|---|---|---|
-| 0 | [Cadre de travail](chantiers/00-cadre.md) | Un agent neuf retrouve seul où on en est | En cours |
-| 1 | Réparer les défauts de l'audit | Un test par défaut, qui échouait avant et passe après | À faire |
+| 0 | [Cadre de travail](chantiers/00-cadre.md) | Un agent neuf retrouve seul où on en est | Terminé |
+| 1 | [Réparer les défauts de l'audit](chantiers/01-reparer.md) | Un test par défaut, qui échouait avant et passe après | À valider |
 | 2 | Protéger le rendu actuel, Kinetic compris | Un changement involontaire du rendu fait échouer un test | À faire |
 | 3 | Découper le rendu autour du montage : son, habillage, sous-titres, cadrage | Même rendu qu'avant, ancien code supprimé | À faire |
 | 4 | Ancres sur les mots et catalogue lisible par l'IA | Déplacer une coupe déplace les effets avec elle | À faire |

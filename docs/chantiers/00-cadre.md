@@ -20,11 +20,17 @@ Travailler longtemps sur Shorty sans perdre la feuille de route ni déclarer fai
 
 ## Preuve attendue
 
-- [ ] `check.py full` réussit sur l'ensemble des tests.
-- [ ] Le contrôle refuse chaque type d'écart, démontré sur une copie.
-- [ ] Un vrai `git commit` est bloqué quand une règle est violée.
-- [ ] Un agent neuf, sans contexte, retrouve le chantier en cours, la suite et les règles.
+- [x] `check.py full` réussit sur l'ensemble des tests.
+- [x] Le contrôle refuse chaque type d'écart, démontré sur une copie.
+- [x] Un vrai `git commit` est bloqué quand une règle est violée.
+- [x] Un agent neuf, sans contexte, retrouve le chantier en cours, la suite et les règles.
 
 ## Résultats
 
-En cours.
+- `scripts/check.py full` sur `d61deb9`, dossier propre : 142 tests, 1 ignoré (transcription réelle, média absent), 104 s. La suite prenait 221 s avant.
+- `python -m unittest tests.test_check` : 12 tests, un écart de chaque type refusé.
+- Trois vrais `git commit` bloqués : import interdit dans le moteur, fichier oublié à l'indexation, limite de dette relevée.
+- Un agent sans contexte a retrouvé le chantier, la suite et les règles. Il a aussi relevé dix défauts du cadre. Les défauts importants et moyens sont corrigés dans `d61deb9`.
+- Commits : `2a52b0b` (travail en attente), `e369697`, `d61deb9`.
+
+**Limites** : le contrôle s'active à la main sur une nouvelle copie, un merge automatique ne le déclenche pas, et il ne juge ni l'image ni le son. La relecture par l'agent portait sur `e369697`, pas sur les corrections qui ont suivi.
