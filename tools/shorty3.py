@@ -95,6 +95,8 @@ def num(x):
 
 
 def render(p, path, destination, preview=False, cancel_file=None, _lossless=False, *, _audio_only=False):
+    import re
+
     from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder
 
     errors, duration = validate(p, path)
@@ -293,15 +295,8 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         if partial.exists():
             raise FileExistsError(str(partial))
         graph = ";".join(filters)
-        if len(graph) > 16000 and any(
-            i["type"] == "framed_video" for t in p["tracks"] for i in t.get("items", [])
-        ):
-            # A long trajectory may exceed the Windows command-line limit.
-            script = Path(scratch).resolve() / "framing.ffgraph"
-            script.write_text(graph, encoding="utf-8")
-            cmd += ["-filter_complex_script", str(script)]
-        else:
-            cmd += ["-filter_complex", graph]
+        graph_option = len(cmd)
+        cmd += ["-filter_complex", graph]
         encoder = None
         if not _audio_only:
             encoder, enc_args = (
@@ -312,9 +307,20 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
         if encoder:
             cmd += ["-r", str(fps), "-c:v", encoder, *enc_args, "-pix_fmt", "yuv420p"]
         cmd += ["-c:a", "pcm_f32le" if _lossless else "aac", "-threads", "2", str(partial)]
+
+        def command_units(command):
+            return len(subprocess.list2cmdline(command).encode("utf-16-le")) // 2
+
+        graph_in_file = len(graph) > 16000 or (os.name == "nt" and command_units(cmd) > 30000)
+        if graph_in_file:
+            script = Path(scratch).resolve() / "render.ffgraph"
+            script.write_text(graph, encoding="utf-8")
+            cmd[graph_option:graph_option + 2] = ["-/filter_complex", str(script)]
         try:
 
             def run_command(command):
+                if os.name == "nt" and command_units(command) >= 32767:
+                    raise ValueError("Commande FFmpeg trop longue pour Windows")
                 child = subprocess.Popen(
                     command,
                     stdout=subprocess.DEVNULL,
@@ -337,6 +343,14 @@ def render(p, path, destination, preview=False, cancel_file=None, _lossless=Fals
                             raise RuntimeError("Rendu annulé")
 
             proc = run_command(cmd)
+            if graph_in_file and proc.returncode and re.search(
+                r"(?m)^(?:\[.*?\] )?Unrecognized option '/filter_complex'\.?\s*$",
+                proc.stderr,
+            ):
+                # FFmpeg before option-file syntax used a dedicated script flag.
+                partial.unlink(missing_ok=True)
+                cmd[graph_option] = "-filter_complex_script"
+                proc = run_command(cmd)
             if proc.returncode and encoder and encoder not in ("libx264", "ffv1"):
                 partial.unlink(missing_ok=True)
                 pos = cmd.index("-c:v")
