@@ -33,9 +33,9 @@ def said(words, start, end):
     return [word for word in words if word["end"] >= start and word["start"] <= end]
 
 
-def nearest(words, start, seconds):
-    """Anchor a moment of the clip to the word that begins closest to it. The very start stays the very start."""
-    later = [word for word in words if word["start"] > start]
+def nearest(words, start, end, seconds):
+    """Anchor a moment of the clip to the word of the cut that begins closest to it. The very start stays there."""
+    later = [word for word in words if start < word["start"] <= end]
     if seconds <= 0 or not later:
         return seconds
     word = min(later, key=lambda item: abs(item["start"] - start - seconds))

@@ -6,7 +6,7 @@ from ..sounds import mix_over, place
 @capability("audio.money")
 class Money:
     """Play a cash register over the voice each time an amount is said."""
-    times: Several(Instant())
+    times: Several(Instant(), least=1)
     file: File("Another sound than the cash register.") = None
 
     def compile(self, graph):

@@ -92,7 +92,8 @@ def cut_and_reframe(
 
     duration = max(0.5, end_time - start_time)
     source_caption_intervals = ()
-    if enable_subtitles and source_caption_policy:
+    scanned = enable_subtitles and source_caption_policy
+    if scanned:
         from tools.subtitles_detector import detect_caption_intervals
 
         source_caption_intervals = detect_caption_intervals(video_path, start_time, end_time)
@@ -138,9 +139,12 @@ def cut_and_reframe(
     title_file = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
-    words, language = (), None
-    if has_words and (bleep or money_sfx or (enable_subtitles and sub_template != "none")):
+    words, language, longer = (), None, end_time - start_time < duration
+    listened = has_words and (bleep or money_sfx or (enable_subtitles and sub_template != "none"))
+    if listened:
         words, language = heard(transcript_path, start_time, end_time)
+        if longer:  # A very short cut is lengthened. What is said after it stays out.
+            words = tuple(word for word in words if word["start"] <= end_time)
     try:
         # Cadrage
         options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg)
@@ -168,8 +172,9 @@ def cut_and_reframe(
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template != "none" and has_words:
-            nodes.append(captions.written(words, template=sub_template, mode=mode, masked=bleep,
-                                          hidden=source_caption_intervals, edit_plan=edit_plan))
+            nodes.append(captions.written(
+                words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,
+                until={"from": "end", "offset": end_time - start_time - duration} if longer else None))
         if podcast_sfx or text_sfx != "none":
             written = [item for item in nodes if item.type == "captions.written"]
             caption_starts = captions.starts(replace(clip, nodes=tuple(written), captions=drawn))
@@ -183,8 +188,8 @@ def cut_and_reframe(
             title=bool(titled), podcast=podcast_sfx and intro == "none" and text_sfx == "none", edit_plan=edit_plan)
 
         campaign = edit_plan and edit_plan.get("montage_version")
-        analysed = edit_plan or editorial_plan or source_caption_policy or strategy not in framing.FIXED
-        margin = 0.0 if analysed else MARGIN if words else float("inf")
+        analysed = longer or edit_plan or editorial_plan or scanned or strategy not in framing.FIXED
+        margin = 0.0 if analysed else MARGIN if listened else float("inf")
         montage = replace(
             clip, nodes=tuple(nodes), captions=drawn, output_fps=meta.get("fps") if campaign else None,
             planned=bool(edit_plan), known=(max(0.0, min(start_time, start_time - margin)),

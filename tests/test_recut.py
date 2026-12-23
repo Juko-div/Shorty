@@ -11,6 +11,7 @@ from scripts import render_commands as commands
 from tools import cutter, render, shorty3_mcp
 from tools.bleeper import BLEEP_SOUND_REGISTRY
 from tools.clip_files import TEMPLATES, prepare
+from tools.decide.words import nearest
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine import capabilities
 from tools.engine.capabilities import known, node
@@ -84,7 +85,12 @@ class Recut(unittest.TestCase):
         for name, settings in (("image.exposure", dict(stops=9)), ("image.exposure", dict(stops="1")),
                                ("overlay.title", dict(file="t.png", end={"word": "w1", "side": "end"})),
                                ("overlay.title", dict(file="t.png", end={"offset": 2})),
-                               ("audio.accents", dict(cues=[dict(file="a.wav")])), ("frame.crop", dict(width=2.5, height=4, x=0)),
+                               ("audio.accents", dict(cues=[dict(file="a.wav")])), ("audio.money", dict(times=[])),
+                               ("captions.ass", dict(files=[])), ("captions.written", dict(corrected=[1])),
+                               ("captions.drawn", dict(style="kinetic", plan={"foo": 1})),
+                               ("captions.drawn", dict(style="kinetic", plan={"scenes": [dict(start=0)]})),
+                               ("overlay.end_card", dict(file="c.png", start=1, crop=[0.5, 0])),
+                               ("frame.shots", dict(shots=[], source_size=(640, 360))), ("frame.crop", dict(width=2.5, height=4, x=0)),
                                ("frame.shots", dict(shots=[dict(start=0, end=1, frame="focus")], source_size=(640, 360)))):
             with self.subTest(name=name, settings=settings):
                 self.refused("invalid_setting", node, name, **settings)
@@ -94,6 +100,7 @@ class Recut(unittest.TestCase):
 
     def test_wrong_montages(self):
         for change in ({"nodes": []}, {"nodes": [{"type": "audio.fades"}]}, {"nodes": "x"}, {"start": None}, {"words": [{"id": "a"}]},
+                       {"words": EXAMPLE["words"] * 2},
                        {"speed": 2}, {"nodes": [{"type": "frame.blur"}, {"type": "captions.drawn", "style": "kinetic"}]},
                        {"captions": {"type": "captions.written"}}, {"nodes": ["frame.blur"]}):
             with self.subTest(change=change):
@@ -134,6 +141,51 @@ class Recut(unittest.TestCase):
         self.assertEqual((second["hero"]["start"], second["resolution"]["words"][0]["end"]), (0.5, 1.5))
         self.assertEqual(len(clip.recut(2.6, 4.0).montage.placed().captions.plan["scenes"]) if
                          clip.recut(2.6, 4.0).montage.placed().captions else 0, 0)
+
+    def test_a_sound_is_never_anchored_outside_the_cut(self):
+        words = [dict(id="w0", start=1.2), dict(id="w1", start=7.1)]
+        self.assertEqual(nearest(words, 1.0, 7.0, 5.4), {"word": "w0", "offset": 5.2})
+        self.assertEqual(nearest(words[1:], 1.0, 7.0, 5.4), 5.4)
+        self.assertEqual(nearest(words, 1.0, 7.0, 0.0), 0.0)
+
+    def test_a_title_that_ended_before_the_cut_is_left_out(self):
+        clip = montage(node("overlay.title", file="t.png", end={"word": "w3"}))
+        self.assertIn("enable='between(t,0,1.20)'", clip.graph().text)
+        self.assertNotIn("overlay.title", seen(clip.recut(2.3, 3.0).montage))
+        self.assertNotIn("overlay.title", seen(montage(node("overlay.title", file="t.png", end=0))))
+
+    def test_the_limits_of_a_cut_depend_on_what_was_read(self):
+        made = []
+        with tempfile.TemporaryDirectory() as folder, patch.object(cutter, "render", lambda clip, *_: made.append(clip)):
+            inputs = Path(folder).resolve()
+            commands.make_inputs(inputs)
+            for options, known_part in ((dict(mode="blur", enable_subtitles=False, source_caption_policy="complement"), (0.0, 300.0)),
+                                        (dict(mode="blur"), (40.0, 66.0)), (dict(mode="full"), (50.0, 56.0)),
+                                        (dict(mode="blur", source_caption_policy="complement"), (50.0, 56.0))):
+                with (self.subTest(options=options), patch.dict(commands.CASES, {"limits": dict(_clip=(50.0, 56.0), **options)}),
+                      patch("tools.cutter.get_video_metadata", return_value=dict(width=640, height=360, fps=25, duration=300.0))):
+                    commands.trace("limits", inputs)
+                    self.assertEqual(made.pop().known, known_part)
+
+    def test_files_never_mix_and_never_stay(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            twice = montage(node("captions.written"), node("captions.written", template="karaoke", corrected=[]))
+            ready, _ = prepare(twice, folder, "x")
+            first, second = (Path(item.files[0]).read_text(encoding="utf-8") for item in ready.nodes[1:])
+            self.assertIn("Dialogue", first)
+            self.assertNotIn("Dialogue", second)  # An empty correction means that nothing is written.
+        with tempfile.TemporaryDirectory() as name:
+            failing = montage(node("captions.written"), node("audio.bleep", words=["w2"]))
+            with patch("tools.clip_files.bleep_files", side_effect=OSError("disk")), self.assertRaises(OSError):
+                prepare(failing, Path(name), "x")
+            self.assertEqual(list(Path(name).iterdir()), [])
+
+    def test_the_corners_of_a_card_under_shots_are_drawn(self):
+        shots = node("frame.shots", source_size=(640, 360), base=node("frame.card", crop_size=360),
+                     shots=[dict(start=0, end=1, frame="wide")])
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIn("alphamerge", prepare(Montage("s.mp4", 0, 2, (shots,)), Path(folder), "x")[0].graph().text)
 
     def test_going_back_asks_ffmpeg_for_the_same_clip(self):
         real, moved = render.render, []
@@ -176,6 +228,16 @@ class Catalogue(unittest.TestCase):
         example = Montage.from_json(json.dumps(EXAMPLE))
         with tempfile.TemporaryDirectory() as folder:
             self.assertIn("between(t,0.520,1.080)", prepare(example, Path(folder), "x")[0].graph().text)
+
+    def test_campaign_sizes_may_be_text(self):
+        from tools.decide import dressing
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "logo.png")
+            file.touch()
+            logo, = dressing.logo(file, dict(scale_width="150", margin_x="W/10", position="top_right"))
+            card, = dressing.end_card(dict(file=file, vertical_crop=["0.1", "0.8", "1"], scale_width=-1), 6.0)
+        self.assertEqual((logo.width, logo.margin_x, card.crop, card.width), ("150", "W/10", (0.1, 0.8), -1))
 
     def test_lists_shared_with_the_tools_are_the_same(self):
         found = {item["type"]: item["settings"] for item in catalogue()["effects"]}

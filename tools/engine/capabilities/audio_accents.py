@@ -1,7 +1,7 @@
 from . import capability
 from ..settings import Fields, File, Instant, Number, Several, Text
 
-CUE = Fields({"file": File(), "times": Several(Instant()), "length": Number(least=0.05, help="Seconds kept from the file."),
+CUE = Fields({"file": File(), "times": Several(Instant(), least=1), "length": Number(least=0.05, help="Seconds kept from the file."),
               "gain": Number(help="Decibels. Between -18 and -10 under a voice.")},
              {"only_with": Text("Name of an effect. The sound is left out when the clip does not have it.")})
 

@@ -28,14 +28,14 @@ def _anchored(words, edit_plan):
     return corrected
 
 
-def written(words, *, template, mode, masked, hidden, edit_plan):
+def written(words, *, until, template, mode, masked, hidden, edit_plan):
     """Captions written from the words. Special shots have their own."""
     notes = (edit_plan or {}).get("audio_boundaries", {})
     special = [{key: item[key] for key in ("start", "end", "frame")} for item in (edit_plan or {}).get("intervals", ())
                if item["frame"] in ("panels", "typography")]
     measured = special or "start_word" in notes or "end_word" in notes
     return node("captions.written", template=template if template in TEMPLATES else "karaoke", layout=mode,
-                masked=masked, hidden=hidden, special=special, corrected=_anchored(words, edit_plan) if measured else ())
+                masked=masked, hidden=hidden, special=special, until=until, corrected=_anchored(words, edit_plan) if measured else None)
 
 
 def _masked_plan(value, language):
@@ -65,4 +65,4 @@ def starts(montage):
         ready, files = prepare(montage, Path(folder), "starts")
         if ready.captions:
             return [float(scene["start"]) for scene in ready.captions.plan["scenes"]]
-        return [time for file in files if file.suffix == ".ass" for time in ass_cue_starts(file)]
+        return [time for file in files if file.is_file() for time in ass_cue_starts(file)]

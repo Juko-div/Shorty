@@ -5,11 +5,27 @@ from . import capability, freeze
 from .captions_ass import HIDDEN
 from .captions_written import LAYOUT
 from ..errors import EngineError
-from ..settings import Choice, Flag, Kind, Prepared
+from ..settings import Choice, Flag, Kind, Number, Prepared
 
 STYLES = ("spatial", "editorial", "editorial_hybrid", "editorial_cinema", "kinetic", "kinetic_stack", "belmar_stack",
           "motion", "motion_broll", "broll", "typo_broll")
 SHORTEST = 0.02
+
+
+class Scenes(Kind):
+    """Checks the frame of a plan. Each style then checks what its scenes hold."""
+    name = "plan"
+
+    def read(self, value):
+        scenes = value.get("scenes") if isinstance(value, Mapping) else None
+        if not isinstance(scenes, tuple) or not scenes or not all(isinstance(scene, Mapping) for scene in scenes):
+            raise ValueError('expected {"scenes": [...]} with at least one scene')
+        for scene in scenes:
+            for key in ("start", "end"):
+                if key not in scene:
+                    raise ValueError(f"a scene has no « {key} »")
+                Number().read(scene[key])
+        return value
 
 
 @capability("captions.drawn")
@@ -17,7 +33,7 @@ class DrawnCaptions:
     """Captions drawn picture by picture, laid over the clip in a second encoding. Goes in `captions`, not in `nodes`."""
     style: Choice(*STYLES)
     layout: LAYOUT = "full"
-    plan: Kind("Scenes written by an author, timed from the start of the passage. Without it, they come from the words.") = None
+    plan: Scenes("Scenes written by an author, timed from the start of the passage. Without it, they come from the words.") = None
     masked: Flag("Hide swear words behind stars, when there is no plan.") = False
     hidden: HIDDEN = ()
     words: Prepared() = ()

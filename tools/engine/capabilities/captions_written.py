@@ -3,7 +3,7 @@ from dataclasses import replace
 from . import capability
 from .captions_ass import HIDDEN
 from ..errors import EngineError
-from ..settings import Choice, Fields, Flag, Kind, PassageTime, Prepared, Several, Text
+from ..settings import WORD, Choice, Fields, Flag, Instant, PassageTime, Prepared, Several, Text
 
 LAYOUT = Text("Layout of the clip, which sets the height of the text: full, blur, square, smart, card or crop_card_title.")
 SPECIAL = Fields({"start": PassageTime(), "end": PassageTime(), "frame": Choice("panels", "typography")})
@@ -17,7 +17,8 @@ class WrittenCaptions:
     masked: Flag("Hide swear words behind stars.") = False
     hidden: HIDDEN = ()
     special: Several(SPECIAL, help="Shots of « frame.shots » that show larger captions.") = ()
-    corrected: Several(Kind(), help="Words to write instead of those of the montage, in the same form.") = ()
+    corrected: Several(WORD, help="Words to write instead of those of the montage, in the same form.") = None
+    until: Instant("Last moment when a word is captioned. By default the end of the clip.") = None
     files: Prepared() = ()
 
     def arrange(self, clock):

@@ -12,12 +12,8 @@ from typing import Any, NamedTuple, Optional
 from .capabilities import freeze, place, read, thaw, words_of
 from .errors import EngineError
 from .graph import SOURCE_AUDIO_FILTER, Graph
-from .settings import Clock, Fields, Flag, Kind, Number, Text
+from .settings import WORD, Clock, Flag, Kind, Number, Text
 
-WORD = Fields(
-    {"id": Text(), "text": Text(), "start": Number(help="Seconds in the source."), "end": Number(help="Seconds in the source.")},
-    {"segment": Number(whole=True, help="Sentence of the transcript. A caption never joins two of them."),
-     "phrase": Flag(help="The transcript only timed this whole sentence.")})
 _TOLERANCE = 1e-6
 
 
@@ -52,6 +48,8 @@ class Montage:
                 WORD.read(word)
             except ValueError as error:
                 raise EngineError("invalid_montage", f"words: {error}") from None
+        if len({word["id"] for word in self.words}) < len(self.words):
+            raise EngineError("invalid_montage", "words: an id is used twice")
         if any(item.type == "captions.drawn" for item in self.nodes):
             raise EngineError("invalid_montage", "« captions.drawn » goes in `captions`, not in `nodes`")
         if self.captions and self.captions.type != "captions.drawn":
@@ -146,19 +144,20 @@ class _Pair(_List):
 
 
 FIELDS = {
-    "source": Text("Path of the video."),
+    "source": Text("Path of the video. Relative paths start from the folder where Shorty runs."),
     "start": Number(least=0, help="Where the clip starts, in seconds of the source."),
     "duration": Number(help="Length of the clip in seconds."),
-    "nodes": _List("Effects, applied in this order. A « frame.* » effect comes first, usually alone. Sounds that replace the "
-                   "voice come before « audio.loudness », and « audio.accents » last."),
+    "nodes": _List("Effects, applied in this order. The usual order is: one « frame.* », « image.* », "
+                   "« intro.* », « overlay.* », captions, « audio.bleep », « audio.money », « audio.loudness », "
+                   "« audio.fades », « audio.accents ». Only the first is mandatory."),
     "captions": Kind("A « captions.drawn » effect, or null. The other effects, captions included, go in « nodes »."),
     "encoder": Text("auto, cpu, nvenc, qsv or amf."),
-    "fps": Number(least=1, help="Pictures per second of the source."),
+    "fps": Number(least=1, help="Pictures per second of the source, such as 23.976. Optional, used by drawn captions and by « intro.flash »."),
     "output_fps": Number(least=1, help="Rate to impose on the clip. Leave null."),
     "planned": Flag("true with « frame.shots »."),
-    "words": _List("Words heard around the clip, in the order they are said. Needed by captions and by anchors."),
+    "words": _List("Words heard around the clip, in the order they are said. Needed by captions and by anchors. The ids are free, each one is used once."),
     "language": Text("Language of the words, such as en or fr."),
-    "known": _Pair("Start and end, in seconds of the source, of what was analysed. A cut cannot leave it."),
+    "known": _Pair("Start and end, in seconds of the source, of what was analysed. A cut cannot leave it. Null when nothing was."),
     "passage": _Pair("Written when the cut moves. Leave null."),
 }
 MANDATORY = ("source", "start", "duration", "nodes")

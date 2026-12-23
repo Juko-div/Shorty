@@ -61,4 +61,4 @@ def end_card(card, duration):
     return [node("overlay.end_card", file=str(path), start={"from": "end", "offset": -length},
                  position=position if position in ("center", "top_center") else "bottom_center",
                  width=int(config.get("scale_width", 760)), margin_y=int(config.get("margin_y", 230)),
-                 crop=config.get("vertical_crop") or None)]
+                 crop=[float(value) for value in config.get("vertical_crop") or ()][:2] or None)]

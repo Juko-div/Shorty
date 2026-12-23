@@ -67,6 +67,14 @@ class Number(Kind):
                 **{key: value for key, value in limits.items() if value is not None}}
 
 
+class Length(Kind):
+    """Pixels, or an expression that FFmpeg computes."""
+    name = "length"
+
+    def read(self, value):
+        return Text().read(value) if isinstance(value, str) else Number().read(value)
+
+
 class Flag(Kind):
     name = "boolean"
 
@@ -106,18 +114,20 @@ class Choice(Kind):
 
 
 class Several(Kind):
-    """A list. `count` imposes its length."""
+    """A list. `count` imposes its length, `least` refuses a shorter one."""
     name = "list"
 
-    def __init__(self, kind, count=None, help=""):
+    def __init__(self, kind, count=None, help="", least=0):
         super().__init__(help)
-        self.kind, self.count = kind, count
+        self.kind, self.count, self.least = kind, count, least
 
     def read(self, value):
         if not isinstance(value, (list, tuple)):
             raise ValueError("expected a list")
         if self.count is not None and len(value) != self.count:
             raise ValueError(f"expected {self.count} values")
+        if len(value) < self.least:
+            raise ValueError(f"expected at least {self.least}")
         return tuple(self.kind.read(item) for item in value)
 
     def place(self, value, clock):
@@ -128,7 +138,8 @@ class Several(Kind):
         return [word for item in value for word in self.kind.words(item)]
 
     def describe(self):
-        return {**super().describe(), "items": self.kind.describe(), **({"count": self.count} if self.count else {})}
+        return {**super().describe(), "items": self.kind.describe(), **({"count": self.count} if self.count else {}),
+                **({"min_items": self.least} if self.least else {})}
 
 
 class Fields(Kind):
@@ -264,6 +275,11 @@ class Moving(Kind):
         return tuple((clock.slide(shot[0]), clock.slide(shot[1]), *shot[2:]) for shot in value)
 
 
+WORD = Fields(
+    {"id": Text(), "text": Text(), "start": Number(help="Seconds in the source."),
+     "end": Number(help="Seconds in the source.")},
+    {"segment": Number(whole=True, help="Sentence of the transcript. A caption never joins two of them."),
+     "phrase": Flag(help="The transcript only timed this whole sentence.")})
 SIMPLE = {float: Number, int: lambda: Number(whole=True), str: Text, bool: Flag}
 
 

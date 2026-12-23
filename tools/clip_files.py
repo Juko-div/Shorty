@@ -28,18 +28,30 @@ def canvas(layout):
 
 def prepare(montage: Montage, folder: Path, name: str) -> tuple[Montage, list[Path]]:
     """Return the montage with its files and its times on the clip, and the files to delete afterwards."""
-    placed, nodes, files = montage.placed(), [], []
-    for item in placed.nodes:
+    files = []
+    try:
+        return _prepared(montage, folder, name, files), files
+    except BaseException:
+        for file in files:
+            file.unlink(missing_ok=True)
+        raise
+
+
+def _prepared(montage, folder, name, files):
+    placed, nodes = montage.placed(), []
+    for index, item in enumerate(placed.nodes):
         if item.type == "captions.written":
-            ready, written = _captions(item, placed, folder / f"sub_{name}.ass")
-            nodes += ready
-            files += written
+            file = folder / f"sub_{name}_{index}.ass"
+            files += [file, file.with_name(file.stem + "_montage.ass")]
+            nodes += _captions(item, placed, *files[-2:])
         elif item.type == "audio.bleep":
             nodes.append(replace(item, files=tuple(str(path) for path in bleep_files(item.intervals, item.sound))))
         elif item.type == "audio.money" and not item.file:
             nodes.append(replace(item, file=str(DEFAULT_CHA_CHING_PATH.resolve())))
-        elif item.type == "frame.card" and not item.mask:
-            nodes.append(replace(item, mask=corners()))
+        elif item.type == "frame.card":
+            nodes.append(_with_corners(item))
+        elif item.type == "frame.shots" and item.base and item.base.type == "frame.card":
+            nodes.append(replace(item, base=_with_corners(item.base)))
         elif item.type == "intro.flash" and not (item.mask and item.made_for == placed.start and Path(item.mask).is_file()):
             files.append(folder / f"flash_{name}.rgba")
             nodes += flash(replace(placed, nodes=tuple(nodes)), files[-1], item.size)
@@ -53,7 +65,7 @@ def prepare(montage: Montage, folder: Path, name: str) -> tuple[Montage, list[Pa
         captions = node("captions.drawn", **{**_settings(captions), "plan": plan, "words": words}) \
             if plan["scenes"] or not montage.passage else None
     present = {item.type for item in nodes}
-    return replace(placed, nodes=tuple(filter(None, (_with_partner(item, present) for item in nodes))), captions=captions), files
+    return replace(placed, nodes=tuple(filter(None, (_with_partner(item, present) for item in nodes))), captions=captions)
 
 
 def _settings(effect):
@@ -68,10 +80,10 @@ def _with_partner(item, present):
     return replace(item, cues=cues) if cues else None
 
 
-def corners():
+def _with_corners(card):
     from tools.reframer import generate_rounded_corners_mask
 
-    return str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve())
+    return card if card.mask else replace(card, mask=str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve()))
 
 
 def flash(montage, file, size):
@@ -109,29 +121,29 @@ def _transcript(words, language):
     return {"language": language, "segments": segments}
 
 
-def _captions(item, montage, file):
-    """Write the caption files of the cut. Return the effects that show them, and the files."""
+def _captions(item, montage, file, extra):
+    """Write the caption files of the cut. Return the effects that show them."""
     if item.template not in TEMPLATES:
         raise EngineError("invalid_setting", f"captions.written.template: unknown template {item.template}",
                           effect=item.type, setting="template", allowed=TEMPLATES)
-    source, special = _transcript(item.corrected or montage.words, montage.language), thaw(item.special)
-    generate_subtitles_ass(transcript_path=source, clip_start=montage.start, clip_end=montage.end, output_ass_path=file,
+    words = montage.words if item.corrected is None else item.corrected
+    source, special = _transcript(words, montage.language), thaw(item.special)
+    end = montage.end if item.until is None else min(montage.end, round(montage.start + item.until, 6))
+    generate_subtitles_ass(transcript_path=source, clip_start=montage.start, clip_end=end, output_ass_path=file,
                            template=item.template, layout_mode=item.layout, mask_profanity=item.masked,
                            excluded_intervals=[*((shot["start"], shot["end"]) for shot in special), *item.hidden])
-    extra = []
     if special:
         from tools.montage_captions import write_montage_captions
 
-        extra = [file.with_name(file.stem + "_montage.ass")]
-        write_montage_captions(extra[0], source, {"source_start": montage.start, "intervals": special}, item.layout,
+        write_montage_captions(extra, source, {"source_start": montage.start, "intervals": special}, item.layout,
                                item.template, item.masked)
-    settings, plain = {"fonts": _fonts(), "hidden": item.hidden}, [str(path.resolve()) for path in extra]
+    settings, plain = {"fonts": _fonts(), "hidden": item.hidden}, [str(extra.resolve())] if special else []
     if item.template.startswith("difference") or SUBTITLE_TEMPLATES[item.template].get("style_mode") == "difference":
         nodes = [node("captions.ass", files=plain, **settings)] if plain else []
         nodes.append(node("captions.difference", file=str(file.resolve()), size=canvas(item.layout), **settings))
     else:
         nodes = [node("captions.ass", files=[*plain, str(file.resolve())], **settings)]
-    return nodes, [file, *extra]
+    return nodes
 
 
 def _clip_words(montage, masked):

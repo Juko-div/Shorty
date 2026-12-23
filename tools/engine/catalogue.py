@@ -1,8 +1,8 @@
 """What an author can write in a montage, read from the code of the effects."""
 from .capabilities import describe, known
 from .errors import CODES
-from .montage import FIELDS, MANDATORY, WORD
-from .settings import Kind
+from .montage import FIELDS, MANDATORY
+from .settings import WORD, Kind
 
 TIMES = {
     "instant": "A moment of the clip. Either a number of seconds from its start, or "
@@ -13,6 +13,7 @@ TIMES = {
     "word": "The id of a word of the montage. When the cut leaves this word out, what follows it disappears.",
     "passage_time": "Seconds from the start of the first cut. Used for what is seen in the source: it slides with the cut.",
     "passage_span": "Two passage times, [start, end].",
+    "length": "Pixels, or an FFmpeg expression in a string, such as \"W/10\".",
     "position": "Pixels of the source, or a list of shots. [start, end, position] holds one position, "
                 "[start, end, from, to] slides. Starts and ends are passage times.",
 }

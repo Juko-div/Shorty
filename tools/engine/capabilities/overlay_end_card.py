@@ -1,16 +1,20 @@
 from . import capability
-from ..settings import Choice, File, Instant, Number, Several
+from ..settings import Choice, File, Instant, Length, Number, Several
 
 
 @capability("overlay.end_card")
 class EndCard:
-    """Show a picture until the end of the clip."""
+    """Show a picture, such as a card or a logo, until the end of the clip."""
     file: File()
     start: Instant('Usually {"from": "end", "offset": -3}.')
     position: Choice("bottom_center", "top_center", "center") = "bottom_center"
-    width: Number(least=1) = 760
-    margin_y: Number() = 230
+    width: Length(help="Width in the clip, in pixels.") = 760
+    margin_y: Length(help="Pixels from the top or the bottom. Unused at the center.") = 230
     crop: Several(Number(0, 1), 2, help="Band of the file to keep: its top, then its height, as fractions.") = None
+
+    def check(self):
+        if self.crop and self.crop[1] <= 0:
+            raise ValueError("the height of the crop must be positive")
 
     def compile(self, graph):
         y = {"center": "(H-h)/2", "top_center": self.margin_y}.get(self.position, f"H-h-{self.margin_y}")

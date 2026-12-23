@@ -39,7 +39,7 @@ class Shots:
     media, typography a plain background for captions. With a `base` framing, the shots are laid over it. Without
     one they follow each other and cover the whole passage.
     """
-    shots: Several(SHOT)
+    shots: Several(SHOT, least=1)
     source_size: Several(Number(whole=True, least=2), 2, help="Width and height of the source.")
     size: Several(Number(whole=True, least=2), 2, help="Width and height of the clip.") = (1080, 1920)
     fps: Number(least=1, help="Rate of the source.") = 30

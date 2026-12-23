@@ -58,5 +58,5 @@ def accents(caption_starts, words, start, duration, *, intro, intro_sound, text_
     for cue in cues:
         print(f"[Shorty] Son {cue['file']} à {', '.join(f'{time:.2f} s' for time in cue['times'])}.")
         # A sound that underlines a caption follows its word.
-        cue["times"] = [nearest(words, start, time) if time in caption_starts else time for time in cue["times"]]
+        cue["times"] = [nearest(words, start, start + duration, time) if time in caption_starts else time for time in cue["times"]]
     return [node("audio.accents", cues=cues)] if cues else []

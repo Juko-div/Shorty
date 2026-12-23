@@ -25,7 +25,10 @@ def padded(start, end, duration):
 
 @capability("audio.bleep")
 class Bleep:
-    """Mute the voice on some words and play a sound instead. The margins around a word are added."""
+    """Mute the voice on some words and play a sound instead, from 0.08 s before each word to 0.08 s after.
+
+    Captions still show the word, see their setting `masked`.
+    """
     words: Several(WordId()) = ()
     intervals: Several(Span(), help="Other moments to mute.") = ()
     sound: Choice("duck", "coin", "bell", "sine", help="sine is the usual 1000 Hz tone.") = "duck"

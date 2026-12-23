@@ -18,7 +18,7 @@ def shown_except(hidden):
 @capability("captions.ass")
 class AssCaptions:
     """Write subtitle files over the picture, except where the source already shows its own."""
-    files: Several(File(help="ASS files, timed from the start of the clip. They do not follow the cut."))
+    files: Several(File(help="ASS files, timed from the start of the clip. They do not follow the cut."), least=1)
     fonts: File("Folder of the fonts.") = None
     hidden: HIDDEN = ()
 

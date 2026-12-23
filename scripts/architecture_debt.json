@@ -28,5 +28,5 @@
     "tools/subtitles.py:generate_subtitles_ass": 488,
     "tools/title.py:create_title_overlay": 417
   },
-  "tests": 192
+  "tests": 198
 }

@@ -18,6 +18,6 @@ class Crop:
 
     def compile(self, graph):
         width, height = self.size
-        bars = f",pad=1080:1920:0:{(1920 - height) // 2}:color=black" if self.bars else ""
+        bars = f",pad=1080:1920:{(1080 - width) // 2}:{(1920 - height) // 2}:color=black" if self.bars else ""
         graph.picture(f"{graph.source()}{crop(self.width, self.height, self.x, self.y)},"
                       f"scale={width}:{height}:flags=bicubic{bars}", "framed")
