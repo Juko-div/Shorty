@@ -1,6 +1,6 @@
 from . import capability
 from ..graph import escaped
-from ..library import check_lut
+from ..library import check_lut, in_rgb
 from ..settings import File, Number
 
 
@@ -14,9 +14,10 @@ class Lut:
         check_lut(self.file)
         table = f"lut3d=file='{escaped(self.file)}'"
         if self.strength == 1:
-            graph.image(table)
+            graph.image(in_rgb(table))
             return
         under, before, copy, coloured = graph.video, *map(graph.label, ("before", "to_colour", "coloured"))
-        graph.add(f"{under}format=gbrp,split{before}{copy}")
+        graph.add(f"{under}scale=in_color_matrix=bt709,format=gbrp,split{before}{copy}")
         graph.add(f"{copy}{table}{coloured}")
-        graph.picture(f"{coloured}{before}blend=all_mode=normal:all_opacity={self.strength:.3f},format=yuv420p", "mixed")
+        graph.picture(f"{coloured}{before}blend=all_mode=normal:all_opacity={self.strength:.3f},"
+                      "scale=out_color_matrix=bt709,format=yuv420p", "mixed")

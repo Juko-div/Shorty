@@ -1,4 +1,4 @@
-"""Sounds and colour tables kept in files."""
+"""Sounds and colour tables kept in files, and how colours are changed."""
 import json
 from difflib import get_close_matches
 from functools import lru_cache
@@ -14,6 +14,11 @@ AUDIO = Path(__file__).resolve().parents[2] / "assets" / "audio"
 def sounds():
     """Sounds by name. `hit` is the moment of the file that falls on the word, `level` its loudest part in dB."""
     return json.loads((AUDIO / "sounds.json").read_text(encoding="utf-8"))
+
+
+def in_rgb(filters):
+    """Change colours in RGB and come back with the same conversion, or every hue would move a little."""
+    return f"scale=in_color_matrix=bt709,format=gbrp,{filters},scale=out_color_matrix=bt709,format=yuv420p"
 
 
 class Sound(Text):

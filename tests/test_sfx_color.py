@@ -88,7 +88,7 @@ class Effects(unittest.TestCase):
     def test_a_look_can_be_changed(self):
         text = montage(node("image.color", look="cinema", saturation=1)).graph().text
         self.assertIn("curves=", text)
-        self.assertNotIn("saturation", text)
+        self.assertNotIn("hue=", text)
         self.assertNotIn("curves", montage(node("image.color", saturation=0)).graph().text)
 
 

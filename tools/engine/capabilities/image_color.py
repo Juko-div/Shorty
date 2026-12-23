@@ -1,4 +1,5 @@
 from . import capability
+from ..library import in_rgb
 from ..settings import Choice, Number
 
 NEUTRAL = {"contrast": 1, "saturation": 1, "warmth": 0, "teal_orange": 0}
@@ -25,10 +26,10 @@ class Color:
         values = {**NEUTRAL, **LOOKS.get(self.look, {}),
                   **{key: getattr(self, key) for key in NEUTRAL if getattr(self, key) is not None}}
         if values["contrast"] != 1 or values["warmth"] or values["teal_orange"]:
-            graph.image("curves=interp=pchip:" + ":".join(
-                f"{name}='{self._curve(side, values)}'" for name, side in (("r", 1), ("g", 0), ("b", -1))))
+            curves = (f"{name}='{self._curve(side, values)}'" for name, side in (("r", 1), ("g", 0), ("b", -1)))
+            graph.image(in_rgb("curves=interp=pchip:" + ":".join(curves)))
         if values["saturation"] != 1:
-            graph.image(f"eq=saturation={values['saturation']:.3f}")
+            graph.image(f"hue=s={values['saturation']:.3f}")  # « eq » moves every colour towards green.
 
     @staticmethod
     def _curve(side, values):

@@ -68,6 +68,9 @@ class SoundsAndColours(unittest.TestCase):
             seen = colours(node("image.color", **effect))
             with self.subTest(effect=effect):
                 self.assertLess(np.abs(seen[[2, -3]] - plain[[2, -3]]).max(), 6)  # Black and white stay so.
+        for effect in ({"look": "natural"}, {"saturation": 1.5}, {"contrast": 1.3}):  # A grey never takes a colour.
+            seen = colours(node("image.color", **effect))
+            self.assertLess((seen.max(axis=1) - seen.min(axis=1)).max(), 1.5, effect)
         red, _, blue = colours(node("image.color", warmth=1))[540]
         self.assertGreater(red - blue, 15)
         cinema = colours(node("image.color", look="cinema"))
