@@ -273,6 +273,10 @@ def run_campaign(args):
             if state_path.is_file():
                 profile = load_campaign_profile(args.profile)
                 state["profile_argument"] = args.profile
+            if profile.get("color") is not None:  # The snapshot is read from another folder.
+                from tools.decide.extras import read_color
+
+                profile["color"] = read_color(profile["color"], Path(profile["_file_path"]).parent)
             _save(snapshot, {key: value for key, value in profile.items() if key != "_file_path"})
         profile = load_campaign_profile(str(snapshot))
         rules = profile.get("rules") or {}

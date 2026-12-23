@@ -25,12 +25,15 @@ class CampaignBatch:
 
     def _extras(self, clip, project):
         """Sounds and colours of the plan. The colour of the campaign serves the clips that have none."""
-        color = clip.get("color")
-        if color is None and self.profile.get("color") is not None:
-            from tools.decide.extras import read_color
+        from tools.decide.extras import read_color, read_sfx
 
-            color = read_color(self.profile["color"], *filter(None, [Path(self.profile.get("_file_path") or "").parent]))
-        found = {**({"sfx": clip["sfx"]} if clip.get("sfx") else {}), **({"color": color} if color else {})}
+        found, color = {}, clip.get("color")
+        if clip.get("sfx"):
+            found["sfx"] = read_sfx(clip["sfx"], float(clip["start"]), float(clip["end"]))
+        if color is None:
+            color = self.profile.get("color")
+        if color is not None:
+            found["color"] = read_color(color, Path(self.profile.get("_file_path") or "").parent)
         if found and (project or "duo_revision" in clip):
             raise ValueError("« sfx » et « color » ne sont pas pris en charge par --save-project ni par une révision duo.")
         return found

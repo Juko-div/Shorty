@@ -184,6 +184,17 @@ class ClipVersions(unittest.TestCase):
             source.write_bytes(content)
         self.assertEqual(list(self.clip.parent.rglob("*_v*")), [])
 
+    def test_the_content_of_a_table_counts_in_the_version(self):
+        from tests.test_sfx_color import cube
+
+        found = set()
+        for line in ("{r} {g} {b}", "{b} {g} {r}"):
+            table = cube(self.first / "film.cube", line)
+            data, failed = self.answer(clips.edit, self.clip, [{"action": "add-effect", "effect": {"type": "image.lut", "file": str(table)}}])
+            self.assertFalse(failed, data)
+            found.add(json.loads(get_manifest_path(data["clip"]).read_text(encoding="utf-8"))["identity_hash"])
+        self.assertEqual(len(found), 2)
+
     def test_a_failed_render_leaves_nothing(self):
         with patch("tools.render._encode", side_effect=RuntimeError("full disk")):
             self.assertEqual(self.code(clips.edit, self.clip, [{"action": "set-title", "text": "New"}]), "render_failed")

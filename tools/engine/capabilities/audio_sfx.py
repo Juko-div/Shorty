@@ -16,7 +16,7 @@ class Sfx:
     """
     sound: Sound("Name given by the command sounds, such as vine_boom.")
     times: Several(Instant(), least=1, help='Usually [{"word": "w12"}].')
-    volume: Number(-30, 12, help="Decibels more or less than usual.") = 0
+    volume: Number(-30, 6, help="Decibels more or less than usual.") = 0
     length: Number(least=0.05, help="Seconds kept after the time. By default the whole sound.") = None
 
     def compile(self, graph):

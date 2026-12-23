@@ -695,7 +695,7 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
             from tools.decide.extras import read_color, read_sfx
 
             if clip.get("sfx") is not None:
-                read_sfx(clip["sfx"], start, end, words)
+                clip["sfx"] = read_sfx(clip["sfx"], start, end, words)
             if clip.get("color") is not None:
                 clip["color"] = read_color(clip["color"], path.parent)
         if clip.get("edit_plan"):

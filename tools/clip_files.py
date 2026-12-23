@@ -4,6 +4,7 @@ They are written just before each rendering, from the montage alone.
 """
 import os
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 from config import SUBTITLE_TEMPLATES
@@ -50,6 +51,8 @@ def _prepared(montage, folder, name, files):
             nodes.append(_with_title(item, files[-1]))
         elif item.type == "audio.bleep":
             nodes.append(replace(item, files=tuple(str(path) for path in bleep_files(item.intervals, item.sound))))
+        elif item.type in ("image.color", "image.lut"):
+            nodes.append(replace(item, matrix=_matrix(placed.source)))
         elif item.type == "audio.money" and not item.file:
             nodes.append(replace(item, file=str(DEFAULT_CHA_CHING_PATH.resolve())))
         elif item.type == "frame.card":
@@ -88,6 +91,18 @@ def _with_corners(card):
     from tools.reframer import generate_rounded_corners_mask
 
     return card if card.mask and Path(card.mask).is_file() else replace(card, mask=str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve()))
+
+
+@lru_cache(maxsize=32)
+def _matrix(source):
+    """How the source turns its values into colours. An HD video that does not say it is read as BT.709."""
+    import av
+
+    try:
+        with av.open(source) as video:
+            return {5: "bt601", 6: "bt601", 9: "bt2020"}.get(int(video.streams.video[0].codec_context.colorspace), "bt709")
+    except (OSError, IndexError, ValueError):
+        return "bt709"
 
 
 def _with_title(item, file):

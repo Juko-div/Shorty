@@ -18,7 +18,7 @@ from tools.engine.capabilities import files_of
 from tools.engine.corrections import correct, named, settings_of
 from tools.engine.errors import EngineError
 from tools.engine.settings import finite
-from tools.manifest import get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest, write_json
+from tools.manifest import get_cached_file_digest, get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest, write_json
 
 FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
 MOST_PICTURES = 8
@@ -35,6 +35,7 @@ def show(clip):
         "words": {"columns": ["id", "text", "start", "end", "in_clip"],
                   "rows": [[word["id"], word["text"], word["start"], word["end"],
                             word["end"] >= montage.start and word["start"] <= montage.end] for word in montage.words]},
+        "clock": "start, end and words: seconds of the source. Moments, excerpts and instants: seconds of the clip.",
         "versions": [str(path) for path in _versions(clip)],
     }
 
@@ -173,7 +174,9 @@ def _write_manifest(clip, output, montage, edits):
     parent = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     source = json.loads(get_montage_path(output).read_text(encoding="utf-8"))["source"]
     title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
-    text = montage.to_json()
+    # A colour table or a logo can change under the same name.
+    files = sorted({file for item in named(montage).values() for file in files_of(item) if Path(file).is_file()})
+    text = montage.to_json() + "".join(get_cached_file_digest(file) for file in files)
     identity = {
         "identity_hash": hashlib.sha256((source["sha256"] + text).encode("utf-8")).hexdigest(), "source": source,
         "clip": {**parent.get("clip", {}), "start": round(montage.start, 3), "end": round(montage.end, 3), "hook_title": title or ""},
@@ -285,8 +288,9 @@ def add_parser(subparsers):
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
             "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, coupe.\n"
             '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
-            '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
-            "Les effets et leurs réglages : shorty.py effects [NOM] --json. L'ancien clip n'est jamais modifié.")
+            '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --add \'{"type": "image.color", "look": "warm"}\'\n'
+            '  --add \'{"type": "audio.sfx", "sound": "vine_boom", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
+            "Les effets et leurs réglages : shorty.py effects [NOM] --json. Les sons : shorty.py sounds. L'ancien clip n'est jamais modifié.")
     for name, text in (("preview", "Images aux moments touchés, ou extrait avec le son, sans créer de version."),
                        ("edit", f"Rend une nouvelle version corrigée dans le sous-dossier {FOLDER}/.")):
         child = actions.add_parser(name, help=text, description=text, epilog=note, formatter_class=RawDescriptionHelpFormatter)

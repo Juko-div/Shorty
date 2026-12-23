@@ -22,7 +22,7 @@ RATE = 48000
 RISING = ("riser", "reverse", "maximize", "open")
 # First match wins. The words are looked for in the name of the file.
 USES = (
-    ("riser|reverse", "builds up, the peak falls on the word"), ("boom|impact|core", "deep hit on a punchline or a strong word"),
+    ("riser|reverse", "builds up, the peak falls on the word"), ("boom|impact|core", "deep boom or hit, on a punchline or a strong word"),
     ("shutter|camera|lens", "camera shutter, for a photo or a freeze"), ("typing", "keyboard, under a text that appears"),
     ("mouse_click|^click|/click|select|toggle|switch|tick", "small click, for a detail or a list"),
     ("cha_ching|register|coin", "money or a sale"), ("ding|bell|bong", "bell, for an idea or a right answer"),
@@ -44,9 +44,10 @@ def identifier(path):
 def measure(path):
     from tools.ffmpeg import get_ffmpeg_exe
 
-    raw = subprocess.run([get_ffmpeg_exe(), "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+    raw = subprocess.run([get_ffmpeg_exe(), "-v", "error", "-i", str(path), "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
                          capture_output=True, check=True, stdin=subprocess.DEVNULL).stdout
-    sound = np.frombuffer(raw, np.float32).astype(float)
+    both = np.frombuffer(raw, np.float32).astype(float).reshape(-1, 2)
+    sound = np.sqrt((both ** 2).mean(1))  # As it is played: in stereo.
 
     def levels(seconds):
         size = round(RATE * seconds)
@@ -59,7 +60,7 @@ def measure(path):
     hit = int(fine.argmax()) if rising else int(np.argmax(fine > 0.35 * fine.max()))
     use = next((use for words, use in USES if re.search(words, name)), "short sound")
     return {"file": path.relative_to(FOLDER).as_posix(), "duration": round(len(sound) / RATE, 2), "hit": round(hit * 0.005, 3),
-            "level": round(20 * float(np.log10(levels(0.05).max())), 1), "peak": round(20 * float(np.log10(np.abs(sound).max())), 1),
+            "level": round(20 * float(np.log10(levels(0.05).max())), 1), "peak": round(20 * float(np.log10(np.abs(both).max())), 1),
             "use": use}
 
 

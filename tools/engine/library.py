@@ -16,9 +16,9 @@ def sounds():
     return json.loads((AUDIO / "sounds.json").read_text(encoding="utf-8"))
 
 
-def in_rgb(filters):
-    """Change colours in RGB and come back with the same conversion, or every hue would move a little."""
-    return f"scale=in_color_matrix=bt709,format=gbrp,{filters},scale=out_color_matrix=bt709,format=yuv420p"
+def in_rgb(filters, matrix):
+    """Change colours in RGB and come back with the matrix of the source, or every hue would move a little."""
+    return f"scale=in_color_matrix={matrix},format=gbrp,{filters},scale=out_color_matrix={matrix},format=yuv420p"
 
 
 class Sound(Text):
@@ -43,11 +43,14 @@ def check_lut(path):
         raise EngineError("missing_file", f"Colour table not found: {path}", file=str(path))
     size, rows = None, 0
     try:
-        for line in file.read_text(encoding="utf-8-sig").splitlines():
+        content = file.read_bytes()
+        if file.suffix.lower() != ".cube" or content.startswith(b"\xef\xbb\xbf"):
+            raise ValueError("expected a file named .cube, saved without a byte order mark")
+        for line in content.decode("latin-1").splitlines():
             words = line.split()
             if not words or words[0].startswith("#"):
                 continue
-            if words[0] == "LUT_3D_SIZE":
+            if line.startswith("LUT_3D_SIZE"):
                 size = int(words[1])
             elif words[0][0].isdigit() or words[0][0] in "-+.":
                 if len([float(word) for word in words]) != 3:

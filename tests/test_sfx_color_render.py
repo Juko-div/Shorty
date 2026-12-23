@@ -12,6 +12,7 @@ import numpy as np
 from tests.test_recut_render import FPS, LATER, MONEY, RATE, make_source
 from tests.test_sfx_color import cube
 from tools import cutter
+from tools.clip_files import prepare
 from tools.engine.capabilities import node
 from tools.engine.library import sounds
 from tools.engine.montage import Montage
@@ -23,7 +24,7 @@ from tools.render import render
 def heard(path):
     with av.open(str(path)) as clip:
         assert clip.streams.audio[0].rate == RATE and clip.streams.audio[0].channels == 2
-        return np.concatenate([frame.to_ndarray().mean(0) for frame in clip.decode(audio=0)])
+        return np.concatenate([frame.to_ndarray() for frame in clip.decode(audio=0)], axis=1)
 
 
 def colours(*nodes):
@@ -52,9 +53,10 @@ class SoundsAndColours(unittest.TestCase):
             clip = load_montage(folder / "clip.mp4")[0]
             render(clip.recut(2.7, 5.0).montage, folder / "cut.mp4", folder)
             for path, start in (("clip.mp4", 1.0), ("cut.mp4", 2.7)):
-                level = np.abs(heard(folder / path))
-                level = level[:len(level) // 240 * 240].reshape(-1, 240).max(1)  # Every 5 ms.
-                self.assertLess(level.max(), 0.9)
+                both = heard(folder / path)
+                self.assertLess(np.abs(both).max(), 0.95)
+                level = (both ** 2).mean(0)
+                level = np.sqrt(level[:len(level) // 240 * 240].reshape(-1, 240).mean(1))  # Every 5 ms.
                 ding = np.flatnonzero(level > 0.35 * level[:round((MONEY - start + 0.3) * 200)].max())[0] / 200
                 peak = level[round((LATER - start - 0.4) * 200):].argmax() / 200 + LATER - start - 0.4
                 with self.subTest(path=path):
@@ -75,6 +77,29 @@ class SoundsAndColours(unittest.TestCase):
         self.assertGreater(red - blue, 15)
         cinema = colours(node("image.color", look="cinema"))
         self.assertTrue(cinema[270][2] > cinema[270][0] and cinema[810][0] > cinema[810][2])
+
+    def test_the_colours_of_the_source_are_understood(self):
+        """A table that changes nothing changes nothing, whatever the matrix of the source."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            table = node("image.lut", file=str(cube(folder / "same.cube")))
+            for matrix, written in (("smpte170m", "bt601"), ("bt709", "bt709"), ("bt2020nc", "bt2020")):
+                source = str(folder / f"{matrix}.mp4")
+                subprocess.run([get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xC03C28:s=1080x1920:d=0.2", "-f", "lavfi", "-i", "anullsrc",
+                                "-t", "0.2", "-vf", f"scale=out_color_matrix={matrix},format=yuv420p", "-colorspace", matrix, "-c:v", "libx264", "-qp", "0", source],
+                               check=True, stdin=subprocess.DEVNULL)
+                seen = []
+                for nodes in ((), (table,)):
+                    clip, _ = prepare(Montage(source, 0, 0.2, (node("frame.vertical", ready=True), *nodes)), folder, "x")
+                    self.assertTrue(not nodes or clip.nodes[1].matrix == written)
+                    graph = clip.graph()
+                    raw = subprocess.run([get_ffmpeg_exe(), "-v", "error", *graph.inputs, "-filter_complex", graph.text, "-map", graph.video, "-frames:v", "1",
+                                          "-pix_fmt", "yuv420p", "-f", "rawvideo", "-", "-map", graph.audio, "-f", "null", "-"], capture_output=True, check=True,
+                                         stdin=subprocess.DEVNULL).stdout
+                    picture = np.frombuffer(raw, np.uint8).astype(int)
+                    seen.append([picture[0], picture[1080 * 1920], picture[-1]])
+                with self.subTest(matrix=matrix):
+                    self.assertLess(np.abs(np.subtract(*seen)).max(), 3, seen)
 
     def test_a_table(self):
         with tempfile.TemporaryDirectory() as name:

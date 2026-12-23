@@ -188,9 +188,11 @@ def sounds_catalogue(search=None):
     from tools.engine.library import sounds
 
     words = (search or "").lower().split()
-    return {"use": "audio.sfx", "sounds": [
+    found = [
         {"sound": name, "use": item["use"], "duration": item["duration"], "before": item["hit"]}
-        for name, item in sounds().items() if all(word in f"{name} {item['use']}".lower() for word in words)]}
+        for name, item in sounds().items() if all(word in f"{name} {item['use']}".lower() for word in words)]
+    hint = {} if found else {"hint": "No match. Try one English word, such as click, bell, woosh, camera, joke, or no search to see all."}
+    return {"use": "audio.sfx", "sounds": found, **hint}
 
 
 def cmd_sounds(args):
@@ -201,7 +203,7 @@ def cmd_sounds(args):
         return
     for item in found["sounds"]:
         print(f"{item['sound']:34} {item['duration']:5.2f} s   {item['use']}")
-    print(f"{len(found['sounds'])} son(s)")
+    print(found.get("hint") or f"{len(found['sounds'])} son(s)")
 
 
 def cmd_effects(args):
@@ -222,6 +224,9 @@ def cmd_effects(args):
             value = "obligatoire" if setting.get("required") else f"défaut : {json.dumps(setting['default'], ensure_ascii=False)}"
             choices = f", {' | '.join(setting['choices'])}" if "choices" in setting else ""
             print(f"   • {key} ({setting['type']}{choices}) {value}")
+            limits = [f"{name} {setting[key]}" for key, name in (("min", "au moins"), ("max", "au plus")) if key in setting]
+            if args.name and (limits or "help" in setting):
+                print(f"       {' '.join(filter(None, [setting.get('help'), ', '.join(limits)]))}")
 
 
 def cmd_formats(args):

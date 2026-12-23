@@ -1,7 +1,7 @@
 """Sounds and colours asked by the plan of a clip: « sfx » and « color ». Nothing is added when they are absent."""
 from pathlib import Path
 
-from tools.decide.words import nearest
+from tools.decide.words import nearest, said
 from tools.engine.capabilities import node
 from tools.engine.library import check_lut
 from tools.engine.settings import finite
@@ -9,26 +9,32 @@ from tools.engine.settings import finite
 NEAR = 1.0  # Seconds between the time given by a plan and its word.
 
 
-def read_sfx(value, start, end, words):
-    """Check the sounds of a plan before any analysis. `words` have « start » and « text » or « word »."""
+def _kept(item):
+    """An absent value and null mean the same."""
+    return {key: value for key, value in item.items() if value is not None}
+
+
+def read_sfx(value, start, end, words=None):
+    """Check the sounds of a plan before any analysis. `words` have « start », « end » and « text » or « word »."""
     if not isinstance(value, list):
         raise ValueError('« sfx » attend une liste, par exemple [{"sound": "vine_boom", "at": 512.3, "word": "aboard"}]')
+    value = [_kept(item) if isinstance(item, dict) else item for item in value]
     for item in value:
         if not isinstance(item, dict) or {"sound", "at"} - set(item) or set(item) - {"sound", "at", "word", "volume", "length"}:
             raise ValueError("« sfx » : chaque son a « sound » et « at », puis « word », « volume » ou « length » au besoin")
         if not finite(item["at"]) or not start <= item["at"] <= end:
             raise ValueError(f"« sfx » : « at » est en secondes de la vidéo source, entre {start} et {end}")
         _effect(item, 0.0)
-        if "word" in item:
-            _word(item, words)
+        if "word" in item and words is not None:
+            _word(item, [word for word in words if start <= word["start"] < end])
     return value
 
 
 def sfx(items, words, start, duration):
     """One effect per sound, anchored to its words."""
-    found = {}
-    for item in items or ():
-        time = {"word": _word(item, words)["id"]} if "word" in item else \
+    found, inside = {}, said(words, start, start + duration)
+    for item in map(_kept, items or ()):
+        time = {"word": _word(item, inside)["id"]} if "word" in item else \
             nearest(words, start, start + duration, round(max(0.0, item["at"] - start), 3))
         key = (item["sound"], item.get("volume", 0), item.get("length"))
         found.setdefault(key, (item, []))[1].append(time)
@@ -50,20 +56,32 @@ def _word(item, words):
         if _bare(word.get("text", word.get("word"))) == _bare(item["word"]):
             return word
     heard = ", ".join(str(word.get("text", word.get("word"))).strip() for word in sorted(near, key=lambda word: word["start"]))
-    raise ValueError(f"« sfx » : « {item['word']} » n'est pas dit vers {item['at']} s. Mots proches : {heard or 'aucun'}")
+    raise ValueError(f"« sfx » : « {item['word']} » n'est pas dit dans le clip vers {item['at']} s. Mots proches : {heard or 'aucun'}")
 
 
 def read_color(value, *folders):
     """Check the colours of a plan. Return them with the full path of their table."""
     if not isinstance(value, dict) or not value:
         raise ValueError('« color » attend un objet, par exemple {"look": "warm"} ou {"contrast": 1.1, "lut": "film.cube"}')
-    value = dict(value)
+    value = _kept(value)
     if "lut" in value:
         found = [Path(folder, str(value["lut"])) for folder in (*folders, "")]
         value["lut"] = str(next((path for path in found if path.is_file()), found[-1]).resolve())
         check_lut(value["lut"])
     colors(value)
     return value
+
+
+def problems(clip, start, end, words, folder):
+    """What is wrong with the sounds and colours of a plan, for the checks made before rendering."""
+    found = []
+    for field, read in (("sfx", lambda value: read_sfx(value, start, end, words)), ("color", lambda value: read_color(value, folder))):
+        if clip.get(field) is not None:
+            try:
+                read(clip[field])
+            except ValueError as error:
+                found.append((field, str(error)))
+    return found
 
 
 def colors(value):

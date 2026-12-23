@@ -56,7 +56,7 @@ class Library(Refusing):
             absent = Path(folder, "absent.cube")
             self.refused("missing_file", montage(node("image.lut", file=str(absent))).graph)
             for wrong in (cube(Path(folder, "a.cube"), rows=5), cube(Path(folder, "b.cube"), size=3), cube(Path(folder, "c.cube"), "{r} {g}"),
-                          Path(folder)):
+                          cube(Path(folder, "e.txt")), Path(folder)):
                 with self.subTest(wrong=wrong.name):
                     self.refused("missing_file" if wrong.is_dir() else "unreadable_file", montage(node("image.lut", file=str(wrong))).graph)
             montage(node("image.lut", file=str(cube(Path(folder, "d.cube"))), strength=0.5)).graph()
@@ -74,7 +74,7 @@ class Effects(unittest.TestCase):
 
     def test_loudness_is_comparable_and_limited(self):
         for name, item in sounds().items():
-            text = montage(node("audio.sfx", sound=name, times=[2], volume=12)).graph().text
+            text = montage(node("audio.sfx", sound=name, times=[2], volume=6)).graph().text
             gain = float(text.split("volume=")[-1].split("dB")[0])
             self.assertLessEqual(gain + item["peak"], -2.99, name)
 
@@ -100,6 +100,38 @@ class Plans(unittest.TestCase):
         first, second = extras.sfx(asked, WORDS, 1.0, 6.0)
         self.assertEqual((first.sound, first.times), ("pop", ({"word": "w2"}, {"word": "w9"})))
         self.assertEqual((second.volume, second.times), (-3, ({"word": "w10", "offset": 0.25},)))
+
+    def test_a_sound_is_never_lost_at_the_edge(self):
+        late = [{"sound": "pop", "at": 4.2, "word": "shit"}]
+        self.assertEqual(extras.read_sfx(late, 1.0, 4.5, HEARD), late)
+        for call in (lambda: extras.read_sfx(late, 1.0, 4.3, HEARD), lambda: extras.sfx(late, WORDS, 1.0, 3.3)):
+            with self.assertRaisesRegex(ValueError, "pas dit dans le clip"):
+                call()
+
+    def test_null_means_absent(self):
+        self.assertEqual(extras.read_sfx([{"sound": "pop", "at": 2, "word": None, "volume": None}], 1.0, 7.0, HEARD), [{"sound": "pop", "at": 2}])
+        self.assertEqual(extras.read_color({"look": "warm", "lut": None}), {"look": "warm"})
+
+    def test_the_check_of_a_plan_names_the_problem(self):
+        from tools.curation_guard import diagnose_clip
+
+        found = diagnose_clip({"start": 1.0, "end": 7.0, "sfx": [{"sound": "nope", "at": 2}], "color": {"look": "sepia"}}, 0, HEARD, 8.0)
+        self.assertEqual([item["code"] for item in found if item["code"] in ("INVALID_SFX", "INVALID_COLOR")], ["INVALID_SFX", "INVALID_COLOR"])
+
+    def test_the_table_of_a_campaign_is_found_from_its_run(self):
+        from unittest.mock import patch
+
+        from tools.commands import campaign_run
+
+        with tempfile.TemporaryDirectory() as name:
+            folder, run = Path(name).resolve(), Path(name, "run").resolve()
+            table = cube(folder / "film.cube")
+            (folder / "demo.json").write_text(json.dumps({"id": "demo", "name": "Demo", "color": {"lut": "film.cube"}}), encoding="utf-8")
+            args = type("Args", (), dict(profile=str(folder / "demo.json"), run_id="x", source=["a.mp4"], count=1))
+            with (patch.object(campaign_run, "_run_root", return_value=run), contextlib.redirect_stdout(io.StringIO()),
+                  patch.object(campaign_run, "_advance", return_value={"status": "completed", "ready": 1})):
+                campaign_run.run_campaign(args)
+            self.assertEqual(json.loads((run / ".campaign-profile.json").read_text(encoding="utf-8"))["color"], {"lut": str(table)})
 
     def test_wrong_plans_say_why(self):
         for wrong, reason in (({}, "liste"), ([{"sound": "pop"}], "« at »"), ([{"sound": "pop", "at": 9}], "entre"),

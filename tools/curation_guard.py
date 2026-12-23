@@ -49,13 +49,24 @@ WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
 }
 
 
+def _diagnose_extras(clip, clip_index, words, folder):
+    """Sons et couleur demandés par le plan."""
+    if clip.get("sfx") is None and clip.get("color") is None:
+        return []
+    from tools.decide.extras import problems
+
+    return [{"clip_index": clip_index, "code": f"INVALID_{field.upper()}", "field": field, "message": message}
+            for field, message in problems(clip, float(clip["start"]), float(clip["end"]), words, folder)]
+
+
 def diagnose_clip(
     clip: Dict[str, Any],
     clip_index: int,
     words: List[Dict[str, Any]],
     video_duration: float,
     min_duration: float = 0.0,
-    max_duration: float = float("inf")
+    max_duration: float = float("inf"),
+    folder: Path = Path("."),
 ) -> List[Dict[str, Any]]:
     """
     Examine un extrait unique et retourne la liste exacte de toutes ses anomalies.
@@ -295,7 +306,7 @@ def diagnose_clip(
             "message": "Le clip requiert un contexte externe pour être intelligible ; début non autonome."
         })
 
-    return diagnostics
+    return diagnostics + _diagnose_extras(clip, clip_index, words, folder)
 
 
 def validate_curated_plan_strict(
@@ -443,7 +454,7 @@ def validate_curated_plan_strict(
     clips_summary = []
     from tools.editorial_plan import validate_caption_plan
     for idx, clip in enumerate(clips):
-        clip_diags = diagnose_clip(clip, idx, words, duration, min_dur, max_dur)
+        clip_diags = diagnose_clip(clip, idx, words, duration, min_dur, max_dur, base_dir)
         if clip.get("edit_plan"):
             from tools.edit_plan import load_edit_plan
 

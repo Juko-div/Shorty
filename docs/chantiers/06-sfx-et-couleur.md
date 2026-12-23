@@ -57,3 +57,5 @@ Comment choisir la couleur d'un clip ?
 ## Résultats
 
 En cours.
+
+**Première écoute par l'utilisateur, 23 décembre 2026 : sons à revoir.** Déclencheur et souffle entendus mais trop faibles. « Vine boom » inaudible : le clip s'arrête 0,29 s après le mot, soit 29 % de l'énergie du son, surtout dans des graves que la voix couvre. Demandé : des sons fondus dans la vidéo, calés sur leur moment utile, sans gêner la voix. Réglage à faire à partir de vidéos de référence qu'il pense fournir.
