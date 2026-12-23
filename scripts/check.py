@@ -26,7 +26,8 @@ RENDER_TESTS = (
     "test_project_framing", "test_shorty3_integration", "test_shorty3_motion",
     "test_project_long_render", "test_preview_seek",
 )
-SPLIT_TESTS = ("test_media_pipeline", "test_render_references")  # Independent tests, too long for one process.
+# Independent tests, too long for one process.
+SPLIT_TESTS = ("test_media_pipeline", "test_render_references", "test_render_commands")
 WORKERS = 2  # The reference PC has 8 GB of RAM. Two renders at most.
 VIDEO_CODEC_OPTION = re.compile(r"(?:^|\s)-(?:(?:c|codec):v(?::\d+)?|vcodec)(?:\s|$)")
 VALIDATED = re.compile(r"^Validée par l'utilisateur le : \d{1,2}(?:er)? \w+ \d{4}", re.M)

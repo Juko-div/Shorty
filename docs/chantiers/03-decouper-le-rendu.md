@@ -1,6 +1,6 @@
 # Chantier 3 · Découper le rendu autour du montage
 
-Validée par l'utilisateur le : **pas encore validée, ne pas commencer**.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« Oui je valide ! »).
 
 ## But
 
@@ -41,4 +41,4 @@ Le code est transformé sur place, un bloc à la fois. Chaque bloc finit par un 
 
 ## Résultats
 
-Pas commencé.
+En cours.
