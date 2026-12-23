@@ -1,8 +1,9 @@
 import argparse
 import unittest
 
-from tools.clip_fx import add_options, cues, options, pixel_filter
+from tools.clip_fx import add_options, cues, options
 from tools.engine.capabilities import node
+from tools.engine.capabilities.intro_pixel import pixel_filter
 from tools.engine.graph import Graph
 from tools.podcast_sfx import podcast_sfx_cues
 

@@ -10,21 +10,16 @@ from uuid import uuid4
 from pathlib import Path
 from typing import Optional, List
 
-from tools.decide import sound
+from tools.decide import dressing, sound
 from tools.engine.graph import Graph
 from tools.ffmpeg import encode, get_video_metadata, get_optimal_encoder
 from tools.reframer import get_smart_reframing_filter
-from tools.title import create_title_overlay
-from tools.engine.render_plan import effective_title
 from tools.ffmpeg import SOURCE_AUDIO_FILTER
 from tools.subtitles import generate_subtitles_ass
 from tools.editorial_plan import EDITORIAL_STYLES, KINETIC_STYLES, MOTION_STYLES
 from tools.boundary import load_all_words, snap_short_boundaries
 from tools.bleeper import is_profanity, mask_profane_word
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT, SUBTITLE_TEMPLATES
-
-
-SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
 
 
 def _compose_ass(input_stream: str, output_label: str, ass_filters: list[str], caption_enable: str) -> str:
@@ -259,132 +254,20 @@ def cut_and_reframe(
         graph.add(base_filter.replace("[0:v]", graph.source()).replace("[v]", "[base]"))
         graph.video = "[base]"
 
-    # 1b. Étalonnage & Filtres Vidéo (Exposition, Netteté, Filtres personnalisés)
-    video_filters = []
-    if exposure is not None and exposure != 0.0:
-        video_filters.append(f"exposure={exposure:.2f}")
-    if sharpen:
-        amount = 0.8 if isinstance(sharpen, bool) else float(sharpen)
-        video_filters.append(f"unsharp=5:5:{amount:.2f}:5:5:0.0")
-    if video_filter and str(video_filter).strip():
-        video_filters.append(str(video_filter).strip())
-
-    if video_filters:
-        combined_vf = ",".join(video_filters)
-        graph.image(combined_vf)
-        print(f"[Shorty Cutter] 🎨 Étalonnage vidéo actif : {combined_vf}")
-
-    from tools.clip_fx import FLASH_DURATION, flash_geometry, make_flash, pixel_filter
-
+    # 2. Habillage
     flash_path = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba") if intro == "flash" else None
-
-    if intro == "pixel":
-        graph.picture(f"{graph.video}{pixel_filter()}", "opened")
-    elif intro == "flash":
-        frame_w, frame_h = 1080, 1080 if mode.lower() in SQUARE_MODES else CANVAS_HEIGHT
-        try:
-            geometry = flash_geometry(frame_w, frame_h, meta.get("fps"))
-            visible = make_flash(flash_path, graph.inputs, graph.text, graph.video, start_time, duration, geometry)
-        except Exception as error:
-            print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
-            visible = False
-        if visible:
-            white = graph.input("-f", "rawvideo", "-pixel_format", "rgba", "-video_size", f"{geometry[0]}x{geometry[1]}",
-                                "-framerate", str(geometry[2]), "-i", str(flash_path))
-            under = graph.video
-            graph.picture(
-                f"[{white}:v]scale={frame_w}:{frame_h}:flags=bilinear,format=yuva420p[white];"
-                f"{under}[white]overlay=eof_action=pass:repeatlast=0:enable='lt(t,{FLASH_DURATION})'", "opened")
-        else:
-            print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
-            intro = "none"
-
-    # 2. Titre d'accroche (Hook Headline Overlay)
-    overlay_png_path = None
-
-    is_square = mode.lower() in SQUARE_MODES
-    canvas_w = 1080
-    canvas_h = 1080 if is_square else CANVAS_HEIGHT
-
-    enable_title, title_duration = effective_title(mode, enable_title, title_duration)
-
-    if enable_title and hook_title and hook_title.strip():
-        slug = final_output.stem
-        overlay_png_path = DEFAULT_TEMP_DIR / f"title_{slug}_{render_id}.png"
-        resolved_title_font = title_font
-        if not resolved_title_font and (str(sub_template).startswith("advercase") or "advercase" in str(sub_template).lower()):
-            adv_font = Path("assets/fonts/Advercase-Bold.otf")
-            if adv_font.exists():
-                resolved_title_font = adv_font
-        create_title_overlay(
-            title_text=hook_title,
-            output_png=overlay_png_path,
-            layout_mode=mode,
-            canvas_w=canvas_w,
-            canvas_h=canvas_h,
-            guest_text=guest_name,
-            keywords=title_keywords,
-            with_box=False if is_square else None,
-            font_path=resolved_title_font
-        )
-        title = graph.input("-loop", "1", "-i", str(overlay_png_path.resolve()))
-        if title_duration and title_duration > 0:
-            graph.picture(f"{graph.video}[{title}:v]overlay=0:0:enable='between(t,0,{title_duration:.2f})':shortest=1",
-                          "with_title")
-        else:
-            graph.picture(f"{graph.video}[{title}:v]overlay=0:0:shortest=1", "with_title")
-
-    # 2b. Watermark / Logo de marque (Sponsor, Whop, LADbible, etc.)
-    if watermark_path and os.path.exists(str(watermark_path)):
-        wm_path = Path(watermark_path).resolve()
-        logo = graph.input("-loop", "1", "-i", str(wm_path))
-        
-        wm_cfg = watermark_config or {}
-        scale_w = wm_cfg.get("scale_width", 200)
-        pos = wm_cfg.get("position", "bottom_left")
-        margin_x = wm_cfg.get("margin_x", 40)
-        margin_y = wm_cfg.get("margin_y", 260)
-        
-        if pos == "bottom_left":
-            ov_pos = f"{margin_x}:H-h-{margin_y}"
-        elif pos == "bottom_right":
-            ov_pos = f"W-w-{margin_x}:H-h-{margin_y}"
-        elif pos == "top_left":
-            ov_pos = f"{margin_x}:{margin_y}"
-        elif pos == "top_right":
-            ov_pos = f"W-w-{margin_x}:{margin_y}"
-        else:
-            ov_pos = f"{margin_x}:H-h-{margin_y}"
-
-        under = graph.video
-        graph.picture(f"[{logo}:v]scale={scale_w}:-1[wm];{under}[wm]overlay={ov_pos}:shortest=1", "with_wm")
-
-    # 2c. Carton / Overlay CTA de fin de campagne (ex: "Full Show on YouTube @...")
-    if end_cta:
-        cta_cfg = end_cta if isinstance(end_cta, dict) else {"file": str(end_cta)}
-        cta_file = cta_cfg.get("file")
-        if cta_file and os.path.exists(str(cta_file)):
-            cta_path = Path(cta_file).resolve()
-            cta_dur = float(cta_cfg.get("duration", 3.0))
-            cta_start = max(0.0, duration - cta_dur)
-            cta_scale_w = int(cta_cfg.get("scale_width", 760))
-            cta_margin_y = int(cta_cfg.get("margin_y", 230))
-            cta_pos = cta_cfg.get("position", "bottom_center")
-            if cta_pos == "center":
-                cta_ov = "(W-w)/2:(H-h)/2"
-            elif cta_pos == "top_center":
-                cta_ov = f"(W-w)/2:{cta_margin_y}"
-            else:
-                cta_ov = f"(W-w)/2:H-h-{cta_margin_y}"
-            card = graph.input("-loop", "1", "-i", str(cta_path))
-            crop = cta_cfg.get("vertical_crop")
-            crop_filter = f"crop=iw:ih*{crop[1]}:0:ih*{crop[0]}," if crop else ""
-            under = graph.video
-            graph.picture(
-                f"[{card}:v]{crop_filter}scale={cta_scale_w}:-1[cta];"
-                f"{under}[cta]overlay={cta_ov}:enable='gte(t,{cta_start:.2f})':shortest=1", "with_cta"
-            )
-            print(f"[Shorty Cutter] 📣 End CTA actif : {cta_path.name} (de {cta_start:.2f}s à {duration:.2f}s)")
+    for effect in dressing.colour(exposure, sharpen, video_filter):
+        effect.compile(graph)
+    opened = dressing.opening(intro, graph, start_time, duration, mode, meta.get("fps"), flash_path)
+    if not opened:
+        intro = "none"
+    overlay_png_path = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
+    titled = dressing.title(hook_title, overlay_png_path, mode, enabled=enable_title, duration=title_duration,
+                            guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
+    for effect in [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
+                   *dressing.end_card(end_cta, duration)]:
+        effect.compile(graph)
+    canvas_w, canvas_h = dressing.canvas(mode)
 
     # 3. Sous-titres dynamiques (ASS, Éditoriaux, Kinetic ou Motion B-Roll)
     ass_path = None
@@ -538,7 +421,7 @@ def cut_and_reframe(
                 starts.extend(float(scene["start"]) for scene in plan.get("scenes", []))
             starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
         for effect in sound.accents(
-            starts, duration, intro=intro, intro_sound=intro_sound, text_sfx=text_sfx, title=bool(overlay_png_path),
+            starts, duration, intro=intro, intro_sound=intro_sound, text_sfx=text_sfx, title=bool(titled),
             podcast=podcast_sfx and not flash_path and intro == "none" and text_sfx == "none", edit_plan=edit_plan,
         ):
             effect.compile(graph)
@@ -580,8 +463,7 @@ def cut_and_reframe(
         if temp_part_path is not None and temp_part_path.exists():
             temp_part_path.unlink(missing_ok=True)
         if not keep_intermediates:
-            if overlay_png_path and overlay_png_path.exists():
-                overlay_png_path.unlink(missing_ok=True)
+            overlay_png_path.unlink(missing_ok=True)
             if montage_ass:
                 montage_ass.unlink(missing_ok=True)
             if ass_path and ass_path.exists():

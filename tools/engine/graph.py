@@ -80,6 +80,10 @@ class Graph:
         self._sound.append(filters + self.audio)
 
     @property
-    def text(self):
+    def picture_text(self):
         self.video  # Write the pending filters.
-        return ";".join(self._picture + self._sound)
+        return ";".join(self._picture)
+
+    @property
+    def text(self):
+        return ";".join(filter(None, [self.picture_text, *self._sound]))

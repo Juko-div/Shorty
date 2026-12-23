@@ -4,6 +4,8 @@ import argparse
 import subprocess
 from functools import lru_cache
 
+from tools.engine.capabilities.intro_flash import DURATION as FLASH_DURATION
+from tools.engine.capabilities.intro_pixel import DURATION as PIXEL_DURATION
 from tools.podcast_sfx import ASSET_DIR, cue
 
 INTROS = ("none", "flash", "pixel")
@@ -66,20 +68,6 @@ def resolve_options(defaults, clip=None):
     if result["intro"] not in INTROS or type(result["intro_sound"]) is not bool:
         raise ValueError("Options d’ouverture ou de son invalides.")
     return result
-
-
-FLASH_DURATION = 0.60
-PIXEL_DURATION = 0.72
-
-
-def pixel_filter():
-    # Long first steps let the mosaic register, then accelerate towards detail.
-    sizes = (96, 72, 52, 36, 24, 16, 10, 6, 4)
-    edges = (0, 0.11, 0.21, 0.30, 0.39, 0.47, 0.54, 0.61, 0.67, PIXEL_DURATION)
-    return ",".join(
-        f"pixelize=w={size}:h={size}:enable='gte(t,{edges[i]:.2f})*lt(t,{edges[i + 1]:.2f})'"
-        for i, size in enumerate(sizes)
-    )
 
 
 def flash_strength(t):
@@ -206,7 +194,7 @@ def portrait_alpha(frame, session, modnet):
     return cv2.resize(np.clip((alpha - 0.2) / 0.65, 0, 1), (w, h))
 
 
-def make_flash(path, inputs, graph, stream, start, duration, geometry=(360, 640, 30)):
+def make_flash(path, graph, start, duration, geometry):
     """Match the composed opening before titles, including all visible silhouettes."""
     import math
 
@@ -224,11 +212,11 @@ def make_flash(path, inputs, graph, stream, start, duration, geometry=(360, 640,
         f"{start:.3f}",
         "-t",
         str(min(FLASH_DURATION + 0.12, duration)),
-        *inputs,
+        *graph.inputs,
         "-filter_complex_threads",
         "2",
         "-filter_complex",
-        f"{graph};{stream}fps={fps},scale={w}:{h}[thumb]",
+        f"{graph.picture_text};{graph.video}fps={fps},scale={w}:{h}[thumb]",
         "-map",
         "[thumb]",
         "-frames:v",
