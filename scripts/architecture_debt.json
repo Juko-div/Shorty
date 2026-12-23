@@ -1,14 +1,12 @@
 {
   "argument_parsers": [
-    "tools/cli.py",
-    "tools/commands/campaign_run.py"
+    "tools/cli.py"
   ],
   "encoders": [
     "tools/ffmpeg.py",
     "tools/podcast.py"
   ],
   "long_functions": {
-    "tools/cli.py:_run_batch": 277,
     "tools/cli.py:build_parser": 393,
     "tools/curation_guard.py:validate_curated_plan_strict": 283,
     "tools/editorial_subtitles.py:get_frame_elements": 441,
@@ -20,7 +18,7 @@
     "tools/subtitles.py:generate_subtitles_ass": 488,
     "tools/title.py:create_title_overlay": 415
   },
-  "tests": 164,
+  "tests": 165,
   "tests_removed_with_agreement": {
     "docs/chantiers/07-moteur-unique.md": 83
   }

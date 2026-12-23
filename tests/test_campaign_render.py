@@ -65,10 +65,27 @@ class CampaignRenderTests(unittest.TestCase):
             self.assertFalse(mock.call_args.kwargs["align"])
             self.assertFalse(mock.call_args.kwargs["captions"])
 
+    def test_a_request_has_the_defaults_of_its_command(self):
+        """A campaign and the command line must not drift apart."""
+        from dataclasses import fields
+
+        from tools.batch import BatchRequest
+        from tools.cli import build_parser
+        from tools.commands.curate import AnalysisRequest
+
+        for request, argv, internal in (
+                (BatchRequest("v", "c"), ["batch", "v", "--clips", "c"], {"prefix", "lang", "campaign_run", "retry_exports", "duration_blocked"}),
+                (AnalysisRequest("v"), ["analyze", "v"], {"curation_directory"})):
+            parsed = vars(build_parser().parse_args(argv))
+            names = {item.name for item in fields(request)}
+            with self.subTest(command=argv[0]):
+                self.assertEqual({name: getattr(request, name) for name in names - internal}, {name: parsed[name] for name in names - internal})
+                self.assertEqual(set(parsed) - names - {"command", "func", "no_gemini"}, set())
+
     def test_campaign_never_publishes_after_manifest_failure(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from tools import cli
+        from tools import batch as batches
 
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -78,20 +95,16 @@ class CampaignRenderTests(unittest.TestCase):
             plan.write_text("{}", encoding="utf8")
             transcript = root / "transcript.json"
             transcript.write_text("{}", encoding="utf8")
-            args = cli.build_parser().parse_args([
-                "batch", str(source), "--clips", str(plan), "--out-dir", directory,
-                "--no-title", "--no-subs", "--encoder", "cpu",
-            ])
-            args.campaign_run = True
-            args.prefix = "case"
+            request = batches.BatchRequest(str(source), str(plan), out_dir=directory, prefix="case", no_title=True, no_subs=True,
+                                           encoder="cpu", campaign_run=True)
             clips = [dict(start=0, end=1, caption="caption", hook_title="Title")]
-            with patch.object(cli, "get_video_metadata", return_value=None), patch.object(
-                cli, "check_and_clean_on_video_switch"
+            with patch.object(batches, "get_video_metadata", return_value=None), patch.object(
+                batches, "check_and_clean_on_video_switch"
             ), patch("tools.curation.load_curated_plan", return_value=(clips, transcript)), patch(
                 "tools.manifest.render_library_digest", return_value="library"
-            ), patch.object(cli, "cut_and_reframe"), patch(
+            ), patch.object(batches, "cut_and_reframe"), patch(
                 "tools.manifest.write_export_manifest", side_effect=OSError("disk full")
             ), patch("traceback.print_exc"):
-                result = args.func(args)
+                result = batches.render_batch(request)
             self.assertIn(1, result["render_errors"])
             self.assertEqual(result["records"], [])

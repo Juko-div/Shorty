@@ -75,11 +75,11 @@ def _integrity_retries(qa_codes):
 
 
 def _advance(job, folder, profile, target, persist):
-    from tools.cli import build_parser, write_batch_publication
-    from tools.curation import autofix_curated_plan, load_curated_plan
+    from tools.batch import BatchRequest, render_batch, write_batch_publication
+    from tools.commands.curate import AnalysisRequest, cmd_analyze
+    from tools.curation import autofix_curated_plan, load_curated_plan, prepare_captions_handoff
     from tools.manifest import get_cached_file_digest
 
-    command = build_parser()
     campaign = profile["_file_path"]
     pack = folder / "curation"
     plan = pack / "plan.json"
@@ -94,9 +94,7 @@ def _advance(job, folder, profile, target, persist):
 
     if not (pack / "request.json").is_file():
         _set_stage(job, "analysis", persist)
-        args = command.parse_args(["analyze", video, "--campaign", campaign, "--count", str(target)])
-        args.curation_directory = pack
-        args.func(args)
+        cmd_analyze(AnalysisRequest(video, campaign=campaign, count=target, curation_directory=pack))
     curation_request = {
         "status": "curation_requested", "prompt": str(pack / "curator_prompt.md"),
         "view": str(pack / "curation_view.md"), "request": str(pack / "request.json"),
@@ -148,9 +146,7 @@ def _advance(job, folder, profile, target, persist):
         aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
                    "editorial_hybrid": "editorial", "editorial_cinema": "editorial", "motion_broll": "motion", "broll": "motion", "typo_broll": "motion"}
         _set_stage(job, "captions", persist)
-        args = command.parse_args(["prepare-captions", str(plan), "--video", video,
-                                   "--style", aliases.get(style, style), "--json"])
-        result = args.func(args)
+        result = prepare_captions_handoff(plan, video, style=aliases.get(style, style))
         return {"status": "captions_requested", "prompt": result["director_prompt_path"],
                 "plan": str(plan)}
 
@@ -168,13 +164,9 @@ def _advance(job, folder, profile, target, persist):
         if clip_bounds[name] in previous_duration_rejections:
             duration_blocked[i] = previous_duration_rejections[clip_bounds[name]]
     _set_stage(job, "render", persist)
-    args = command.parse_args(["batch", video, "--campaign", campaign, "--clips", str(plan),
-                               "--out-dir", str(output), "--workers", "1", "--skip-existing"])
-    args.campaign_run = True
-    args.retry_exports = retry_exports
-    args.duration_blocked = duration_blocked
-    args.prefix = folder.name
-    batch = args.func(args)
+    request = BatchRequest(video, str(plan), campaign=campaign, out_dir=str(output), prefix=folder.name, workers=1, skip_existing=True,
+                           campaign_run=True, retry_exports=retry_exports, duration_blocked=duration_blocked)
+    batch = render_batch(request)
     rendered = {Path(item["file"]).name: item for item in batch["records"]}
     render_errors = {f"{folder.name}_{i:03d}.mp4": error for i, error in batch["render_errors"].items()}
     expected = {f"{folder.name}_{i:03d}.mp4" for i in range(1, len(clips) + 1)}
@@ -183,11 +175,11 @@ def _advance(job, folder, profile, target, persist):
     report = audit_exports_folder(
         output, campaign, include_names=expected & rendered.keys(),
         captions_for_qa={name: item["caption"] for name, item in rendered.items()},
-        expected_mode=args.mode,
+        expected_mode=request.mode,
         probe_cache=output / ".manifests" / "probes",
     )
     ready = {item["name"] for item in report["clips"] if item["passed"]}
-    write_batch_publication(output, batch["title"], Path(video).stem, args.mode, args.sub_template,
+    write_batch_publication(output, batch["title"], Path(video).stem, request.mode, request.sub_template,
                             [item for name, item in rendered.items() if name in ready])
     qa_errors = {**blocked_names, **{item["name"]: item["errors"] for item in report["clips"] if not item["passed"]}}
     # A blocked clip was not rendered again: its recorded duration rejection still applies.

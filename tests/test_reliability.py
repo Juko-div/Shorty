@@ -6,7 +6,6 @@ import sys
 import tempfile
 import time
 import unittest
-from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -138,11 +137,10 @@ class ErrorCodes(Folder):
         def render(args):
             batches.append(args)
             return {"records": [{"file": name, "caption": ""} for name in clips], "render_errors": {}, "title": "t"}
-        parser = Namespace(parse_args=lambda _: Namespace(func=render, mode="full", sub_template="simple"))
         plan = [{"start": 10.0 * i, "end": 10.0 * i + 5} for i in range(len(clips))]
         report = {"clips": [{"name": name, "passed": not codes, "errors": ["Reworded message"] * len(codes),
                              "error_codes": codes} for name, codes in clips.items()]}
-        with (patch("tools.cli.build_parser", return_value=parser), patch("tools.cli.write_batch_publication"),
+        with (patch("tools.batch.render_batch", render), patch("tools.batch.write_batch_publication"),
               patch("tools.manifest.get_cached_file_digest", return_value="x"),
               patch("tools.curation.autofix_curated_plan", return_value={"valid_after_fix": True}),
               patch("tools.curation.load_curated_plan", return_value=(plan, None)),

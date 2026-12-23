@@ -9,7 +9,7 @@ import time
 from unittest.mock import patch
 
 from bench_media import inspect_media
-from tools import cli
+from tools import batch, cli
 from tools.manifest import get_manifest_path
 from tools.qa import audit_export_clip
 
@@ -44,15 +44,15 @@ def main():
     stats = {}
     with (root / "run.log").open("w", encoding="utf8") as log, contextlib.redirect_stdout(log):
         for step in ("render", "resume"):
-            options = cli.build_parser().parse_args(command)
+            options = batch.BatchRequest.read(cli.build_parser().parse_args(command))
             options.campaign_run = True
             options.prefix = source.name
             t = time.perf_counter()
             # Never clean the user's temp directory during a benchmark.
-            with patch.object(cli, "check_and_clean_on_video_switch"), patch.object(
-                cli, "cut_and_reframe", wraps=cli.cut_and_reframe
+            with patch.object(batch, "check_and_clean_on_video_switch"), patch.object(
+                batch, "cut_and_reframe", wraps=batch.cut_and_reframe
             ) as cutter:
-                result = options.func(options)
+                result = batch.render_batch(options)
             stats[step] = round(time.perf_counter() - t, 3)
             if result["render_errors"] or cutter.call_count != int(step == "render"):
                 raise RuntimeError(f"Unexpected batch result. See {log.name}")

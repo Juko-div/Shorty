@@ -7,8 +7,9 @@ import sys
 import json
 import math
 from contextlib import nullcontext, redirect_stdout
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 
 from config import (
     DEFAULT_OUTPUT_DIR,
@@ -195,8 +196,28 @@ def cmd_auto(args):
     cli._prepare_agent_curation(args, video_path, transcript_data)
 
 
+@dataclass
+class AnalysisRequest:
+    """Passage à préparer pour la curation, avec les valeurs par défaut de la commande `analyze`."""
+    video: str
+    campaign: Optional[str] = None
+    count: int = 25
+    curation_directory: Optional[Path] = None
+    genre: str = "auto"
+    min_duration: Optional[float] = None
+    max_duration: Optional[float] = None
+    model: str = DEFAULT_WHISPER_MODEL
+    beam_size: int = DEFAULT_WHISPER_BEAM_SIZE
+    use_yt_subs: bool = False
+    prompt: Optional[str] = None
+    lang: Optional[str] = None
+    framing_focus: Optional[str] = None
+    heuristic_hints: bool = False
+    json: bool = False
+
+
 def cmd_analyze(args):
-    """Prépare le transcript local et le pack de délégation sous-agent."""
+    """Prépare le transcript local et le pack de délégation sous-agent. Accepte aussi une AnalysisRequest."""
     import tools.cli as cli
 
     campaign = load_campaign_profile(args.campaign) if getattr(args, "campaign", None) else None

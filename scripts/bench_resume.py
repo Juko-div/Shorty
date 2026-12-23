@@ -10,7 +10,7 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from bench_campaign import cli, peak_mib
+from bench_campaign import batch, cli, peak_mib
 from tools import campaign_render, cutter
 from tools.manifest import get_manifest_path
 from tools.qa import audit_export_clip
@@ -55,7 +55,7 @@ def snapshot(exports):
 
 def run_phase(command, exports, interrupt=False):
     calls = []
-    real_cut = cli.cut_and_reframe
+    real_cut = batch.cut_and_reframe
     real_prepare = campaign_render.prepare
 
     def track_cut(**kwargs):
@@ -70,17 +70,17 @@ def run_phase(command, exports, interrupt=False):
             raise BenchmarkInterruption
         return real_prepare(*args, **kwargs)
 
-    options = cli.build_parser().parse_args(command)
+    options = batch.BatchRequest.read(cli.build_parser().parse_args(command))
     options.campaign_run = True
     started = time.perf_counter()
     result = None
-    with patch.object(cli, "check_and_clean_on_video_switch"), patch.object(
+    with patch.object(batch, "check_and_clean_on_video_switch"), patch.object(
         cutter, "DEFAULT_TEMP_DIR", exports.parent
-    ), patch.object(cli, "cut_and_reframe", track_cut), patch.object(
+    ), patch.object(batch, "cut_and_reframe", track_cut), patch.object(
         campaign_render, "prepare", side_effect=track_prepare
     ) as preparation:
         try:
-            result = options.func(options)
+            result = batch.render_batch(options)
         except BenchmarkInterruption:
             if not interrupt:
                 raise
@@ -93,7 +93,7 @@ def main():
     parser.add_argument("video", type=Path)
     parser.add_argument("json3", type=Path)
     args = parser.parse_args()
-    previews = cli.DEFAULT_PREVIEWS_DIR.resolve()
+    previews = batch.DEFAULT_PREVIEWS_DIR.resolve()
     previews.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="shorty-resume-", dir=previews))
     print(root, flush=True)

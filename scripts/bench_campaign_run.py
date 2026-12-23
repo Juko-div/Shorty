@@ -9,7 +9,7 @@ import time
 from unittest.mock import patch
 
 from bench_resume import digest, write_json
-from tools import campaign_render, cli, cutter, downloader
+from tools import batch as batches, campaign_render, cli, cutter, downloader
 from tools.commands import campaign_run, curate
 from tools.curation import autofix_curated_plan, load_curated_plan
 from tools.ffmpeg import run_ffmpeg
@@ -87,7 +87,7 @@ def snapshot(exports):
 
 def run_phase(args, exports, phase):
     calls, failures, results = [], [], []
-    real_cut, real_prepare = cli.cut_and_reframe, campaign_render.prepare
+    real_cut, real_prepare = batches.cut_and_reframe, campaign_render.prepare
     real_replace, real_qa = Path.replace, campaign_run.audit_exports_folder
     proof_path = get_manifest_path(exports / THIRD, create=False)
 
@@ -119,7 +119,7 @@ def run_phase(args, exports, phase):
 
     stdout = io.StringIO()
     start, code = time.perf_counter(), 0
-    with (redirect_stdout(stdout), patch.object(cli, "cut_and_reframe", cut),
+    with (redirect_stdout(stdout), patch.object(batches, "cut_and_reframe", cut),
           patch.object(campaign_render, "prepare", prepare), patch.object(Path, "replace", replace),
           patch.object(campaign_run, "audit_exports_folder", qa)):
         try:
@@ -207,7 +207,7 @@ def main(argv=None):
     work.mkdir()
     source, transcript, profile = fixture(root)
     source_digest, transcript_digest = digest(source), digest(transcript)
-    real_batch = cli.cmd_batch
+    real_batch = batches.render_batch
 
     def supplied(*, video_path, output_json, **kwargs):
         if Path(video_path).resolve() != source or Path(output_json).resolve().parent != work:
@@ -230,10 +230,10 @@ def main(argv=None):
         return run_phase(arguments, exports, name)
 
     with (patch.object(cli, "check_and_clean_on_video_switch"),
-          patch.object(cutter, "DEFAULT_TEMP_DIR", work), patch.object(cli, "DEFAULT_TEMP_DIR", work),
+          patch.object(cutter, "DEFAULT_TEMP_DIR", work), patch.object(cli, "DEFAULT_TEMP_DIR", work), patch.object(batches, "DEFAULT_TEMP_DIR", work),
           patch.object(curate, "DEFAULT_TEMP_DIR", work), patch.object(cli, "process_video_to_transcript", supplied),
           patch.object(downloader, "download_youtube_video", blocked_download),
-          patch.object(cli, "download_youtube_video", blocked_download), patch.object(cli, "cmd_batch", batch)):
+          patch.object(cli, "download_youtube_video", blocked_download), patch.object(batches, "render_batch", batch), patch.object(batches, "check_and_clean_on_video_switch")):
         handoff = phase("handoff", "--source", str(source), "--count", "3")
         response = handoff["result"]
         if not response or response["status"] != "awaiting_decisions":
