@@ -159,6 +159,8 @@ def _clip_tool(description, required, optional):
         "clip": {"type": "string", "description": "Path of a rendered MP4, or of a version already corrected."},
         "start": {"type": "number", "minimum": 0, "description": "Start of an excerpt with sound, in seconds of the clip."},
         "duration": {"type": "number", "exclusiveMinimum": 0, "description": "Length of the excerpt in seconds."},
+        "at": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0},
+               "description": "Moments of the pictures, in seconds of the clip. Chosen from the corrections without it."},
         "edits": {"type": "array", "minItems": 1, "description": "Corrections, applied in order.", "items": {"oneOf": [{
             "type": "object", "description": text, "additionalProperties": False,
             "required": ["action", *(name for name in fields if not name.endswith("*"))],
@@ -182,7 +184,7 @@ CLIP_TOOLS = {
         "in the source, and versions already corrected.", ["clip"], []),
     "clip-preview": _clip_tool(
         "See a clip, with or without corrections, before rendering: pictures where the corrections show, or an excerpt "
-        "with sound when start or duration is given. Creates no version.", ["clip"], ["edits", "start", "duration"]),
+        "with sound when start or duration is given. Creates no version.", ["clip"], ["edits", "at", "start", "duration"]),
     "clip-edit": _clip_tool(
         "Correct a rendered clip without analysing it again. Renders a new version beside it and never changes the "
         "old one. Errors have a stable code.", ["clip", "edits"], []),
@@ -199,8 +201,8 @@ def _clip(name, args):
         from tools.engine.errors import EngineError
 
         try:
-            fields = {key: kind["type"] for key, kind in schema["properties"].items() if key != "edits"}
-            scalars = {key: value for key, value in args.items() if key != "edits" or "edits" not in schema["properties"]}
+            fields = {key: kind["type"] for key, kind in schema["properties"].items() if kind["type"] != "array"}
+            scalars = {key: value for key, value in args.items() if key in fields or key not in schema["properties"]}
             validate_fields(scalars, [key for key in schema["required"] if key != "edits"], fields)
             if "edits" in schema["required"] and "edits" not in args:
                 raise ValueError("Missing arguments: edits")

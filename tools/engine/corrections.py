@@ -6,7 +6,7 @@ from numbers import Real
 from .capabilities import freeze, moments_of, node, place, read, thaw, words_of
 from .errors import EngineError
 from .montage import Montage
-from .settings import Clock, Prepared, shown
+from .settings import Prepared, finite, shown
 
 # Fields of each correction. A star marks those that can be left out.
 ACTIONS = {
@@ -81,8 +81,8 @@ class _Work:
         self.touched, self.lost, self.warnings = [], [], []
 
     def apply(self, edit):
-        if not isinstance(edit, Mapping) or edit.get("action") not in ACTIONS:
-            name = edit.get("action") if isinstance(edit, Mapping) else edit
+        name = edit.get("action") if isinstance(edit, Mapping) else edit
+        if not isinstance(edit, Mapping) or not isinstance(name, str) or name not in ACTIONS:
             raise EngineError("unknown_action", f"Unknown correction: {shown(name)}", allowed=list(ACTIONS))
         action = edit["action"]
         optional = {name.rstrip("*"): name.endswith("*") for name in ACTIONS[action][0]}
@@ -103,10 +103,12 @@ class _Work:
     def _set_word(self, word, text):
         if not isinstance(text, str) or not text.strip():
             raise EngineError("invalid_edit", "set-word: « text » cannot be empty", word=word)
-        montage, text = self.montage, text.strip()
+        if set(text) & set("{}\\"):  # They are commands in a subtitle file.
+            raise EngineError("invalid_edit", "set-word: « text » cannot hold {, } or \\", word=word)
+        montage, text = self.montage, " ".join(text.split())
         old = next((item for item in montage.words if item["id"] == word), None)
         if old is None:
-            raise EngineError("unknown_word", f"Unknown word: {shown(word)}", word=word)
+            raise EngineError("unknown_word", f"Unknown word: {shown(word)}. The words and their ids are listed by show", word=word)
         captions, drawn = montage.captions, False
         if captions and captions.plan:
             start = (montage.passage or (montage.start,))[0]
@@ -161,7 +163,7 @@ class _Work:
         if start is None and end is None:
             raise EngineError("invalid_edit", "move-cut: give « start », « end » or both")
         start, end = montage.start if start is None else start, montage.end if end is None else end
-        if not all(isinstance(value, Real) and not isinstance(value, bool) for value in (start, end)):
+        if not finite(start) or not finite(end):
             raise EngineError("invalid_cut", "move-cut: expected seconds")
         duration = round(end - start, 6)
         try:
@@ -171,7 +173,7 @@ class _Work:
                 raise
             wider, warnings = self.widen(montage, start, end)
             self.warnings += warnings
-            recut = wider.recut(start, duration)
+            recut = wider.recut(start, round(min(end, wider.known[1]) - start, 6))  # The source may end just before.
         self.montage = recut.montage
         self.lost += recut.lost
         self.touched.append(("cut", None))

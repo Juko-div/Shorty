@@ -2,17 +2,22 @@
 import hashlib
 import json
 import re
+import shutil
 import sys
 import time
+import traceback
 from contextlib import redirect_stdout
 from pathlib import Path
 from uuid import uuid4
+
+from filelock import FileLock
 
 from config import DEFAULT_TEMP_DIR
 from tools.decide.widen import widen
 from tools.engine.capabilities import files_of
 from tools.engine.corrections import correct, named, settings_of
 from tools.engine.errors import EngineError
+from tools.engine.settings import finite
 from tools.manifest import get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest, write_json
 
 FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
@@ -38,11 +43,11 @@ def _readable(effect):
     """Réglages d'un effet, sans recopier les mots, déjà listés avec leur identifiant."""
     settings = settings_of(effect)
     if effect.type == "captions.written" and "corrected" in settings:
-        settings["corrected"] = f"{len(settings['corrected'])} words, to change with set-word"
+        settings["corrected"] = "Words of this clip, to change with set-word"
     return settings
 
 
-def preview(clip, edits=None, start=None, duration=None):
+def preview(clip, edits=None, start=None, duration=None, at=None):
     """Images aux moments touchés par les corrections, ou court extrait avec le son. Ne crée aucune version."""
     from tools.render import preview as draw
 
@@ -60,13 +65,21 @@ def preview(clip, edits=None, start=None, duration=None):
         excerpt = (begin, length)
     else:
         moments = result.moments if result else ()
+        if at is not None:
+            if not isinstance(at, (list, tuple)) or not at or not all(finite(time) and 0 <= time < montage.duration for time in at):
+                raise EngineError("invalid_cut", f"« at » : liste d'instants entre 0 et {montage.duration:.3f} s", allowed=[0, montage.duration])
+            moments = tuple(sorted({round(min(time, max(0.0, montage.duration - 0.1)), 2) for time in at}))
         moments = moments or tuple(round(montage.duration * part, 2) for part in (0.1, 0.5, 0.9))
         if len(moments) > MOST_PICTURES:
             step = (len(moments) - 1) / (MOST_PICTURES - 1)
             moments = tuple(moments[round(index * step)] for index in range(MOST_PICTURES))
     folder = DEFAULT_TEMP_DIR / "clip_previews" / uuid4().hex[:12]
     folder.mkdir(parents=True)
-    files = draw(montage, folder, moments, excerpt)
+    try:
+        files = draw(montage, folder, moments, excerpt)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return {"clip": str(Path(clip).resolve()), "duration": round(montage.duration, 3), "files": [str(path.resolve()) for path in files],
             **({"excerpt": list(excerpt)} if excerpt else {"moments": list(moments)}), **_notes(result)}
 
@@ -172,10 +185,14 @@ def _write_manifest(clip, output, montage, edits):
         return []
     # Le contrôle qualité et la publication lisent les légendes d'un dossier dans ce fichier.
     listed = output.parent / ".manifests" / "captions_ready_to_post.json"
-    entries = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else []
     entry = {"index": metadata.get("index"), "slug": output.stem, "title": metadata["title"], "file": str(output),
              "caption": metadata["caption"]}
-    write_json(listed, [*(item for item in entries if item.get("slug") != output.stem), entry])
+    try:
+        with FileLock(str(listed.with_suffix(".lock")), timeout=30):  # Deux corrections peuvent finir ensemble.
+            entries = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else []
+            write_json(listed, [*(item for item in entries if item.get("slug") != output.stem), entry])
+    except (OSError, ValueError) as error:  # Le clip est bon : il reste.
+        return [f"The caption was not listed in {listed.name}: {error}"]
     if title and old and title != old and old.casefold() in metadata["caption"].casefold():
         return ["The caption to publish still holds the old title: " + metadata["caption"]]
     return []
@@ -190,6 +207,9 @@ def answer(action, *args, **options):
         return {"error": error.to_dict()}, True
     except (RuntimeError, OSError, ValueError) as error:
         return {"error": {"code": "render_failed", "message": str(error)}}, True
+    except Exception as error:
+        traceback.print_exc()
+        return {"error": {"code": "internal_error", "message": f"{type(error).__name__}: {error}"}}, True
 
 
 def _asked(args):
@@ -197,7 +217,10 @@ def _asked(args):
     edits = []
     if args.edits:
         text = args.edits if args.edits.lstrip().startswith("[") else Path(args.edits).read_text(encoding="utf-8-sig")
-        edits += _json(text, "--edits")
+        listed = _json(text, "--edits")
+        if not isinstance(listed, (list, dict)):
+            raise EngineError("invalid_edit", "--edits attend une liste de corrections")
+        edits += [listed] if isinstance(listed, dict) else listed
     if args.title is not None:
         edits.append({"action": "set-title", "text": args.title})
     for item in args.word:
@@ -240,7 +263,7 @@ def cmd_clip(args):
         if args.action == "edit":
             return edit(args.clip, edits)
         start, duration = args.excerpt or (None, None)
-        return preview(args.clip, edits, start, duration)
+        return preview(args.clip, edits, start, duration, args.at)
 
     data, failed = answer(run)
     print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "show" else 2))
@@ -260,14 +283,16 @@ def add_parser(subparsers):
     lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
                                                for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
-            '\nExemple : [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
+            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, coupe.\n"
+            '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
+            '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
             "Les effets et leurs réglages : shorty.py effects [NOM] --json. L'ancien clip n'est jamais modifié.")
     for name, text in (("preview", "Images aux moments touchés, ou extrait avec le son, sans créer de version."),
                        ("edit", f"Rend une nouvelle version corrigée dans le sous-dossier {FOLDER}/.")):
         child = actions.add_parser(name, help=text, description=text, epilog=note, formatter_class=RawDescriptionHelpFormatter)
         child.add_argument("clip", help="Fichier MP4 du clip, ou d'une version déjà corrigée")
         child.add_argument("--title", help="Nouveau titre")
-        child.add_argument("--word", action="append", default=[], metavar="ID=TEXTE", help="Corrige un mot des sous-titres")
+        child.add_argument("--word", action="append", default=[], metavar="ID=TEXTE", help="Corrige un mot des sous-titres. Répétable, comme --set, --add et --remove")
         child.add_argument("--set", action="append", default=[], metavar="EFFET.REGLAGE=VALEUR", help="Change un réglage. Valeur en JSON ou texte simple")
         child.add_argument("--add", action="append", default=[], metavar="JSON", help="Ajoute un effet")
         child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
@@ -275,6 +300,7 @@ def add_parser(subparsers):
         child.add_argument("--end", type=float, help="Nouvelle fin, en secondes de la vidéo source")
         child.add_argument("--edits", help="Fichier JSON, ou texte JSON, avec une liste de corrections")
         if name == "preview":
+            child.add_argument("--at", nargs="+", type=float, metavar="INSTANT", help="Instants des images, en secondes du clip")
             child.add_argument("--excerpt", nargs=2, type=float, metavar=("DEBUT", "DUREE"),
                                help="Extrait vidéo avec le son, en secondes du clip, au lieu des images")
     parser.set_defaults(func=cmd_clip)

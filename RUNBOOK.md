@@ -213,7 +213,7 @@ Chaque clip rendu garde son montage dans `.manifests/`. Un titre, un mot, un eff
 ~~~
 
 1. `show` donne en JSON le titre, les effets avec leurs réglages, et les mots avec leur identifiant et leurs temps dans la vidéo source.
-2. `preview` crée des images aux moments touchés. Avec `--excerpt DEBUT DUREE`, il crée un court extrait avec le son.
+2. `preview` crée des images aux moments touchés. `--at 0.5 3.8` choisit leurs instants. Avec `--excerpt DEBUT DUREE`, il crée un court extrait avec le son.
 3. `edit` rend une nouvelle version dans le sous-dossier `corrections/`, par exemple `clip_v2.mp4`. L’ancien clip reste intact et relancer la campagne ne touche pas à ce sous-dossier. C’est la version corrigée qu’il faut remettre.
 
 - Autres corrections : `--start` et `--end` déplacent la coupe, en secondes de la vidéo source. `--set`, `--add` et `--remove` changent, ajoutent ou retirent un effet du catalogue `shorty.py effects`. `--edits FICHIER.json` applique une liste, plus simple que des guillemets dans PowerShell. Voir `shorty.py clip edit --help`.

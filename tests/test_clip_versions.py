@@ -111,6 +111,17 @@ class ClipVersions(unittest.TestCase):
                          [("one_v2", "A better one", "Old title #tag"), ("one_v3", "A better one", "Old title #tag")])
         self.assertNotIn("preparation_hash", json.loads(get_manifest_path(data["clip"]).read_text(encoding="utf-8"))["metadata"])
 
+    def test_a_problem_with_the_caption_keeps_the_clip(self):
+        manifest = get_manifest_path(self.clip)
+        manifest.write_text(json.dumps({"metadata": {"title": "Old title", "caption": "#tag"}}), encoding="utf-8")
+        self.addCleanup(manifest.unlink)
+        listed = self.clip.parent / "corrections" / ".manifests" / "captions_ready_to_post.json"
+        listed.parent.mkdir(parents=True)
+        listed.write_text("{", encoding="utf-8")
+        data, failed = self.answer(clips.edit, self.clip, [{"action": "set-title", "text": "New"}])
+        self.assertFalse(failed, data)
+        self.assertTrue(Path(data["clip"]).is_file() and data["warnings"])
+
     def test_command_and_mcp_give_the_same_answer(self):
         from tools.cli import build_parser
 
@@ -135,6 +146,9 @@ class ClipVersions(unittest.TestCase):
             rendered = decoded(new["clip"])[0][round(moment * 30)]
             small = np.asarray(Image.fromarray(rendered).resize(picture.shape[::-1], Image.Resampling.BICUBIC), int)
             self.assertLess(np.abs(small - picture).mean(), 2)
+        chosen, failed = self.answer(clips.preview, self.clip, None, at=[2.0, 0.5])
+        self.assertEqual((failed, chosen["moments"], len(chosen["files"])), (False, [0.5, 2.0], 2))
+        shutil.rmtree(Path(chosen["files"][0]).parent)
         excerpt, failed = self.answer(clips.preview, self.clip, None, 1.0, 1.0)
         self.assertFalse(failed, excerpt)
         pictures, sound = decoded(excerpt["files"][0])
@@ -150,6 +164,8 @@ class ClipVersions(unittest.TestCase):
         logo = [{"action": "add-effect", "effect": {"type": "overlay.logo", "file": "absent.png"}}]
         self.assertEqual(self.code(clips.edit, self.clip, logo), "missing_file")
         self.assertEqual(self.code(clips.preview, self.clip, None, 9.0, 1.0), "invalid_cut")
+        for at in ([], [9.0], ["1"], 1):
+            self.assertEqual(self.code(clips.preview, self.clip, None, None, None, at), "invalid_cut")
         montage = get_montage_path(self.clip)
         kept = montage.read_bytes()
         for text in (None, "{", json.dumps({**json.loads(kept), "clip": {"sha256": "0"}})):

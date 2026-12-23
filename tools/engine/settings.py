@@ -18,6 +18,14 @@ def shown(value):
     return text if len(text) <= 60 else text[:57] + "..."
 
 
+def finite(value):
+    """Whether a value is a number that can be used."""
+    try:
+        return isinstance(value, Real) and not isinstance(value, bool) and isfinite(value)
+    except OverflowError:
+        return False
+
+
 class Kind:
     """Anything. Used for values that the engine only passes on."""
     name = "any"
@@ -62,7 +70,7 @@ class Number(Kind):
         self.least, self.most, self.whole = least, most, whole
 
     def read(self, value):
-        if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value):
+        if not finite(value):
             raise ValueError("expected a number")
         if self.whole and value != int(value):
             raise ValueError("expected a whole number")

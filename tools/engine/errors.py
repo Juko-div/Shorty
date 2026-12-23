@@ -18,6 +18,7 @@ CODES = {
     "source_changed": "The source video is not the one that was rendered.",
     "missing_file": "A logo, a font, a sound or another file used by the clip is absent.",
     "render_failed": "The clip could not be written. The message says why. Nothing was replaced.",
+    "internal_error": "Shorty has a defect here. The message helps to report it.",
     "not_prepared": "The effect needs files that only the renderer writes.",
 }
 

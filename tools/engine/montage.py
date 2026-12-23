@@ -5,14 +5,12 @@ wider or narrower, and going back gives exactly the first clip.
 """
 import json
 from dataclasses import dataclass, fields, replace
-from math import isfinite
-from numbers import Real
 from typing import Any, NamedTuple, Optional
 
 from .capabilities import freeze, place, read, thaw, words_of
 from .errors import EngineError
 from .graph import SOURCE_AUDIO_FILTER, Graph
-from .settings import WORD, Clock, Flag, Kind, Number, Text
+from .settings import WORD, Clock, Flag, Kind, Number, Text, finite
 
 _TOLERANCE = 1e-6
 
@@ -39,7 +37,7 @@ class Montage:
     passage: Optional[tuple] = None  # First start and duration, once the cut has moved.
 
     def __post_init__(self):
-        if not all(_number(value) for value in (self.start, self.duration)) or self.duration <= 0:
+        if not all(finite(value) for value in (self.start, self.duration)) or self.duration <= 0:
             raise EngineError("invalid_cut", "Invalid montage bounds: expected a start and a positive duration in seconds")
         for name in ("nodes", "words", "known", "passage"):
             object.__setattr__(self, name, freeze(getattr(self, name)))
@@ -76,7 +74,7 @@ class Montage:
 
     def recut(self, start, duration):
         """Move the cut. What follows a word stays on it, what follows an end of the clip stays there."""
-        if not _number(start) or not _number(duration) or start < 0 or duration <= 0:
+        if not finite(start) or not finite(duration) or start < 0 or duration <= 0:
             raise EngineError("invalid_cut", "Expected a start and a positive duration in seconds")
         if self.known and (start < self.known[0] - _TOLERANCE or start + duration > self.known[1] + _TOLERANCE):
             raise EngineError(
@@ -125,10 +123,6 @@ class Montage:
                    captions=read(captions) if captions else None)
 
 
-def _number(value):
-    return isinstance(value, Real) and not isinstance(value, bool) and isfinite(value)
-
-
 class _List(Kind):
     name = "list"
 
@@ -139,7 +133,7 @@ class _List(Kind):
 
 class _Pair(_List):
     def read(self, value):
-        if not isinstance(value, list) or len(value) != 2 or not all(map(_number, value)):
+        if not isinstance(value, list) or len(value) != 2 or not all(map(finite, value)):
             raise ValueError("expected two numbers")
 
 

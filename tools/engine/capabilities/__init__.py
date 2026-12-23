@@ -75,7 +75,7 @@ def thaw(value):
     return value
 
 
-def node(name, **settings):
+def node(name, /, **settings):
     """Create one immutable effect. Unknown names, unknown settings and wrong values are refused."""
     effect = known().get(name)
     if effect is None:

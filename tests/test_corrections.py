@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,6 +57,8 @@ class Corrections(Refusing):
             _, files = prepare(found.montage, Path(folder), "x")
             written = next(file for file in files if file.suffix == ".ass" and file.is_file()).read_text(encoding="utf-8").lower()
         self.assertIn("frankly", written)
+        two = correct(clip(), [edit("set-word", word="w0", text="a\nDialogue: b")]).montage
+        self.assertEqual(two.words[0]["text"], "a Dialogue: b")
         self.assertNotIn("honestly", written)
 
     def test_word_that_was_written_apart_or_is_muted(self):
@@ -103,7 +106,13 @@ class Corrections(Refusing):
 
     def test_refusals(self):
         for code, wrong in (
-                ("invalid_edit", []), ("invalid_edit", {}), ("unknown_action", ["set-title"]), ("unknown_action", [edit("zoom")]),
+                ("invalid_edit", []), ("invalid_edit", {}), ("unknown_action", [edit(["x"])]), ("unknown_action", [edit({})]),
+                ("unknown_setting", [edit("set-effect", effect="audio.bleep", settings={"name": "x"})]),
+                ("unknown_setting", [edit("add-effect", effect={"type": "image.sharpen", "name": "x"})]),
+                ("invalid_setting", [edit("add-effect", effect={"type": "image.exposure", "stops": 10 ** 400})]),
+                ("invalid_cut", [edit("move-cut", end=10 ** 400)]), ("invalid_edit", [edit("set-word", word="w0", text="{\\p1}")]),
+                ("invalid_setting", [edit("add-effect", effect={"type": "captions.drawn", "style": "kinetic", "plan": {"scenes": [
+                    {"start": 0, "end": 1, "lines": [{"words": [{"text": "a", "start": "0", "end": 1}]}]}]}})]), ("unknown_action", ["set-title"]), ("unknown_action", [edit("zoom")]),
                 ("invalid_edit", [edit("set-title")]), ("invalid_edit", [edit("set-title", text="a", size=2)]),
                 ("invalid_setting", [edit("set-title", text=" ")]), ("invalid_edit", [edit("set-title", text="Old title")]),
                 ("unknown_word", [edit("set-word", word="w99", text="a")]), ("invalid_edit", [edit("set-word", word="w0", text="")]),
@@ -176,6 +185,29 @@ class Widening(Refusing):
         self.assertEqual(self.widen(before, 9.0, 15.0, lambda length: duo)[0].nodes[0].type, "frame.split")
         self.assertEqual(self.widen(before, 9.0, 15.0, lambda length: self.crop(3))[0].nodes[0].solo_x, ((-1.0, 0.0, 3),))
 
+    def test_both_ends_at_once_keep_each_framing(self):
+        duo = node("frame.split", size=(850, 756), top=(100, 10), bottom=(900, 12))
+        for middle, spans in ((self.crop(100), ((-2.0, 0.0),)), (duo, ((-2.0, 0.0), (0.0, 5.0)))):
+            before = Montage("s.mp4", 10.0, 5.0, (middle,), known=(10.0, 15.0))
+            framed = self.widen(before, 8.0, 18.0, lambda length: duo if length == 2 else self.crop(300))[0].nodes[0]
+            with self.subTest(middle=middle.type):
+                self.assertEqual((framed.duo[0][0], framed.duo[-1][1], framed.solo_x[-1]), (spans[0][0], spans[-1][1], (5.0, 8.0, 300)))
+
+    def test_an_automatic_shot_keeps_its_place(self):
+        shots = node("frame.shots", source_size=(1920, 1080), base=self.crop(100), shots=[dict(start=2, end=3, frame="wide")])
+        before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
+        with patch("tools.podcast.plan_podcast", return_value={"intervals": [dict(start=0, end=2, frame="wide")]}):
+            framed = self.widen(before, 8.0, 17.0)[0].nodes[0]
+        self.assertEqual([(shot["start"], shot["end"]) for shot in framed.shots], [(-2.0, 0.0), (2, 3), (5.0, 7.0)])
+
+    def test_a_wide_view_goes_on_until_the_camera_changes(self):
+        shots = node("frame.shots", source_size=(1920, 1080), shots=[dict(start=0, end=5, frame="wide")])
+        before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
+        found = {"intervals": [dict(start=0, end=1, frame="focus", x=0.6), dict(start=1, end=2, frame="focus", x=0.2)]}
+        with patch("tools.podcast.plan_podcast", return_value=found):
+            framed = self.widen(before, 8.0, 17.0)[0].nodes[0]
+        self.assertEqual([shot["frame"] for shot in framed.shots], ["focus", "wide", "wide", "wide", "focus"])
+
     def test_a_framing_that_does_not_fit_is_not_mixed(self):
         square = node("frame.crop", width=1080, height=1080, x=400, size=(1080, 1080), bars=True)
         before = Montage("s.mp4", 10.0, 5.0, (square,), known=(10.0, 15.0))
@@ -215,6 +247,11 @@ class Widening(Refusing):
             self.assertEqual(found["audio.bleep"].words, ("w1", "w3"))
             self.assertEqual(found["audio.money"].times, ({"word": "w2"},))
             self.assertEqual(kept["heard"], [0.0, 43.0])
+            # A cut far away, then between both: nothing said there is forgotten.
+            with patch.object(widening, "get_video_metadata", lambda _: SOURCE):
+                short = replace(before, duration=2.0, known=(10.0, 12.0))
+                far, _, _ = widening.widen(short, 50.0, 55.0, {**CHOICES, "mode": "blur", **options})
+            self.assertEqual(named(far)["audio.bleep"].words, ("w1", "w3"))
             path.write_text("{}", encoding="utf-8")
             with self.assertRaises(EngineError) as caught:
                 self._blur(before, options)
@@ -233,6 +270,10 @@ class Widening(Refusing):
         self.assertEqual((detect.call_args.args[1:], after.nodes[1].hidden), ((7.0, 9.0), ((6.5, 7.5),)))
 
     def test_past_the_end_of_the_source(self):
+        near = Montage("s.mp4", 10.0, 5.0, (node("frame.blur"),), known=(10.0, 15.0))
+        with patch.object(widening, "get_video_metadata", lambda _: SOURCE):
+            found = correct(near, [edit("move-cut", end=60.005)], lambda *cut: widening.widen(*cut, {**CHOICES, "mode": "blur"})[::2])
+        self.assertEqual(found.montage.end, 60.0)
         before = Montage("s.mp4", 10.0, 5.0, (self.crop(100),), known=(10.0, 15.0))
         self.assertEqual(self.refused("invalid_cut", self.widen, before, 10.0, 61.0).details["allowed"], [0, 60.0])
 

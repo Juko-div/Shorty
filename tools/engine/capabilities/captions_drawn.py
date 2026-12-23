@@ -24,8 +24,17 @@ class Scenes(Kind):
             for key in ("start", "end"):
                 if key not in scene:
                     raise ValueError(f"a scene has no « {key} »")
-                Number().read(scene[key])
+            _timed(scene)
         return value
+
+
+def _timed(value):
+    """Refuse a time that is not a number, wherever it is in a scene."""
+    for key, item in value.items() if isinstance(value, Mapping) else enumerate(value):
+        if key in ("start", "end"):
+            Number().read(item)
+        elif isinstance(item, (Mapping, tuple)):
+            _timed(item)
 
 
 @capability("captions.drawn")

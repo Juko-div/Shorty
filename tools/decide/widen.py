@@ -30,10 +30,11 @@ def widen(montage, start, end, choices):
             print(f"[Shorty] Analyse du morceau ajouté : {piece[0]:.2f} s -> {piece[1]:.2f} s")
             montage = _framed(montage, piece, choices, transcript, size, warnings)
             montage = _hidden(montage, piece, choices)
+            montage = replace(montage, known=(min(montage.known[0], piece[0]), max(montage.known[1], piece[1])))
     if montage.captions and montage.captions.plan:
         warnings.append("The scenes of captions.drawn were written for the first cut: the added part has no caption. "
                         "Complete its setting « plan », in seconds from the first start.")
-    return replace(montage, known=(min(first, start), max(last, end))), choices, warnings
+    return montage, choices, warnings
 
 
 def _transcript(choices):
@@ -58,7 +59,8 @@ def _more_words(montage, start, end, choices, transcript):
         raise EngineError("not_analysed", "The words of the added part are unknown: the transcript was moved or changed: "
                           f"{choices['transcript']['path']}", allowed=[max(0.0, first), last])
     else:
-        around = heard(transcript, start, end)[0]
+        # Everything up to the cut, so that no part of the analysed passage is left without its words.
+        around = heard(transcript, min(start, montage.known[0]), max(end, montage.known[1]))[0]
         limits = (min(word["start"] for word in montage.words), max(word["end"] for word in montage.words)) \
             if montage.words else (start, start)
         ids = {word["id"] for word in montage.words}
@@ -262,8 +264,14 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
             shots.append({**shot, "start": left, "end": right})
     # The shots follow each other without a hole, up to the one that was already there.
     before = piece[0] < montage.known[0]
-    shots[0]["start"] = piece[0] - origin if before else max(shot["end"] for shot in old.shots)
-    shots[-1]["end"] = min(shot["start"] for shot in old.shots) if before else piece[1] - origin
+    # The camera shot goes on past the old limit of the clip: a wide view does not turn into a close-up in the middle of it.
+    beside = min(old.shots, key=lambda shot: shot["start"]) if before else max(old.shots, key=lambda shot: shot["end"])
+    touching = -1 if before else 0
+    if beside["frame"] == "wide" and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
+        shots[touching] = {"start": shots[touching]["start"], "end": shots[touching]["end"], "frame": "wide"}
+    # Where the clip has no shot, its base framing shows: that part was chosen too.
+    shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in old.shots)
+    shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in old.shots)
     every = (*shots, *thaw(old.shots)) if before else (*thaw(old.shots), *shots)
     nodes = [node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every}), *montage.nodes[1:]]
     special = [{key: shot[key] for key in ("start", "end", "frame")} for shot in shots if shot["frame"] in WRITTEN]

@@ -22,6 +22,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Dernier sous-titre tenu jusqu'à la fin | Règle existante : si le clip finit sur un silence, la dernière phrase reste affichée. Plus visible quand on rallonge un clip. Vu au chantier 5 |
 | Accents sonores sur la partie ajoutée | Rallonger un clip n'ajoute pas de bruitage aux nouveaux sous-titres. À voir avec les SFX |
 | Qualité du son avec l'encodeur Intel | L'option `-global_quality` règle aussi le son : l'export diffère légèrement de celui de l'encodeur logiciel. La limiter à l'image changerait le son des clips actuels, à décider avec un avant et après. Vu au chantier 5 |
+| Garder la silhouette de l'ouverture « flash » | Corriger un clip qui commence par ce flash recherche à nouveau la silhouette sur 0,6 s. La garder demanderait un gros fichier par clip. Vu au chantier 5 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes
