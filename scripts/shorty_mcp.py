@@ -11,6 +11,6 @@ if __name__ == "__main__":
     os.environ.update(SHORTY_LOCAL_STT="1", SHORTY_ALLOW_CLOUD="0", HF_HUB_OFFLINE="1")
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    from tools.shorty3_mcp import main
+    from tools.mcp_server import main
 
     main()

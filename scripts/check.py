@@ -3,6 +3,7 @@
     python scripts/check.py quick   règles, feuille de route et tests rapides (avant chaque commit)
     python scripts/check.py full    les mêmes règles et tous les tests (fin de chantier)
     python scripts/check.py debt    enregistrer une dette réduite ou des tests ajoutés, jamais l'inverse
+        --agreed FICHE              retirer des tests, quand cette fiche validée par l'utilisateur le prévoit
 """
 import argparse
 import ast
@@ -18,13 +19,11 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 DEBT = "scripts/architecture_debt.json"
+AGREED = "tests_removed_with_agreement"  # Tests removed, by the sheet that the user validated for it.
 # Slowest first. A new test module runs in the quick set until it is listed here.
 RENDER_TESTS = (
-    "test_media_pipeline", "test_render_references", "test_recut_render", "test_clip_versions", "test_sfx_color_render", "test_source_caption_render", "test_project_edits",
-    "test_campaign_project_duo", "test_campaign_project", "test_campaign_title_import",
-    "test_campaign_project_subtitles", "test_shorty3_cache", "test_project_edits_mcp",
-    "test_project_framing", "test_shorty3_integration", "test_shorty3_motion",
-    "test_project_long_render", "test_preview_seek",
+    "test_media_pipeline", "test_render_references", "test_recut_render", "test_clip_versions", "test_sfx_color_render",
+    "test_source_caption_render",
 )
 # Independent tests, too long for one process.
 SPLIT_TESTS = ("test_media_pipeline", "test_render_references", "test_render_commands")
@@ -87,9 +86,17 @@ def growth(before, after):
             worse.append(f"Fonction de plus de 250 lignes : {name} ({length})")
         elif length > limit:
             worse.append(f"Fonction longue qui grossit : {name} ({limit} -> {length})")
-    if after["tests"] < before.get("tests", 0):
+    agreed = sum(after.get(AGREED, {}).values()) - sum(before.get(AGREED, {}).values())
+    if after["tests"] < before.get("tests", 0) - max(0, agreed):
         worse.append(f"Tests retirés : {before['tests']} -> {after['tests']}")
     return worse
+
+
+def agreement(root, name):
+    """A sheet allows tests to be removed when it says so and the user validated it."""
+    sheet = root / name
+    text = sheet.read_text(encoding="utf-8") if sheet.is_file() else ""
+    return bool(VALIDATED.search(text)) and "la validation de cette fiche vaut accord" in text
 
 
 def check_architecture(root, committed=None):
@@ -99,6 +106,9 @@ def check_architecture(root, committed=None):
     errors = [f"Le moteur ne doit dépendre que de lui-même : {item}" for item in upward]
     if committed is not None:
         errors += [f"Limite relevée sans accord. {item}" for item in growth(committed, record)]
+    for name in record.pop(AGREED, {}):
+        if not agreement(root, name):
+            errors.append(f"Tests retirés sans fiche validée qui le prévoit : {name}")
     worse = growth(record, current)
     if not worse and current != record:
         errors.append("Dette réduite ou tests ajoutés : lancer « check.py debt » puis indexer " + DEBT)
@@ -212,13 +222,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mode", choices=("quick", "full", "debt"))
     parser.add_argument("--commit", action="store_true", help="Refuser les fichiers oubliés à l'indexation")
+    parser.add_argument("--agreed", metavar="FICHE", help="Avec debt : fiche validée qui prévoit de retirer des tests")
     options = parser.parse_args()
     mode = options.mode
     committed = _git("show", f"HEAD:{DEBT}")
     committed = json.loads(committed) if committed else None
     if mode == "debt":
-        current = measure(ROOT)[0]
-        worse = growth(json.loads((ROOT / DEBT).read_text(encoding="utf-8")), current)
+        current, record = measure(ROOT)[0], json.loads((ROOT / DEBT).read_text(encoding="utf-8"))
+        agreed = dict(record.get(AGREED, {}))
+        if options.agreed and agreement(ROOT, options.agreed) and current["tests"] < record["tests"]:
+            agreed[options.agreed] = agreed.get(options.agreed, 0) + record["tests"] - current["tests"]
+        if agreed:
+            current[AGREED] = agreed
+        worse = growth(record, current)
         if worse:
             print("\n".join(["Rien d'enregistré, la dette augmente.", *worse]), file=sys.stderr)
             return True

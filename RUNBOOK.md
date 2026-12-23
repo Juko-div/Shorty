@@ -1,7 +1,5 @@
 # Runbook Shorty AI
 
-Pour un film original, une demande de montage multipiste ou une révision de projet Shorty 3, suivre le [guide des agents](docs/shorty3/AGENTS.md). Les sections suivantes décrivent le parcours de campagne.
-
 ## Parcours par défaut
 
 1. Identifie la source et le brief, puis lance campaign run avec le profil, la source et le nombre demandé.

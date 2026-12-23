@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.scripts]
-shorty = "tools.shorty_entry:main"
+shorty = "tools.cli:main"
 
 [tool.setuptools]
 py-modules = ["config"]

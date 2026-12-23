@@ -8,7 +8,7 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from engine_bench import inspect_media
+from bench_media import inspect_media
 from tools import cli
 from tools.manifest import get_manifest_path
 from tools.qa import audit_export_clip

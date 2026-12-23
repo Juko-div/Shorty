@@ -10,10 +10,9 @@
 | Comprendre l’expérience Chat, Éditeur et Galerie | [Vision Studio et décisions techniques](STUDIO.md) |
 | Comprendre le diagnostic et l’architecture visée | [Audit et proposition](PROPOSITION_REARCHITECTURE.md) · [Première étude](ARCHITECTURE_CIBLE_SHORTY.md) |
 | Voir les essais et mesures jusqu’au 22 décembre 2026 | [Journal de migration](ENGINE_MIGRATION.md), clos |
-| Utiliser le moteur multipiste, la CLI ou MCP | [Contrat Shorty 3](SHORTY3_ENGINE.md) · [Guide agents](shorty3/AGENTS.md) · [Direction éditoriale](shorty3/DIRECTION.md) |
 | Produire et reprendre une campagne | [Runbook](../RUNBOOK.md) · [Contrats de campagne](ARCHITECTURE.md) |
 | Installer ou dépanner | [README](../README.md) · [Dépannage](../TROUBLESHOOTING.md) |
-| Comprendre les choix de départ | [Audit initial](AUDIT_INGENIERIE_SHORTY.md) · [Film pilote](../demos/dernier_pourcent/README.md) |
+| Comprendre les choix de départ | [Audit initial](AUDIT_INGENIERIE_SHORTY.md) |
 
 ## Contrôler le dépôt
 

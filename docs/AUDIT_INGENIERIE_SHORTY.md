@@ -1,5 +1,7 @@
 # Audit d’ingénierie de Shorty AI
 
+> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
+
 ## Décision proposée
 
 Je conserverais les deux produits dans un seul dépôt et un seul processus de pilotage local. Une campagne cherche les meilleurs extraits parmi des sources, un projet Shorty 3 révise un montage explicite. Ils ont besoin de décisions différentes, puis des mêmes garanties sur le temps, les médias et les exports.
@@ -42,8 +44,8 @@ Sur 59 fichiers Python étudiés (`shorty.py` et `tools/**/*.py`), 22 747 lignes
 | [Lot](../tools/cli.py#L306) | 399 lignes dont une fonction interne de 221 lignes qui résout les options, teste le cache, prépare et rend | Isoler la résolution, la préparation et l’exécution d’un clip |
 | [Coupe](../tools/cutter.py#L82) | 641 lignes, 39 paramètres, analyse, composition, audio, processus et suppression des temporaires | Construire le plan avant de lancer les processus |
 | [Cadrage](../tools/reframer.py#L1469) | Analyse hybride de 359 lignes dans un module de 2 113 lignes | Séparer observations visuelles, choix des plans et génération des filtres |
-| [Shorty 3](../tools/shorty3.py#L243) | Validation, fenêtre de montage, aperçu, rendu et cache de scènes déjà disponibles | Réutiliser progressivement ces capacités après tests de parité |
-| [Entrées](../tools/shorty_entry.py) | Le routage story/project est aussi présent dans shorty.py | Garder un seul répartiteur et deux points d’entrée minces |
+| Shorty 3 | Validation, fenêtre de montage, aperçu, rendu et cache de scènes déjà disponibles | Réutiliser progressivement ces capacités après tests de parité |
+| Entrées | Le routage story/project est aussi présent dans shorty.py | Garder un seul répartiteur et deux points d’entrée minces |
 
 ### Objets aux frontières, fonctions pour les calculs
 
@@ -119,7 +121,7 @@ Mesurer les réutilisations, tester la dernière image seule puis un cache LRU b
 
 **4. Piloter la concurrence par machine.** [La campagne](../tools/commands/campaign_run.py#L158) impose un worker et [sa branche de lot](../tools/cli.py#L627) itère en série même si le paramètre change. La branche batch ordinaire utilise un pool. Préserver l’isolation des erreurs par clip avant d’unifier les deux. Commencer par chevaucher une sonde QA et le rendu suivant. Comparer ensuite un et deux rendus en limitant les threads internes et en observant la mémoire cumulée Python + enfants. Une file bornée doit ralentir la préparation si les encodeurs saturent. Garder le mode série sur les machines où il gagne. Éviter de charger plusieurs fois le même modèle lourd.
 
-**5. Réutiliser les observations de source.** Conserver par plage les changements de plan, visages, zones de texte incrusté et indices de parole avec version des modèles et géométrie. Partager les observations entre sélection, cadrage et révision. Un changement de titre doit pouvoir réutiliser les détections. Échantillonner plus finement autour des coupes et des incertitudes. Ne pas préanalyser à haute résolution deux heures de vidéo pour une seule coupe de vingt secondes. Le [cache de revue](../tools/shorty3_review.py#L74) et le [cache de scènes](../tools/shorty3_cache.py#L166) offrent déjà deux exemples à étudier. Fixer un budget disque et mesurer le coût de reconstruction avant de généraliser les intermédiaires sans perte.
+**5. Réutiliser les observations de source.** Conserver par plage les changements de plan, visages, zones de texte incrusté et indices de parole avec version des modèles et géométrie. Partager les observations entre sélection, cadrage et révision. Un changement de titre doit pouvoir réutiliser les détections. Échantillonner plus finement autour des coupes et des incertitudes. Ne pas préanalyser à haute résolution deux heures de vidéo pour une seule coupe de vingt secondes. Le cache de revue et le cache de scènes offrent déjà deux exemples à étudier. Fixer un budget disque et mesurer le coût de reconstruction avant de généraliser les intermédiaires sans perte.
 
 ## Qualité finale et fiabilité
 

@@ -16,7 +16,7 @@ La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite
 - Un seul chantier à la fois. Aucun code avant que l'utilisateur ait validé la fiche. Partir du [modèle](docs/chantiers/MODELE.md).
 - Rester dans le périmètre de la fiche. Noter toute autre idée ou anomalie dans [Plus tard](docs/PLUS_TARD.md) et la signaler. Un défaut qui bloque le chantier se discute avec l'utilisateur.
 - Faire de petits commits locaux, préfixés par le chantier, par exemple `[C1] fix: …`. Ne rien publier sans demande.
-- Ne jamais contourner le contrôle (`--no-verify`), ni augmenter une limite de `scripts/architecture_debt.json`, ni retirer un test pour faire passer un commit. Demander à l'utilisateur. Une dette réduite s'enregistre avec `scripts/check.py debt`.
+- Ne jamais contourner le contrôle (`--no-verify`), ni augmenter une limite de `scripts/architecture_debt.json`, ni retirer un test pour faire passer un commit. Demander à l'utilisateur. Une dette réduite s'enregistre avec `scripts/check.py debt`. Quand une fiche validée prévoit de retirer des tests, ajouter `--agreed FICHE`.
 - Un test de `tests/test_render_references.py` qui échoue signale que l'image ou le son a changé. Corriger le code. Remplacer une référence seulement avec l'accord de l'utilisateur, après lui avoir montré l'ancien et le nouveau clip.
 - Après deux tentatives ratées sur le même problème, s'arrêter et expliquer ce qui bloque.
 

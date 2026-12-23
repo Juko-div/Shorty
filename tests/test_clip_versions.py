@@ -13,7 +13,7 @@ import av
 import numpy as np
 
 from tests.test_recut_render import make_source
-from tools import cutter, shorty3_mcp
+from tools import cutter, mcp_server
 from tools.clip_files import prepare
 from tools.commands import clip as clips
 from tools.ffmpeg import get_ffmpeg_exe
@@ -130,7 +130,7 @@ class ClipVersions(unittest.TestCase):
             args = build_parser().parse_args(["clip", "show", str(self.clip)])
             args.func(args)
         shown = json.loads(output.getvalue())
-        self.assertEqual(json.loads(shorty3_mcp.call("clip-show", {"clip": str(self.clip)})["content"][0]["text"]), shown)
+        self.assertEqual(json.loads(mcp_server.call("clip-show", {"clip": str(self.clip)})["content"][0]["text"]), shown)
         self.assertIn(["w1", "shit", 3.0, 3.4, True], shown["words"]["rows"])
 
     def test_preview_shows_what_will_be_rendered(self):

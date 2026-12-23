@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import render_commands as commands
-from tools import cutter, render, shorty3_mcp
+from tools import cutter, mcp_server, render
 from tools.bleeper import BLEEP_SOUND_REGISTRY
 from tools.clip_files import TEMPLATES, prepare
 from tools.decide.words import nearest
@@ -264,11 +264,11 @@ class Catalogue(unittest.TestCase):
             args = build_parser().parse_args(["effects", "--json"])
             args.func(args)
         listed = json.loads(output.getvalue())
-        self.assertEqual(json.loads(shorty3_mcp.call("effects", {})["content"][0]["text"]), listed)
+        self.assertEqual(json.loads(mcp_server.call("effects", {})["content"][0]["text"]), listed)
         written = next(item for item in listed["effects"] if item["type"] == "captions.written")
         self.assertEqual(written["settings"]["template"]["choices"], TEMPLATES)
-        self.assertIn("effects", [tool["name"] for tool in shorty3_mcp.tools_list()])
-        refused = shorty3_mcp.call("effects", {"name": "audio.blip"})
+        self.assertIn("effects", [tool["name"] for tool in mcp_server.tools_list()])
+        refused = mcp_server.call("effects", {"name": "audio.blip"})
         self.assertTrue(refused["isError"])
         self.assertEqual(json.loads(refused["content"][0]["text"])["error"]["code"], "unknown_effect")
 

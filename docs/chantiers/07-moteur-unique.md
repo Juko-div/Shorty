@@ -1,6 +1,6 @@
 # Chantier 7 · Un seul moteur : retirer Shorty 3, livrer une campagne
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« Je valide la fiche 7 »).
 
 ## But
 
@@ -54,4 +54,33 @@ Tout reste récupérable dans l'historique Git.
 
 ## Résultats
 
-À remplir.
+En cours.
+
+### Tests retirés
+
+84 tests, chacun ne vérifiant que Shorty 3. Un test ajouté dans le même commit, d'où 83 dans `architecture_debt.json`. Deux tests sur la relecture de la source portaient sur un projet : ils sont gardés, réécrits pour la source d'un clip.
+
+- `test_campaign_project` : `strict_import_reopens_prepared_cut_with_audio_and_words`, `draft_reports_omissions_and_preserves_an_editable_title`, `plan_and_transcript_fingerprints_block_changed_inputs`, `incompatible_plans_are_refused_even_as_drafts`, `destination_must_be_new_json_and_a_failed_write_leaves_originals`
+- `test_campaign_project_duo` : `split_profile_imports_adjusted_bounds_as_two_editable_views`, `refuses_strict_import_conflicting_choices_and_ambiguous_faces`, `conflicting_approved_clip_mode_is_refused`, `anchors_preserve_draft_safety_without_blocking_a_video_only_draft`, `unchanged_anchor_allows_subtitle_track`
+- `test_campaign_project_subtitles` : `import_generates_an_independent_editable_draft_track`, `option_requires_an_explicit_draft_and_enabled_campaign_subtitles`, `existing_editorial_plan_is_refused`, `no_usable_words_prevents_creation`, `unchanged_boundary_anchor_is_allowed_but_a_correction_is_refused`
+- `test_campaign_title_import` : `full_layout_is_default_for_compatible_drafts_only`, `guests_keywords_other_formats_and_advercase_keep_generic_title`, `custom_font_keeps_existing_external_reference_refusal`, `disabled_title_does_not_add_a_title_item_or_provenance_layout`, `missing_local_emoji_keeps_generic_title`, `project_title_layout_is_optional_and_validated`
+- `test_campaign_title_layout` : `only_full_unstyled_text_is_supported`, `full_requires_nonblank_text_within_project_limit`, `overlay_matches_campaign_pixels_at_both_sizes`, `offline_emoji_asset_changes_fingerprint`, `cache_tracks_font_file`, `full_title_bypasses_scene_cache`, `preview_cut_and_title_restoration`
+- `test_engine_audio` : `title_is_not_an_audio_dependency`
+- `test_engine_characterization` : `window_composes_at_fractional_cut`, `empty_window_and_invalid_input`
+- `test_engine_clipping` : `two_cuts_share_source_and_map_words`
+- `test_engine_project` : `times_and_pages`, `patch_and_history`
+- `test_engine_validation` : `legacy_document_can_be_checked_without_touching_media`, `reports_document_diagnostics_without_media`, `validates_cues_and_framing_as_document_rules`, `local_adapter_checks_file_and_digest`, `local_adapter_checks_streams_and_source_bounds_with_one_probe`
+- `test_preview_seek` : `refuses_incompatible_or_uncertain_metadata`, `fractional_preview_matches_decoded_video_and_audio`
+- `test_project_bleep` : `window_uses_absolute_project_seconds_and_half_open_boundaries`, `no_words_differs_from_no_detection_and_ignores_corrected_subtitles`, `exact_audio_mirror_can_share_the_video_transcript`, `exact_end_remains_exclusive_after_mapping_large_source_offsets`, `cli_sdk_and_mcp_share_language_filter_and_pagination`, `limited_inputs_and_tool_discovery`
+- `test_project_edits` : `cli_creates_and_updates_title_readable_by_sdk`, `subtitle_revision_preserves_independent_title`, `invalid_subtitle_edits_are_atomic`, `render_and_mid_cue_preview_preserve_overlay_phase_and_audio`
+- `test_project_edits_mcp` : `targeted_edits_across_mcp_sdk_cli`, `malformed_and_stale_requests_are_side_effect_free`
+- `test_project_framing` : `interval_edits_preserve_other_decisions`, `duo_render_window_and_targeted_restore`
+- `test_project_group_edits` : `one_media_validation_and_restore`, `dry_run_noop_and_invalid_batches_leave_files_untouched`, `dry_run_attention_range_covers_old_and_new_intervals`, `dry_run_validates_candidate_structure_without_probing_media`, `revision_rechecked_inside_writer_and_media_failure_is_atomic`, `json_cli_sdk_mcp_agree_and_tools_discover_schema`
+- `test_project_long_render` : `legacy_syntax_only_for_unrecognized_modern_flag`, `other_failure_is_revealed_and_cleans_files`, `real_long_duo_graph_with_subtitles`
+- `test_shorty3_cache` : `interrupt_resume_invalidate_and_synchronize`, `boundaries_and_media_hash`
+- `test_shorty3_integration` : `cut_sync_and_history`, `mcp_to_cli`
+- `test_shorty3_motion` : `window_preserves_motion_and_fades`, `mcp_survives_invalid_arguments`, `bad_colour_and_structure_rejected`
+- `test_shorty3_story` : `story_revisions_and_local_review`, `failed_story_does_not_overwrite_project`
+- `test_shorty3_unit` : `window_and_word_mapping`, `revision_conflict_and_restore_snapshot`, `invalid_project_and_missing_file`, `cloud_refinement_denied_with_keys`, `mcp_unicode`
+- `test_reliability (verrous de projet)` : `project_lock_is_respected_then_recovered`, `job_lock_is_respected_then_recovered`, `queued_job_follows_its_process`
+- `test_face_observations (suivi de projet)` : `same_observations_reproduce_old_solo_and_duo_trajectories`, `empty_and_ambiguous_observations`, `collect_once_then_resolve_both_layouts`

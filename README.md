@@ -1,16 +1,10 @@
 # Shorty AI
 
-## Shorty 3 en préversion
-
-Pour créer un film à partir d’un brief ou reprendre un montage multipiste, utiliser le [guide des agents](docs/shorty3/AGENTS.md), les [règles éditoriales](docs/shorty3/DIRECTION.md) et le [contrat du moteur](docs/SHORTY3_ENGINE.md). Le [pilote de 52 secondes](demos/dernier_pourcent/README.md) fournit un exemple de production et sa méthode de reproduction locale.
-
-Depuis la racine du dépôt, essayer `& ./.venv/Scripts/python.exe shorty.py project capabilities`. La production repose par défaut sur les modèles de transcription déjà installés. La présence d’une clé d’API seule ne déclenche plus de transcription cloud.
-
 ## Campagnes de clips
 
 **[Tableau de bord du projet](docs/README.md)** · [Prochain chantier](docs/ROADMAP.md) · [Vision du Studio](docs/STUDIO.md)
 
-Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement.
+Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement. La présence d’une clé d’API seule ne déclenche pas de transcription cloud.
 
 ## Démarrer sous Windows
 
@@ -42,7 +36,7 @@ Le [runbook](RUNBOOK.md#identifier-la-source-et-le-brief) couvre l’identificat
 | campaigns/ | Profils et plans de curation |
 | assets/ et models/ | Polices, sons, FX, visuels et modèles locaux |
 | styles/ et formats_spec.json | Chartes et contraintes de rendu |
-| tools/ et tests/ | Moteur, CLI et tests |
+| tools/ et tests/ | Moteur, CLI, serveur MCP (`scripts/shorty_mcp.py`) et tests |
 | output/ et experiments/previews/ | Exports et aperçus locaux |
 
 Lancer la suite avec **python -m unittest discover -s tests -v**. Le test de transcription réelle utilise input/Pizza_Kiss16x9.mp4 et le modèle Whisper small déjà en cache. Le [contrat technique](docs/ARCHITECTURE.md) documente les plans JSON.

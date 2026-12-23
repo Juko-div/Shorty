@@ -1,4 +1,4 @@
-"""Face observations shared by the clip tracker and podcast analysis."""
+"""Face observations read by the podcast analysis."""
 from typing import NamedTuple
 
 
@@ -8,13 +8,6 @@ class Face(NamedTuple):
     x: float
     y: float
     reference_area: float
-
-
-class FaceObservation(NamedTuple):
-    """One sample in seconds from the start of the requested clip."""
-
-    time: float
-    faces: tuple[Face, ...]
 
 
 def normalize_faces(valid_faces, width, height):

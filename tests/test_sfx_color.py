@@ -10,7 +10,7 @@ from scripts import sounds as script
 from tests.test_campaign_render import batch
 from tests.test_corrections import Refusing, edit
 from tests.test_recut import WORDS, montage
-from tools import shorty3_mcp
+from tools import mcp_server
 from tools.campaign_render import cutter_args, identity
 from tools.decide import extras
 from tools.engine.capabilities import node
@@ -44,8 +44,8 @@ class Library(Refusing):
         found = json.loads(output.getvalue())
         self.assertIn("vine_boom", [item["sound"] for item in found["sounds"]])
         self.assertLess(len(found["sounds"]), 10)
-        self.assertEqual(json.loads(shorty3_mcp.call("sounds", {"search": "punchline"})["content"][0]["text"]), found)
-        self.assertTrue(shorty3_mcp.call("sounds", {"search": 3})["isError"])
+        self.assertEqual(json.loads(mcp_server.call("sounds", {"search": "punchline"})["content"][0]["text"]), found)
+        self.assertTrue(mcp_server.call("sounds", {"search": 3})["isError"])
 
     def test_refusals(self):
         error = self.refused("unknown_sound", node, "audio.sfx", sound="boom", times=[1])
@@ -161,8 +161,8 @@ class Plans(unittest.TestCase):
             lots.profile["color"] = {"look": "warm"}
             self.assertEqual(of()[0].options["color"], {"look": "warm"})
             self.assertEqual(of(color={"look": "natural"})[0].options["color"], {"look": "natural"})
-            with self.assertRaisesRegex(ValueError, "save-project"):
-                lots.resolve(dict(start=1, end=7), "Title")
+            with self.assertRaisesRegex(ValueError, "révision duo"):
+                of(duo_revision={})
 
 
 if __name__ == "__main__":

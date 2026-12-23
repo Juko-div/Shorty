@@ -1,21 +1,17 @@
 {
   "argument_parsers": [
     "tools/cli.py",
-    "tools/commands/campaign_run.py",
-    "tools/shorty3.py",
-    "tools/shorty3_story.py"
+    "tools/commands/campaign_run.py"
   ],
   "encoders": [
     "tools/duo_revision.py",
     "tools/ffmpeg.py",
     "tools/podcast.py",
-    "tools/shorty3.py",
-    "tools/shorty3_cache.py",
     "tools/silence_cutter.py"
   ],
   "long_functions": {
-    "tools/cli.py:_run_batch": 319,
-    "tools/cli.py:build_parser": 401,
+    "tools/cli.py:_run_batch": 277,
+    "tools/cli.py:build_parser": 393,
     "tools/curation_guard.py:validate_curated_plan_strict": 283,
     "tools/editorial_subtitles.py:get_frame_elements": 441,
     "tools/editorial_subtitles.py:plan_from_words_deterministic": 266,
@@ -23,10 +19,11 @@
     "tools/reframer.py:analyze_hybrid_segments": 359,
     "tools/reframer.py:detect_camera_cuts_and_crops": 255,
     "tools/reframer.py:track_active_speaker_two_shot": 289,
-    "tools/shorty3.py:main": 351,
-    "tools/shorty3.py:render": 303,
     "tools/subtitles.py:generate_subtitles_ass": 488,
-    "tools/title.py:create_title_overlay": 417
+    "tools/title.py:create_title_overlay": 415
   },
-  "tests": 247
+  "tests": 164,
+  "tests_removed_with_agreement": {
+    "docs/chantiers/07-moteur-unique.md": 83
+  }
 }

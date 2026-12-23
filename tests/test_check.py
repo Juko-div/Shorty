@@ -73,6 +73,16 @@ class ArchitectureGuards(unittest.TestCase):
         self.record()
         self.assertIn("Tests retirés : 2 -> 1", self.refused("tests/test_a.py", "def test_a(): pass\n"))
 
+    def test_tests_leave_only_with_a_validated_sheet(self):
+        before = {**self.debt, "tests": 5}
+        record = {**self.debt, "tests": self.debt["tests"], check.AGREED: {"sheet.md": 5 - self.debt["tests"]}}
+        (self.root / check.DEBT).write_text(json.dumps(record), encoding="utf-8")
+        self.assertIn("sans fiche validée", " ".join(check.check_architecture(self.root, before)))
+        sheet = self.root / "sheet.md"
+        sheet.write_text("Validée par l'utilisateur le : 1 mai 2026.\nla validation de cette fiche vaut accord", encoding="utf-8")
+        self.assertEqual(check.check_architecture(self.root, before), [])
+        self.assertIn("Tests retirés", " ".join(check.check_architecture(self.root, {**before, "tests": 6})))
+
 
 class RoadmapGuards(unittest.TestCase):
     def setUp(self):

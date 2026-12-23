@@ -1,5 +1,7 @@
 # Shorty · Architecture de référence du moteur audiovisuel programmable
 
+> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
+
 > Première étude, conservée comme référence. Le plan suivi est celui de la [feuille de route](ROADMAP.md).
 
 **Décision proposée · version 0.1 · étude avant implémentation**  
@@ -31,17 +33,17 @@ Construire une bibliothèque Python locale dans un monolithe modulaire. Le premi
 
 | Brique observée | À reprendre | Ce qui doit changer |
 |---|---|---|
-| [Projet et validation](../tools/shorty3.py#L45) | JSON v1, médias relatifs, sondes PyAV mutualisées pendant la validation, contraintes du brief, types vidéo, audio, texte, image et forme | Séparer validation structurelle hors ligne, vérification des médias et compatibilité du moteur. L’empreinte média est facultative en v1 |
-| [Temps](../tools/shorty3.py#L186) | Intersection des mots avec les bornes, translation source vers sortie, conservation de la phase et de la durée d’origine dans window | Éviter la copie JSON intégrale pour chaque fenêtre. Remplacer les champs privés de phase par un mappage explicite. Préserver les offsets des flux |
-| [Composition](../tools/shorty3.py#L243) | Graphe FFmpeg, fond, superposition dans l’ordre, déplacements linéaires, fondus, mixage à 48 kHz, aperçu réduit, sortie temporaire et repli | La boucle ouvre des entrées par élément, crée des PNG plein cadre pour le texte, combine préparation et lancement. Mesurer le coût des longues timelines avant d’unifier les décodages |
-| [Révisions](../tools/shorty3.py#L473) | Contrôle de révision attendue, instantanés, restauration comme nouvelle révision | apply attend un document complet. Ajouter des opérations ciblées et une récupération des verrous abandonnés |
-| [Revue](../tools/shorty3_review.py#L74) | Sélection limitée à 30 s, mots, image, audio ou aperçu. Empreinte indépendante du simple numéro de révision | Pour audio et image, le code produit d’abord un MP4 de prévisualisation. Élaguer les branches inutiles. Un hit fichier non vide suffit aujourd’hui, les métadonnées de fichier servent de clé rapide |
-| [Cache de scènes](../tools/shorty3_cache.py#L16) | Découpage prudent, verrou par clé, intermédiaires sans perte contrôlés, concaténation et encodage final | Option explicite scene_cache. Deux à cent scènes contiguës, bornes compatibles images et ms, cadence divisant 48 000, aucun élément traversant une frontière. Solution trop restrictive pour une musique continue |
-| [Tâches](../tools/shorty3_jobs.py#L29) | Spécification capturée au lancement, identité de requête, annulation et suivi local | La spécification conserve des références aux médias. Un chemin ne fige pas les octets. Distinguer tâche, contenu et destination. Une reprise relance le travail hors artefacts réutilisables |
-| [MCP](../tools/shorty3_mcp.py#L91) | Découverte, réponses structurées, commandes communes avec la CLI | Le serveur reconstruit argv et capture stdout. Faire appeler le même service typé aux deux adaptateurs |
-| [Story](../tools/shorty3_story.py#L31) et [voix](../tools/shorty3_voice.py#L21) | Génération de projet à partir d’un récit, scènes avec intention, voix locales, validation avant sauvegarde | Story appartient aux applications. La synthèse crée un média réutilisable. Isoler modèle et compatibilité d’environnement hors du domaine |
+| Projet et validation | JSON v1, médias relatifs, sondes PyAV mutualisées pendant la validation, contraintes du brief, types vidéo, audio, texte, image et forme | Séparer validation structurelle hors ligne, vérification des médias et compatibilité du moteur. L’empreinte média est facultative en v1 |
+| Temps | Intersection des mots avec les bornes, translation source vers sortie, conservation de la phase et de la durée d’origine dans window | Éviter la copie JSON intégrale pour chaque fenêtre. Remplacer les champs privés de phase par un mappage explicite. Préserver les offsets des flux |
+| Composition | Graphe FFmpeg, fond, superposition dans l’ordre, déplacements linéaires, fondus, mixage à 48 kHz, aperçu réduit, sortie temporaire et repli | La boucle ouvre des entrées par élément, crée des PNG plein cadre pour le texte, combine préparation et lancement. Mesurer le coût des longues timelines avant d’unifier les décodages |
+| Révisions | Contrôle de révision attendue, instantanés, restauration comme nouvelle révision | apply attend un document complet. Ajouter des opérations ciblées et une récupération des verrous abandonnés |
+| Revue | Sélection limitée à 30 s, mots, image, audio ou aperçu. Empreinte indépendante du simple numéro de révision | Pour audio et image, le code produit d’abord un MP4 de prévisualisation. Élaguer les branches inutiles. Un hit fichier non vide suffit aujourd’hui, les métadonnées de fichier servent de clé rapide |
+| Cache de scènes | Découpage prudent, verrou par clé, intermédiaires sans perte contrôlés, concaténation et encodage final | Option explicite scene_cache. Deux à cent scènes contiguës, bornes compatibles images et ms, cadence divisant 48 000, aucun élément traversant une frontière. Solution trop restrictive pour une musique continue |
+| Tâches | Spécification capturée au lancement, identité de requête, annulation et suivi local | La spécification conserve des références aux médias. Un chemin ne fige pas les octets. Distinguer tâche, contenu et destination. Une reprise relance le travail hors artefacts réutilisables |
+| MCP | Découverte, réponses structurées, commandes communes avec la CLI | Le serveur reconstruit argv et capture stdout. Faire appeler le même service typé aux deux adaptateurs |
+| Story et voix | Génération de projet à partir d’un récit, scènes avec intention, voix locales, validation avant sauvegarde | Story appartient aux applications. La synthèse crée un média réutilisable. Isoler modèle et compatibilité d’environnement hors du domaine |
 
-La [documentation expérimentale](SHORTY3_ENGINE.md) signale encore l’absence de cache final. Le code et [ses tests](../tests/test_shorty3_cache.py#L83) montrent une capacité conditionnelle. Faire dériver le catalogue des capacités des opérations réellement disponibles, en expliquant les refus sur le projet concerné.
+La documentation expérimentale signale encore l’absence de cache final. Le code et ses tests montrent une capacité conditionnelle. Faire dériver le catalogue des capacités des opérations réellement disponibles, en expliquant les refus sur le projet concerné.
 
 ### Vérifications locales supplémentaires
 
@@ -379,7 +381,7 @@ with project.edit(expected_revision=7) as edit:
 ```
 
 1. Déclarer le type, la version et les paramètres dans un registre statique. Pour v1, multiplicateur de chrominance entre 0 et 1 sur un signal SDR déclaré, luminance conservée, alpha inchangé. Première et dernière valeurs prolongées hors des clés. Refuser une valeur non finie ou des temps désordonnés.
-2. Le domaine associe cet effet à la chaîne visuelle du clip, avant le titre. Aucun voisin temporel nécessaire. Le planificateur peut élider le multiplicateur constant 1. La modification touche [2, 30[ pour le clip de l’exemple, car l’état désaturé persiste après la rampe.
+2. Le domaine associe cet effet à la chaîne visuelle du clip, avant le titre. Aucun voisin temporel nécessaire. Le planificateur peut élider le multiplicateur constant 1. La modification touche 2, 30[ pour le clip de l’exemple, car l’état désaturé persiste après la rampe.
 3. L’adaptateur FFmpeg reçoit la courbe normalisée et calcule la phase locale. Pour la fenêtre débutant à 2,5 s, le premier multiplicateur attendu est 0,5. Tester un filtre de saturation animé compatible avec le format, puis fusionner dans le graphe existant si la parité est établie. Sinon répondre UNSUPPORTED_EFFECT avec la capacité manquante. Aucun effet ignoré en silence.
 4. Exclure audio, mots, visages et autres clips de l’invalidation. Recalculer seulement les blocs visuels dépendants et la sortie nécessaire. Publier la description et un exemple aux agents via capabilities.
 5. Tester une mire colorée, un titre rouge au-dessus, les images avant, pendant et après la rampe, une fenêtre décalée, une source déjà grise et un aller-retour JSON. Comparer au témoin sans effet et vérifier l’audio. Les seules modifications requises sont le type, sa traduction, son enregistrement et ses tests.
@@ -394,7 +396,7 @@ Un effet dépendant d’une segmentation ajoute un port d’observation consomm�
 | Étape | Travail et points d’entrée | Condition de sortie et retour possible |
 |---|---|---|
 | 0 · Référence | Inventorier les fichiers non suivis nécessaires, dont Shorty 3. Figer des fixtures portables et le protocole de mesure. Relever les versions effectives | Un nouveau poste peut reproduire les tests indispensables. Aucun média client requis pour la CI |
-| 1 · Lecture | Extraire la projection temporelle de [shorty3.py](../tools/shorty3.py#L213), le lecteur v1 et la validation pure. Écrire des tests différentiels de fenêtres | Mêmes éléments, mots, phases et durées sur les trois projets locaux. v1 demeure intact |
+| 1 · Lecture | Extraire la projection temporelle de [shorty3.py, le lecteur v1 et la validation pure. Écrire des tests différentiels de fenêtres | Mêmes éléments, mots, phases et durées sur les trois projets locaux. v1 demeure intact |
 | 2 · Premier parcours vertical | Centraliser la transaction de titre, le diff, la revue et le lancement. Adapter CLI et MCP. Utiliser le rendu v1 via adaptation tant que la représentation est compatible | Modifier t1, obtenir cinq secondes de revue, restaurer et rejouer. Revenir aux commandes v1 si non pris en charge |
 | 3 · Premier clip de campagne | Extraire de [cmd_batch](../tools/cli.py#L306) la résolution effective et la préparation. Convertir une coupe simple puis un duo. Préserver plan de curation, contraintes et manifeste historiques | Comparer les plans en parallèle sans double rendu systématique. Piloter par capacité et conserver le chemin [cutter](../tools/cutter.py#L82) pour les styles absents |
 | 4 · Réutilisation | Brancher transcript, observations, QA et reçus. Réparer les échecs de manifeste et fiabiliser le choix CPU avant toute comparaison | Une reprise valide sans encodage, un changement de légende sans calcul vidéo, un fichier altéré détecté |
@@ -416,7 +418,7 @@ Le montage `hey_girls_kevin_vertical` de [l’audit](AUDIT_INGENIERIE_SHORTY.md)
 
 ### Protocole reproductible
 
-- Corpus local de référence, pilote 52 s, story 5,375 s, long 600 s et duo vertical. Ajouter des fixtures synthétiques avec décalage initial, trous PTS, cadence variable, 30 000/1 001, audio 44,1 et 48 kHz, texte traversant et média absent. Réutiliser [le banc de synchronisation](../scripts/shorty3_bench.py) et [le profilage](../scripts/shorty3_profile.py) dans des destinations isolées.
+- Corpus local de référence, pilote 52 s, story 5,375 s, long 600 s et duo vertical. Ajouter des fixtures synthétiques avec décalage initial, trous PTS, cadence variable, 30 000/1 001, audio 44,1 et 48 kHz, texte traversant et média absent. Réutiliser le banc de synchronisation et le profilage dans des destinations isolées.
 - Même source, alimentation, résolution, versions, profil visuel et état de charge. Distinguer premier lancement, cache vide applicatif et cache chaud. Une chauffe puis cinq paires A/B en alternant l’ordre. Médiane, étendue et cas dégradés. Allonger la série pour un percentile élevé. Éviter de comparer des codecs à qualité visuelle différente.
 - Relever durée de chaque étape, temps CPU, pic d’ensemble de travail du processus et de ses enfants, mémoire système disponible, pagination, octets temporaires, taux de réutilisation par coût, encodeur réellement utilisé, commandes lancées et raison de chaque invalidation. Une somme des RSS peut compter des pages partagées plusieurs fois, garder la pression système comme contrôle.
 - Évaluer les agents sur les mêmes tâches et avec le même modèle. Compter appels, volume JSON UTF-8, tokens du client si mesurables, conflits, modifications hors cible et réussite sans chargement complet. Évaluer séparément les appels d’analyse et le rendu.

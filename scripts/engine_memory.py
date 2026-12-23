@@ -6,7 +6,7 @@ import tempfile
 import time
 import tracemalloc
 
-from engine_bench import inspect_media
+from bench_media import inspect_media
 from tools.drawn_captions import burn
 from tools.kinetic_subtitles import KineticSubtitleRenderer, KineticPlanner
 

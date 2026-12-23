@@ -10,28 +10,11 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import manifest, shorty3, shorty3_jobs
+from tools import manifest
 from tools.commands import campaign_run
 from tools.qa import audit_export_clip
-from tools.shorty_sdk import LocalProject
 
 ROOT = Path(__file__).resolve().parents[1]
-HOLD_LOCK = """
-import sys, time
-from pathlib import Path
-from tools import shorty3, shorty3_jobs
-path = Path(sys.argv[1])
-def wait(*args, **kwargs):
-    path.with_name("ready").touch()
-    time.sleep(60)
-if sys.argv[2] == "project":
-    shorty3.validate = wait
-    shorty3.apply(path, {"revision": 0}, 0, "x")
-else:
-    shorty3_jobs.launch = wait
-    shorty3.validate = lambda *a: ([], 1)
-    shorty3_jobs.start(path, path.with_name("out.mp4"))
-"""
 
 
 class Folder(unittest.TestCase):
@@ -42,20 +25,13 @@ class Folder(unittest.TestCase):
 
 
 class SourceDigests(Folder):
-    """Changing a word must not read the whole source again."""
+    """Correcting a clip must not read the whole source again."""
 
     def setUp(self):
         super().setUp()
         self.source = self.folder / "source.mp4"
         self.source.write_bytes(b"a" * (9 << 20))
         self.age(self.source)
-        self.path = self.folder / "project.json"
-        self.path.write_text(json.dumps({
-            "schema": "shorty.project/v1", "revision": 0,
-            "output": {"width": 1080, "height": 1920, "fps": 30},
-            "media": [{"id": "source", "path": "source.mp4", "sha256": shorty3.sha256(self.source)}],
-            "tracks": [{"items": [{"id": "t", "type": "text", "text": "a", "start": 0, "duration": 1}]}],
-        }), encoding="utf-8")
         cache = patch.object(manifest, "DIGEST_CACHE_DIR", self.folder / "digests", create=True)
         cache.start()
         self.addCleanup(cache.stop)
@@ -81,16 +57,14 @@ class SourceDigests(Folder):
     def new_process(self):
         manifest._SOURCE_DIGEST_CACHE.clear()
 
-    def test_word_edits_read_the_source_once_across_processes(self):
-        local = LocalProject(self.path)
-        for revision, text in enumerate(("b", "c", "d")):
+    def test_the_source_is_read_once_across_processes(self):
+        for _ in range(3):
             self.new_process()
-            local.set_text("t", text, revision)
+            manifest.get_cached_file_digest(self.source)
         self.assertEqual(len(self.reads), 1)
 
     def test_replaced_source_is_always_detected(self):
-        local = LocalProject(self.path)
-        local.set_text("t", "b", 0)
+        before = manifest.get_cached_file_digest(self.source)
         stamp = self.source.stat()
         other = self.folder / "other.mp4"
         other.write_bytes(b"b" * (9 << 20))
@@ -99,8 +73,7 @@ class SourceDigests(Folder):
         for fresh in (False, True):
             if fresh:
                 self.new_process()
-            with self.assertRaisesRegex(ValueError, "Empreinte différente"):
-                local.set_text("t", "c", 1)
+            self.assertNotEqual(manifest.get_cached_file_digest(self.source), before)
 
     def test_source_rewritten_in_place_with_its_old_date_is_detected(self):
         before = manifest.get_cached_file_digest(self.source)
@@ -138,61 +111,6 @@ class ClipIdentity(unittest.TestCase):
     def test_unknown_option_is_refused(self):
         with self.assertRaisesRegex(ValueError, "grain"):
             self.identity(grain=0.5)
-
-
-class AbandonedLocks(Folder):
-    def setUp(self):
-        super().setUp()
-        self.path = self.folder / "project.json"
-        self.path.write_text(json.dumps({"schema": "shorty.project/v1", "revision": 0}), encoding="utf-8")
-
-    def act(self, kind):
-        if kind == "project":
-            with patch.object(shorty3, "validate", return_value=([], 1)):
-                return shorty3.apply(self.path, {"revision": 0}, 0, "x")
-        with (patch.object(shorty3, "validate", return_value=([], 1)), patch.object(shorty3_jobs, "launch")):
-            return shorty3_jobs.start(self.path, self.folder / "out.mp4")
-
-    def check(self, kind, message):
-        child = subprocess.Popen([sys.executable, "-B", "-c", HOLD_LOCK, str(self.path), kind], cwd=ROOT)
-        try:
-            for _ in range(300):
-                if (self.folder / "ready").exists():
-                    break
-                time.sleep(0.05)
-            self.assertTrue((self.folder / "ready").exists())
-            with self.assertRaisesRegex(ValueError, message):
-                self.act(kind)
-        finally:
-            child.kill()
-            child.wait()
-        # Windows may release the lock slightly after the process has ended.
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                return self.act(kind)
-            except ValueError as error:
-                if message not in str(error) or time.monotonic() > deadline:
-                    raise
-                time.sleep(0.05)
-
-    def test_project_lock_is_respected_then_recovered(self):
-        self.check("project", "Projet verrouillé")
-
-    def test_job_lock_is_respected_then_recovered(self):
-        self.assertEqual(self.check("job", "Tâche en cours de création")["state"], "interrupted")
-        job = next((self.folder / ".shorty3-jobs").glob("*.json"))
-        with patch.object(shorty3_jobs, "launch") as launch:
-            shorty3_jobs.control("resume", job)
-        launch.assert_called_once_with(job.resolve())
-
-    def test_queued_job_follows_its_process(self):
-        with patch.object(shorty3, "validate", return_value=([], 1)), patch.object(
-                shorty3_jobs.subprocess, "Popen", return_value=Namespace(pid=os.getpid())):
-            status = shorty3_jobs.start(self.path, self.folder / "out.mp4")
-        self.assertEqual(status["state"], "queued")
-        with patch.object(shorty3_jobs, "alive", return_value=False):
-            self.assertEqual(shorty3_jobs.control("status", status["job"])["state"], "interrupted")
 
 
 class ErrorCodes(Folder):
@@ -264,7 +182,7 @@ class InstalledPackage(Folder):
                         "--egg-base", str(self.folder), "build", "--build-base", str(self.folder / "build"),
                         "--build-lib", str(self.folder / "lib")], cwd=ROOT, env=environment, check=True,
                        capture_output=True)
-        code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); from tools.shorty_entry import main; "
+        code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); from tools.cli import main; "
                 "sys.argv = ['shorty', '--help']; sys.exit(main())")
         done = subprocess.run([sys.executable, "-B", "-I", "-c", code, str(self.folder / "lib")], cwd=work,
                               env=environment, capture_output=True, text=True, encoding="utf-8")

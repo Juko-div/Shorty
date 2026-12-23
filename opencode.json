@@ -1,10 +1,10 @@
 {
   "mcp": {
     "servers": {
-      "shorty3": {
+      "shorty": {
         "command": [
           "./.venv/Scripts/python.exe",
-          "scripts/shorty3_mcp.py"
+          "scripts/shorty_mcp.py"
         ],
         "type": "local"
       }

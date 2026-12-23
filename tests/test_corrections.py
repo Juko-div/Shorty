@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_recut import WORDS, montage
-from tools import manifest, shorty3_mcp
+from tools import manifest, mcp_server
 from tools.clip_files import prepare
 from tools.decide import widen as widening
 from tools.engine.capabilities import node, thaw
@@ -280,7 +280,7 @@ class Widening(Refusing):
 
 class Tools(unittest.TestCase):
     def test_every_correction_is_described_for_mcp(self):
-        tools = {tool["name"]: tool["inputSchema"] for tool in shorty3_mcp.tools_list()}
+        tools = {tool["name"]: tool["inputSchema"] for tool in mcp_server.tools_list()}
         found = {item["properties"]["action"]["const"]: item for item in tools["clip-edit"]["properties"]["edits"]["items"]["oneOf"]}
         self.assertEqual(set(found), set(ACTIONS))
         self.assertEqual(found["move-cut"]["required"], ["action"])
@@ -290,7 +290,7 @@ class Tools(unittest.TestCase):
         for name, args, code in (("clip-show", {}, "invalid_edit"), ("clip-show", {"clip": "absent.mp4"}, "no_clip"),
                                  ("clip-edit", {"clip": "absent.mp4"}, "invalid_edit"), ("clip-edit", {"clip": 3, "edits": []}, "invalid_edit")):
             with self.subTest(name=name, args=args):
-                reply = shorty3_mcp.call(name, args)
+                reply = mcp_server.call(name, args)
                 self.assertTrue(reply["isError"])
                 self.assertEqual(json.loads(reply["content"][0]["text"])["error"]["code"], code)
 

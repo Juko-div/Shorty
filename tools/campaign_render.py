@@ -23,7 +23,7 @@ class CampaignBatch:
     explicit_title_duration: bool
     podcast: bool
 
-    def _extras(self, clip, project):
+    def _extras(self, clip):
         """Sounds and colours of the plan. The colour of the campaign serves the clips that have none."""
         from tools.decide.extras import read_color, read_sfx
 
@@ -34,8 +34,8 @@ class CampaignBatch:
             color = self.profile.get("color")
         if color is not None:
             found["color"] = read_color(color, Path(self.profile.get("_file_path") or "").parent)
-        if found and (project or "duo_revision" in clip):
-            raise ValueError("« sfx » et « color » ne sont pas pris en charge par --save-project ni par une révision duo.")
+        if found and "duo_revision" in clip:
+            raise ValueError("« sfx » et « color » ne sont pas pris en charge par une révision duo.")
         return found
 
     def resolve(self, clip, title, *, directory=None, destination=None):
@@ -68,7 +68,7 @@ class CampaignBatch:
             title_keywords=clip.get("keywords") or clip.get("title_keywords") or flags.get("title_keywords"),
             **clip_fx.resolve_options(flags, clip),
         )
-        options.update(self._extras(clip, project=destination is None))
+        options.update(self._extras(clip))
         plan = RenderPlan(
             video=self.video, transcript=self.transcript, start=start, end=end, approved_bounds=(start, end),
             hook_title=title if layout["enable_title"] else None,
@@ -126,31 +126,6 @@ def prepare(plan, transcript_data, metadata, notify=None):
             preserve_illustrations=p.preserve_illustrations, min_duration=minimum, max_duration=maximum,
         )
     return plan.prepared(start, end, edit)
-
-
-def validate_project_duo(plan, metadata):
-    opts = plan.options
-    if opts["mode"] != "split" or opts["duo_mode"] != "split":
-        raise ValueError("--project-framing duo requiert le format et le mode duo split.")
-    if opts["framing_focus"]:
-        raise ValueError("Le cadrage de campagne explicite est incompatible avec --project-framing duo.")
-    if plan.edit_plan is not None or plan.editorial_plan is not None or plan.duo is not None:
-        raise ValueError("--project-framing duo ne peut remplacer un montage, un plan éditorial ou une révision duo.")
-    if metadata["width"] <= metadata["height"] or metadata.get("rotation"):
-        raise ValueError("--project-framing duo requiert une source horizontale sans rotation.")
-
-
-def prepare_project_duo(plan, transcript_data, metadata):
-    """Keep the historical cut preparation and leave visual decisions to the project."""
-    from tools.podcast import prepare_podcast_boundaries
-
-    validate_project_duo(plan, metadata)
-    start, end, align, minimum, maximum = _prepare_bounds(plan, transcript_data)
-    start, end, approved, notes = prepare_podcast_boundaries(
-        plan.video, start, end, dict(transcript_data), metadata, align=align,
-        min_duration=minimum, max_duration=maximum,
-    )
-    return plan.prepared(start, end, None), {"approved_bounds": approved, "audio_boundaries": notes}
 
 
 def identity(plan):

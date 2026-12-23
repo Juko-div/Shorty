@@ -296,8 +296,6 @@ def create_title_overlay(
     letter_spacing: int = 0,
     font_path: Optional[str | Path] = None,
     uppercase: Optional[bool] = None,
-    *,
-    allow_emoji_download: bool = True,
 ) -> str:
     """
     Génère un calque transparent 1080x1920 avec le titre d'accroche et un badge d'invités optionnel.
@@ -662,7 +660,7 @@ def create_title_overlay(
         for t, is_em, rx, col, t_w in line_items:
             token_x = line_start_x + rx
             if is_em:
-                em_img = get_apple_emoji_image(t, emoji_size, allow_download=allow_emoji_download)
+                em_img = get_apple_emoji_image(t, emoji_size)
                 if em_img:
                     # Ombre douce pour l'émoji Apple
                     shadow = Image.new("RGBA", em_img.size, (0, 0, 0, 160))
