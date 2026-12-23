@@ -24,6 +24,9 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Accents sonores sur la partie ajoutée | Rallonger un clip n'ajoute pas de bruitage aux nouveaux sous-titres. À voir avec les SFX |
 | Qualité du son avec l'encodeur Intel | L'option `-global_quality` règle aussi le son : l'export diffère légèrement de celui de l'encodeur logiciel. La limiter à l'image changerait le son des clips actuels, à décider avec un avant et après. Vu au chantier 5 |
 | Garder la silhouette de l'ouverture « flash » | Corriger un clip qui commence par ce flash recherche à nouveau la silhouette sur 0,6 s. La garder demanderait un gros fichier par clip. Vu au chantier 5 |
+| **Webcam placée ailleurs qu'en haut à gauche** | Vraie campagne du chantier 7 : jeu en haut et webcam en bas obtenus avec `frame.duo`, mais seulement par une correction après le rendu, avec un plan factice. Il faudrait pouvoir donner la zone de la webcam dans le profil ou le plan, et changer le type de cadrage d'un clip |
+| Hauteur des sous-titres | Elle dépend du style et du format. Impossible de la choisir pour éviter un visage. Vu au chantier 7 |
+| Mots coupés par Whisper | « ma'am » arrive en deux mots, « ma » et « 'am ». Et `clip edit` ne sait pas retirer un mot. Vu au chantier 7 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

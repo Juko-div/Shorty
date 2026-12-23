@@ -13,7 +13,9 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 4 | [Ancres sur les mots et catalogue lisible par l'IA](chantiers/04-ancres-et-catalogue.md) | Déplacer une coupe déplace les effets avec elle | Terminé |
 | 5 | [Boucle de l'IA : modifier, voir, corriger](chantiers/05-boucle-de-l-ia.md) | Un titre de campagne corrigé sans relancer l'analyse | Terminé |
 | 6 | [SFX sur un mot, puis couleur](chantiers/06-sfx-et-couleur.md) | Chaque effet ajouté sans toucher au reste du moteur | Terminé |
-| 7 | [Un seul moteur : retirer Shorty 3, livrer une campagne](chantiers/07-moteur-unique.md) | Une vraie campagne livrée et validée par l'utilisateur | En cours |
+| 7 | [Un seul moteur : retirer Shorty 3, livrer une campagne](chantiers/07-moteur-unique.md) | Une vraie campagne livrée et validée par l'utilisateur | Terminé |
+
+**Les huit chantiers sont terminés depuis le 23 décembre 2026.** La suite se choisit avec l'utilisateur, à partir de [Plus tard](PLUS_TARD.md).
 
 ## Où trouver le reste
 

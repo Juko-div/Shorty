@@ -42,19 +42,31 @@ Tout reste récupérable dans l'historique Git.
 
 ## Preuve attendue
 
-- [ ] Plus aucun code, commande, test ou guide actif ne parle de Shorty 3. Recherche dans le dépôt à l'appui.
-- [ ] Liste des tests retirés, chacun ne vérifiant que Shorty 3.
-- [ ] Un seul fichier encode les vidéos livrées, vérifié par `check.py`. Les fichiers temporaires d'analyse sont à part.
-- [ ] Le serveur MCP répond avec les cinq outils des clips.
-- [ ] Une révision de duo donne la même image et le même son qu'avant, et se corrige avec `clip edit`.
-- [ ] Lignes de code avant et après.
-- [ ] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
-- [ ] Une vraie campagne est livrée et validée par l'utilisateur.
-- [ ] `check.py full` réussi.
+- [x] Plus aucun code, commande, test ou guide actif ne parle de Shorty 3. Recherche dans le dépôt à l'appui.
+- [x] Liste des tests retirés, chacun ne vérifiant que Shorty 3. Quatre protégeaient aussi autre chose : réécrits, voir les résultats.
+- [x] Un seul fichier encode les vidéos livrées, vérifié par `check.py`. Les fichiers temporaires d'analyse sont à part.
+- [x] Le serveur MCP répond avec les cinq outils des clips.
+- [x] Une révision de duo donne la même image et le même son qu'avant, et se corrige avec `clip edit`. Avec les petits écarts notés dans les résultats.
+- [x] Lignes de code avant et après.
+- [x] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
+- [x] Une vraie campagne est livrée et validée par l'utilisateur. Accord du 23 décembre 2026 : « Ils me conviennent ».
+- [x] `check.py full` réussi.
 
 ## Résultats
 
-En cours.
+| Preuve | Résultat |
+|---|---|
+| Lignes de code | `tools/` : 27 853 avant, 23 860 après. `tests/` : 5 731, puis 2 880. `scripts/` : 2 389, puis 1 707 |
+| Clip de campagne Lacy refait | Identique à l'octet près |
+| Campagne synthétique coupée puis reprise | Les 12 contrôles de `scripts/bench_campaign_run.py` réussis |
+| Révision de duo | Son identique, images identiques au pixel avant compression sur un essai de 3 s. Écarts : une image de décalage (17 ms), parfois une image de moins à la fin, et la compression des autres clips (crf 20 au lieu de 19) |
+| Vraie campagne | Caylus x Good Kernel : 3 clips de 21, 36 et 25 s, contrôle de campagne réussi, validés par l'utilisateur |
+| `check.py full` sur `b4fc2eb` | Réussi : 168 tests, 1 ignoré, 397 s. Aucun clip de référence remplacé. Seuls des documents ont changé depuis |
+
+- **Relecture par un agent sans contexte** : défauts corrigés dans `b4fc2eb`, non relus une seconde fois. Elle a montré que quatre tests retirés protégeaient aussi le serveur MCP et le refus d'envoyer une transcription en ligne. Ces protections sont revenues dans `tests/test_mcp_server.py`.
+- **Garde-fou** : `check.py` accepte un retrait de tests seulement s'il figure dans une fiche validée, dans la limite du nombre annoncé.
+- **Ce que la campagne a montré** : le cadrage « jeu en haut, webcam en bas » a demandé une correction après le rendu. Noté dans [Plus tard](../PLUS_TARD.md), avec la hauteur des sous-titres et les mots coupés par Whisper.
+- **Commande `compact`** : elle plantait à l'encodage, réparée et testée.
 
 ### Tests retirés
 
