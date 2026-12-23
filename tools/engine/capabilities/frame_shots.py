@@ -15,7 +15,10 @@ class Track(Kind):
     name = "track"
 
     def read(self, value):
-        return Several(Several(Number(least=0), 2)).read(value)
+        points = Several(Several(Number(), 2)).read(value)  # A time is negative when the clip was lengthened before it.
+        if any(x < 0 for _, x in points):
+            raise ValueError("expected a centre between 0 and 1")
+        return points
 
     def place(self, value, clock):
         return tuple((clock.slide(time), x) for time, x in value)

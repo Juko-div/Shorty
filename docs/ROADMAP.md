@@ -11,7 +11,7 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 2 | [Protéger le rendu actuel](chantiers/02-proteger-le-rendu.md), Kinetic compris | Un changement involontaire du rendu fait échouer un test | Terminé |
 | 3 | [Découper le rendu autour du montage](chantiers/03-decouper-le-rendu.md) : son, habillage, sous-titres, cadrage | Même rendu qu'avant, ancien code supprimé | Terminé |
 | 4 | [Ancres sur les mots et catalogue lisible par l'IA](chantiers/04-ancres-et-catalogue.md) | Déplacer une coupe déplace les effets avec elle | Terminé |
-| 5 | [Boucle de l'IA : modifier, voir, corriger](chantiers/05-boucle-de-l-ia.md) | Un titre de campagne corrigé sans relancer l'analyse | À valider |
+| 5 | [Boucle de l'IA : modifier, voir, corriger](chantiers/05-boucle-de-l-ia.md) | Un titre de campagne corrigé sans relancer l'analyse | En cours |
 | 6 | SFX sur un mot, puis couleur | Chaque effet ajouté sans toucher au reste du moteur | À faire |
 | 7 | Moteur unique pour Shorty 3 et les campagnes | Une vraie campagne livrée et validée par l'utilisateur | À faire |
 

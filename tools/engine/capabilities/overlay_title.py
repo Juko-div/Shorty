@@ -1,17 +1,33 @@
 from . import capability
-from ..settings import File, Instant
+from .captions_written import LAYOUT
+from ..errors import EngineError
+from ..settings import File, Instant, Several, Text
 
 
 @capability("overlay.title")
 class Title:
-    """Lay a transparent PNG, as large as the clip, over the picture."""
-    file: File()
+    """Write a title at the top of the clip, or lay a transparent PNG as large as the clip.
+
+    Give `text` or `file`, not both. The other settings only change a written title.
+    """
+    text: Text("Words of the title.") = None
+    layout: LAYOUT = "full"
+    guest: Text("Name of the guest, shown in a badge.") = None
+    keywords: Several(Text(), help="Words of the title to colour.") = None
+    font: File("Another font file.") = None
+    file: File("PNG to lay instead of a written title.") = None
     end: Instant("When it disappears. Without it, the title stays.") = None
+
+    def check(self):
+        if bool(self.text) == bool(self.file):
+            raise ValueError("give `text` or `file`, one of them")
 
     def arrange(self, clock):
         return None if self.end == 0 else self
 
     def compile(self, graph):
+        if not self.file:
+            raise EngineError("not_prepared", "The title is not drawn: use tools.render")
         under, title = graph.video, graph.input("-loop", 1, "-i", self.file)
         when = f"enable='between(t,0,{self.end:.2f})':" if self.end is not None else ""
         graph.picture(f"{under}[{title}:v]overlay=0:0:{when}shortest=1", "with_title")

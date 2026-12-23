@@ -145,7 +145,70 @@ def _effects(args):
         data, failed = effects_catalogue(args.get("name")), False
     except (EngineError, ValueError) as error:
         data, failed = {"error": error.to_dict() if isinstance(error, EngineError) else str(error)}, True
+    return _reply(data, failed)
+
+
+def _reply(data, failed):
     return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}], "isError": failed}
+
+
+def _clip_tool(description, required, optional):
+    from tools.engine.corrections import ACTIONS as CORRECTIONS
+
+    kinds = {
+        "clip": {"type": "string", "description": "Path of a rendered MP4, or of a version already corrected."},
+        "start": {"type": "number", "minimum": 0, "description": "Start of an excerpt with sound, in seconds of the clip."},
+        "duration": {"type": "number", "exclusiveMinimum": 0, "description": "Length of the excerpt in seconds."},
+        "edits": {"type": "array", "minItems": 1, "description": "Corrections, applied in order.", "items": {"oneOf": [{
+            "type": "object", "description": text, "additionalProperties": False,
+            "required": ["action", *(name for name in fields if not name.endswith("*"))],
+            "properties": {"action": {"const": action}, **{
+                name.rstrip("*"): {"type": _field_type(action, name), "description": what} for name, what in fields.items()}},
+        } for action, (fields, text) in CORRECTIONS.items()]}},
+    }
+    return description, {"type": "object", "properties": {key: kinds[key] for key in (*required, *optional)},
+                         "required": required, "additionalProperties": False}
+
+
+def _field_type(action, name):
+    if action == "move-cut":
+        return "number"
+    return "object" if name == "settings" or (action, name) == ("add-effect", "effect") else "string"
+
+
+CLIP_TOOLS = {
+    "clip-show": _clip_tool(
+        "Read the kept decisions of a rendered clip: title, effects with their settings, words with their ids and times "
+        "in the source, and versions already corrected.", ["clip"], []),
+    "clip-preview": _clip_tool(
+        "See a clip, with or without corrections, before rendering: pictures where the corrections show, or an excerpt "
+        "with sound when start or duration is given. Creates no version.", ["clip"], ["edits", "start", "duration"]),
+    "clip-edit": _clip_tool(
+        "Correct a rendered clip without analysing it again. Renders a new version beside it and never changes the "
+        "old one. Errors have a stable code.", ["clip", "edits"], []),
+}
+
+
+def _clip(name, args):
+    from tools.commands import clip
+
+    action = {"clip-show": clip.show, "clip-preview": clip.preview, "clip-edit": clip.edit}[name]
+    schema = CLIP_TOOLS[name][1]
+
+    def run():
+        from tools.engine.errors import EngineError
+
+        try:
+            fields = {key: kind["type"] for key, kind in schema["properties"].items() if key != "edits"}
+            scalars = {key: value for key, value in args.items() if key != "edits" or "edits" not in schema["properties"]}
+            validate_fields(scalars, [key for key in schema["required"] if key != "edits"], fields)
+            if "edits" in schema["required"] and "edits" not in args:
+                raise ValueError("Missing arguments: edits")
+        except ValueError as error:
+            raise EngineError("invalid_edit", str(error), allowed=list(schema["properties"])) from None
+        return action(**args)
+
+    return _reply(*clip.answer(run))
 
 
 def tools_list():
@@ -198,12 +261,14 @@ def tools_list():
         )
     result.extend(
         {"name": name, "description": description, "inputSchema": schema}
-        for name, (description, schema, _, _) in PROJECT_EDIT_TOOLS.items()
+        for name, (description, schema) in (*CLIP_TOOLS.items(), *((key, tool[:2]) for key, tool in PROJECT_EDIT_TOOLS.items()))
     )
     return result
 
 
 def call(name, args):
+    if name in CLIP_TOOLS:
+        return _clip(name, args)
     if name not in ACTIONS and name not in PROJECT_EDIT_TOOLS:
         raise ValueError("Unknown tool")
     if name == "effects":

@@ -19,6 +19,7 @@ from typing import Dict, Any, Tuple, Optional, Union
 from config import VERSION, CANVAS_WIDTH, CANVAS_HEIGHT
 
 MANIFEST_SCHEMA_VERSION = "shorty.manifest/v1"
+MONTAGE_SCHEMA_VERSION = "shorty.montage/v1"
 
 # Cache mémoire pour éviter de recalculer le SHA-256 de grosses vidéos sources plusieurs fois
 _SOURCE_DIGEST_CACHE: Dict[Tuple, str] = {}
@@ -279,6 +280,74 @@ def build_clip_identity(
     }
 
 
+def file_identity(path: Union[str, Path]) -> Dict[str, Any]:
+    """Chemin, taille et empreinte d'un fichier, pour le reconnaître plus tard."""
+    p = Path(path).resolve()
+    return {"path": str(p), "size_bytes": p.stat().st_size, "sha256": get_cached_file_digest(p)}
+
+
+def get_montage_path(export_path: Union[str, Path]) -> Path:
+    """Montage gardé à côté du manifeste d'un clip."""
+    p = Path(export_path).resolve()
+    return p.parent / ".manifests" / f"{p.name}.montage.json"
+
+
+def save_montage(export_path: Union[str, Path], montage, choices: Dict[str, Any]) -> Path:
+    """
+    Garde les décisions d'un clip rendu. `choices` contient les options d'analyse, réutilisées si on le rallonge.
+    L'empreinte du clip évite de lire le montage d'un ancien rendu.
+    """
+    path = get_montage_path(export_path)
+    data = {"schema_version": MONTAGE_SCHEMA_VERSION, "clip": file_identity(export_path),
+            "source": file_identity(montage.source), "choices": choices, "montage": json.loads(montage.to_json())}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_json(path, data)
+    return path
+
+
+def load_montage(export_path: Union[str, Path]):
+    """Relit le montage d'un clip et ses choix d'analyse. Refuse si le clip ou la vidéo source a changé."""
+    from tools.engine.errors import EngineError
+    from tools.engine.montage import Montage
+
+    clip, path = Path(export_path).resolve(), get_montage_path(export_path)
+    if not clip.is_file():
+        raise EngineError("no_clip", f"Clip introuvable : {clip}", clip=str(clip))
+    again = "Le rendre à nouveau avec la commande qui l'a créé (campaign run, batch ou cut) gardera son montage."
+    if not path.is_file():
+        raise EngineError("no_montage", f"{clip.name} n'a pas de montage : il a été rendu avant les corrections ou "
+                          f"par un autre outil. {again}", clip=str(clip))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        saved, source, choices, montage = (data[key] for key in ("clip", "source", "choices", "montage"))
+        known = data["schema_version"] == MONTAGE_SCHEMA_VERSION
+        same = file_identity(clip)["sha256"] == saved["sha256"]
+        video = Path(source["path"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise EngineError("no_montage", f"Montage illisible : {path} ({error}). {again}", clip=str(clip)) from None
+    if not known or not same:
+        raise EngineError("no_montage", f"Le montage gardé n'est pas celui de {clip.name}, qui a changé depuis. {again}",
+                          clip=str(clip))
+    if not video.is_file():
+        raise EngineError("source_missing", f"Vidéo source introuvable : {video}. La remettre à cet endroit.",
+                          source=str(video))
+    if video.stat().st_size != source["size_bytes"] or get_cached_file_digest(video) != source["sha256"]:
+        raise EngineError("source_changed", f"La vidéo source a changé depuis le rendu : {video}. {again}", source=str(video))
+    return Montage.from_json(json.dumps(montage)), choices
+
+
+def _write_json(path: Path, data: Dict[str, Any]) -> None:
+    """Écrit le fichier en entier ou pas du tout."""
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as stream:
+        staging = Path(stream.name)
+        try:
+            json.dump(data, stream, indent=2, ensure_ascii=False)
+            stream.close()
+            staging.replace(path)
+        finally:
+            staging.unlink(missing_ok=True)
+
+
 def write_export_manifest(
     export_path: Union[str, Path],
     identity: Dict[str, Any],
@@ -315,14 +384,7 @@ def write_export_manifest(
         manifest_data["metadata"] = extra_meta
 
     manifest_file = get_manifest_path(p)
-    with NamedTemporaryFile(mode="w", dir=manifest_file.parent, encoding="utf-8", delete=False) as stream:
-        staging = Path(stream.name)
-        try:
-            json.dump(manifest_data, stream, indent=2, ensure_ascii=False)
-            stream.close()
-            staging.replace(manifest_file)
-        finally:
-            staging.unlink(missing_ok=True)
+    _write_json(manifest_file, manifest_data)
     return manifest_file
 
 

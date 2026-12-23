@@ -4,7 +4,6 @@ from pathlib import Path
 from tools.clip_files import canvas, flash
 from tools.engine.capabilities import node
 from tools.engine.render_plan import effective_title
-from tools.title import create_title_overlay
 
 
 def colour(exposure, sharpen, video_filter):
@@ -27,18 +26,18 @@ def opening(intro, montage, mode, mask):
     return flash(montage, mask, canvas(mode)) if intro == "flash" else []
 
 
-def title(text, file, mode, *, enabled, duration, guest, keywords, font, template):
-    """Draw the title in `file`. Nothing is written when the layout or the caller has no title."""
+def title(text, mode, *, enabled, duration, guest, keywords, font, template):
+    """Nothing is written when the layout or the caller has no title."""
     enabled, duration = effective_title(mode, enabled, duration)
     if not enabled or not text or not text.strip():
         return []
     if not font and "advercase" in str(template).lower():
         default = Path("assets/fonts/Advercase-Bold.otf")
         font = default if default.exists() else None
-    width, height = canvas(mode)
-    create_title_overlay(title_text=text, output_png=file, layout_mode=mode, canvas_w=width, canvas_h=height,
-                         guest_text=guest, keywords=keywords, with_box=False if height == width else None, font_path=font)
-    return [node("overlay.title", file=str(file.resolve()), end=duration if duration and duration > 0 else None)]
+    keywords = [keywords] if isinstance(keywords, str) else keywords or []
+    return [node("overlay.title", text=text, layout=mode, guest=guest if guest and guest.strip() else None,
+                 keywords=[word for word in keywords if word.strip()] or None, font=str(font) if font else None,
+                 end=duration if duration and duration > 0 else None)]
 
 
 def logo(path, config):

@@ -1,6 +1,6 @@
 # Chantier 5 · Boucle de l'IA : modifier, voir, corriger
 
-Validée par l'utilisateur le : **pas encore validée, ne pas commencer**.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« OUI je vailide A »).
 
 ## But
 
@@ -21,7 +21,9 @@ Corriger un clip déjà rendu en changeant seulement ce qui ne va pas : un titre
 - **Fichier source déplacé ou modifié** : refus clair. Un clip n'est jamais corrigé avec une autre vidéo.
 - Fichiers : `tools/cutter.py`, `tools/clip_files.py`, `tools/render.py`, `tools/manifest.py`, `tools/engine/`, `tools/cli.py`, une commande dans `tools/commands/`, `tools/shorty3_mcp.py`, `RUNBOOK.md`.
 
-## À décider par l'utilisateur
+## Choix de l'utilisateur
+
+Choix A, validé avec la fiche.
 
 Que faire quand une correction rallonge un clip vers un passage jamais analysé ? Ce point n'était pas prévu, il a été découvert au chantier 4.
 
@@ -53,4 +55,4 @@ Que faire quand une correction rallonge un clip vers un passage jamais analysé 
 
 ## Résultats
 
-Pas commencé.
+En cours.

@@ -16,6 +16,7 @@ from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
+from tools.manifest import file_identity, save_montage
 from tools.render import render
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR
 
@@ -136,7 +137,6 @@ def cut_and_reframe(
         edit_plan = validate_edit_plan(edit_plan, start_time, end_time)
         validate_edit_layout(edit_plan, mode, width, height)
 
-    title_file = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
     words, language, longer = (), None, end_time - start_time < duration
@@ -161,7 +161,7 @@ def cut_and_reframe(
         clip = Montage(str(v_path.resolve()), start_time, duration, tuple(nodes), encoder=encoder, fps=meta.get("fps"),
                        words=words, language=language)
         opened = dressing.opening(intro, clip, mode, flash_file)
-        titled = dressing.title(hook_title, title_file, mode, enabled=enable_title, duration=title_duration,
+        titled = dressing.title(hook_title, mode, enabled=enable_title, duration=title_duration,
                                 guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
         nodes += [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
                   *dressing.end_card(end_cta, duration)]
@@ -197,8 +197,15 @@ def cut_and_reframe(
         render(montage, final_output, DEFAULT_TEMP_DIR, keep_intermediates)
     finally:
         flash_file.unlink(missing_ok=True)
-        if not keep_intermediates:
-            title_file.unlink(missing_ok=True)
+    try:
+        save_montage(final_output, montage, {
+            "mode": mode, "is_podcast": is_podcast, "duo_mode": duo_mode, "square_bg": square_bg,
+            "framing_focus": framing_focus, "preserve_illustrations": preserve_illustrations,
+            "source_captions": bool(scanned), "bleep": bleep, "bleep_sound": bleep_sound, "money_sfx": money_sfx,
+            **({"transcript": file_identity(transcript_path),
+                "heard": [start_time - MARGIN, end_time if longer else end_time + MARGIN]} if listened else {})})
+    except (OSError, ValueError) as error:  # The clip is good. It only cannot be corrected later.
+        print(f"[Shorty Cutter] ⚠️ Montage non gardé, ce clip ne pourra pas être corrigé : {error}")
 
     print(f"[Shorty Cutter] ✅ Short généré avec succès : {final_output}")
     return str(final_output.resolve())

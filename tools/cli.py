@@ -41,6 +41,7 @@ from tools.source_files import iter_local_videos
 from tools.cleanup import cleanup_temp_files, check_and_clean_on_video_switch, get_last_processed_video
 from tools.transcriber import process_video_to_transcript
 from tools.detector import detect_viral_segments
+from tools.commands import clip as clip_commands
 from tools.cutter import cut_and_reframe
 from tools.subtitles import get_available_templates
 from tools.captions import (
@@ -1127,6 +1128,8 @@ def _add_catalogues(subparsers):
     p_effects.add_argument("name", nargs="?", default=None, help="Un seul effet, par exemple audio.bleep")
     p_effects.add_argument("--json", action="store_true", help="Catalogue complet en JSON")
     p_effects.set_defaults(func=cmd_effects)
+
+    clip_commands.add_parser(subparsers)
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -45,6 +45,9 @@ class Effect(Kind):
     def place(self, value, clock):
         return place(value, clock) or GONE
 
+    def files(self, value):
+        return files_of(value)
+
 
 def known():
     """Every effect by name."""
@@ -136,8 +139,22 @@ def place(effect, clock):
 
 def words_of(effect):
     """Words that an effect follows."""
-    return [word for key, kind in effect.kinds.items() if getattr(effect, key) is not None
-            for word in kind.words(getattr(effect, key))]
+    return _collected(effect, "words")
+
+
+def files_of(effect):
+    """Files that an effect reads."""
+    return _collected(effect, "files")
+
+
+def moments_of(effect):
+    """When a placed effect shows or sounds, in seconds of the clip."""
+    return _collected(effect, "moments")
+
+
+def _collected(effect, what):
+    return [item for key, kind in effect.kinds.items() if getattr(effect, key) is not None
+            for item in getattr(kind, what)(getattr(effect, key))]
 
 
 def describe(effect):

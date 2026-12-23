@@ -5,11 +5,16 @@ from ..graph import escaped
 from ..settings import File, Moving, Number
 
 
+class Corners(File):
+    def files(self, value):
+        return ()  # The renderer draws it again when it is absent.
+
+
 @capability("frame.card")
 class Card:
     """A square of the source with rounded corners, on a black 1080x1920 picture."""
     crop_size: Number(whole=True, least=2, help="Side of the square, in pixels of the source.")
-    mask: File("Greyscale picture of the corners, 1000x1000. Drawn when it is absent.") = None
+    mask: Corners("Greyscale picture of the corners, 1000x1000. Drawn when it is absent.") = None
     x: Moving("Left edge of the square in the source.") = 0
     y: Moving("Top edge of the square in the source.") = 0
     size: Number(whole=True, least=2, most=1080) = 1000

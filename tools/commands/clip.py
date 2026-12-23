@@ -1,0 +1,261 @@
+"""Lire, vérifier et corriger un clip déjà rendu. Les mêmes actions servent la CLI et le serveur MCP."""
+import hashlib
+import json
+import re
+import sys
+import time
+from contextlib import redirect_stdout
+from pathlib import Path
+from uuid import uuid4
+
+from config import DEFAULT_TEMP_DIR
+from tools.decide.widen import widen
+from tools.engine.capabilities import files_of
+from tools.engine.corrections import correct, named, settings_of
+from tools.engine.errors import EngineError
+from tools.manifest import get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest
+
+FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
+MOST_PICTURES = 8
+
+
+def show(clip):
+    """Montage d'un clip : mots, effets, réglages. Les temps des mots sont ceux de la vidéo source."""
+    montage, _ = load_montage(clip)
+    title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
+    return {
+        "clip": str(Path(clip).resolve()), "source": montage.source, "start": montage.start, "end": montage.end,
+        "duration": montage.duration, "analysed": list(montage.known) if montage.known else None, "title": title,
+        "effects": [{"effect": name, "settings": settings_of(item)} for name, item in named(montage).items()],
+        "words": {"columns": ["id", "text", "start", "end", "in_clip"],
+                  "rows": [[word["id"], word["text"], word["start"], word["end"],
+                            word["end"] >= montage.start and word["start"] <= montage.end] for word in montage.words]},
+        "versions": [str(path) for path in _versions(clip)],
+    }
+
+
+def preview(clip, edits=None, start=None, duration=None):
+    """Images aux moments touchés par les corrections, ou court extrait avec le son. Ne crée aucune version."""
+    from tools.render import preview as draw
+
+    montage, choices = load_montage(clip)
+    result, _ = _corrected(montage, choices, edits) if edits else (None, None)
+    if result:
+        montage = result.montage
+    _files_exist(montage)
+    excerpt, moments = None, ()
+    if start is not None or duration is not None:
+        begin = 0.0 if start is None else start
+        length = min(4.0 if duration is None else duration, montage.duration - begin)
+        if begin < 0 or length <= 0:
+            raise EngineError("invalid_cut", f"L'extrait sort du clip, qui dure {montage.duration:.3f} s", allowed=[0, montage.duration])
+        excerpt = (begin, length)
+    else:
+        moments = result.moments if result else ()
+        moments = moments or tuple(round(montage.duration * part, 2) for part in (0.1, 0.5, 0.9))
+        if len(moments) > MOST_PICTURES:
+            step = (len(moments) - 1) / (MOST_PICTURES - 1)
+            moments = tuple(moments[round(index * step)] for index in range(MOST_PICTURES))
+    folder = DEFAULT_TEMP_DIR / "clip_previews" / uuid4().hex[:12]
+    folder.mkdir(parents=True)
+    files = draw(montage, folder, moments, excerpt)
+    return {"clip": str(Path(clip).resolve()), "duration": montage.duration, "files": [str(path) for path in files],
+            **({"excerpt": list(excerpt)} if excerpt else {"moments": list(moments)}), **_notes(result)}
+
+
+def edit(clip, edits):
+    """Rend une nouvelle version corrigée. L'ancien clip reste en place."""
+    from tools.render import render
+
+    began, clip = time.perf_counter(), Path(clip).resolve()
+    montage, choices = load_montage(clip)
+    result, choices = _corrected(montage, choices, edits)
+    _files_exist(result.montage)
+    output, claim = _next_version(clip)
+    try:
+        render(result.montage, output, DEFAULT_TEMP_DIR)
+        save_montage(output, result.montage, choices)
+        _write_manifest(clip, output, result.montage, edits)
+    except BaseException:
+        for path in (output, get_montage_path(output), get_manifest_path(output)):
+            path.unlink(missing_ok=True)
+        raise
+    finally:
+        claim.unlink(missing_ok=True)
+    return {"clip": str(output), "corrects": str(clip), "start": result.montage.start, "end": result.montage.end,
+            "duration": result.montage.duration, "moments": list(result.moments), **_notes(result),
+            "seconds": round(time.perf_counter() - began, 1)}
+
+
+def _corrected(montage, choices, edits):
+    kept = [choices]
+
+    def longer(before, start, end):
+        wider, kept[0], warnings = widen(before, start, end, kept[0])
+        return wider, warnings
+
+    return correct(montage, edits, longer), kept[0]
+
+
+def _notes(result):
+    """Ce que l'auteur doit savoir. Rien quand tout est simple."""
+    lost = [dict(item) for item in result.lost] if result else []
+    return {**({"lost": lost} if lost else {}), **({"warnings": list(result.warnings)} if result and result.warnings else {})}
+
+
+def _files_exist(montage):
+    for name, item in named(montage).items():
+        for file in files_of(item):
+            if not Path(file).exists():
+                raise EngineError("missing_file", f"{name} : fichier introuvable : {file}", effect=name, file=file)
+
+
+def _family(clip):
+    """Dossier des corrections et nom du clip d'origine. Corriger une correction reste dans la même série."""
+    clip = Path(clip).resolve()
+    numbered = re.fullmatch(r"(.+)_v\d+", clip.stem)
+    if clip.parent.name == FOLDER and numbered:
+        return clip.parent, numbered[1]
+    return clip.parent / FOLDER, clip.stem
+
+
+def _versions(clip):
+    folder, stem = _family(clip)
+    numbers = {int(found[1]): path for path in folder.glob("*.mp4")
+               if (found := re.fullmatch(re.escape(stem) + r"_v(\d+)", path.stem))}
+    return [numbers[number] for number in sorted(numbers)]
+
+
+def _next_version(clip):
+    """Réserve un nom libre, même si deux corrections partent en même temps."""
+    folder, stem = _family(clip)
+    (folder / ".manifests").mkdir(parents=True, exist_ok=True)
+    number = 2
+    while True:
+        output = folder / f"{stem}_v{number}.mp4"
+        claim = folder / ".manifests" / f"{output.name}.claim"
+        number += 1
+        if output.exists():
+            continue
+        try:
+            claim.touch(exist_ok=False)
+        except FileExistsError:
+            continue
+        if not output.exists():
+            return output, claim
+        claim.unlink()
+
+
+def _write_manifest(clip, output, montage, edits):
+    """Manifeste de la version, repris de celui du clip d'origine."""
+    path = get_manifest_path(clip, create=False)
+    parent = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    source = json.loads(get_montage_path(output).read_text(encoding="utf-8"))["source"]
+    title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
+    text = montage.to_json()
+    identity = {
+        "identity_hash": hashlib.sha256((source["sha256"] + text).encode("utf-8")).hexdigest(), "source": source,
+        "clip": {**parent.get("clip", {}), "start": round(montage.start, 3), "end": round(montage.end, 3), "hook_title": title or ""},
+        "render_params": parent.get("render_params", {}), "assets": parent.get("assets", {})}
+    metadata = {key: value for key, value in parent.get("metadata", {}).items() if key != "preparation_hash"}
+    write_export_manifest(output, identity, {**metadata, "slug": output.stem, "title": title or metadata.get("title"),
+                                             "corrects": clip.name, "edits": edits})
+
+
+def answer(action, *args, **options):
+    """Réponse de la CLI et du serveur MCP. Les messages du rendu partent sur la sortie d'erreur."""
+    try:
+        with redirect_stdout(sys.stderr):
+            return action(*args, **options), False
+    except EngineError as error:
+        return {"error": error.to_dict()}, True
+    except (RuntimeError, OSError, ValueError) as error:
+        return {"error": {"code": "render_failed", "message": str(error)}}, True
+
+
+def _asked(args):
+    """Corrections données en options, puis la coupe en dernier."""
+    edits = []
+    if args.edits:
+        text = args.edits if args.edits.lstrip().startswith("[") else Path(args.edits).read_text(encoding="utf-8-sig")
+        edits += _json(text, "--edits")
+    if args.title is not None:
+        edits.append({"action": "set-title", "text": args.title})
+    for item in args.word:
+        word, text = _pair(item, "--word", "w12=texte")
+        edits.append({"action": "set-word", "word": word, "text": text})
+    for item in args.set:
+        name, value = _pair(item, "--set", "audio.bleep.sound=sine")
+        effect, _, setting = name.rpartition(".")
+        try:
+            value = json.loads(value)
+        except ValueError:
+            pass  # Un texte simple.
+        edits.append({"action": "set-effect", "effect": effect, "settings": {setting: value}})
+    edits += [{"action": "add-effect", "effect": _json(item, "--add")} for item in args.add]
+    edits += [{"action": "remove-effect", "effect": item} for item in args.remove]
+    cut = {key: value for key, value in (("start", args.start), ("end", args.end)) if value is not None}
+    return edits + ([{"action": "move-cut", **cut}] if cut else [])
+
+
+def _pair(text, option, example):
+    left, equal, right = text.partition("=")
+    if not equal:
+        raise EngineError("invalid_edit", f"{option} attend une valeur comme {example}")
+    return left.strip(), right
+
+
+def _json(text, option):
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise EngineError("invalid_edit", f"{option} : JSON illisible ({error})") from None
+
+
+def cmd_clip(args):
+    """Une seule réponse JSON, avec un code d'erreur stable."""
+    def run():
+        if args.action == "show":
+            return show(args.clip)
+        edits = _asked(args)
+        if args.action == "edit":
+            return edit(args.clip, edits)
+        start, duration = args.excerpt or (None, None)
+        return preview(args.clip, edits, start, duration)
+
+    data, failed = answer(run)
+    print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "show" else 2))
+    if failed:
+        sys.exit(2)
+
+
+def add_parser(subparsers):
+    from argparse import RawDescriptionHelpFormatter
+
+    from tools.engine.corrections import ACTIONS
+
+    parser = subparsers.add_parser("clip", help="Lit, vérifie ou corrige un clip déjà rendu, sans refaire son analyse.")
+    actions = parser.add_subparsers(dest="action", required=True)
+    shown = actions.add_parser("show", help="Montage du clip en JSON : mots avec leur identifiant, effets et réglages.")
+    shown.add_argument("clip", help="Fichier MP4 du clip")
+    lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
+                                               for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
+    note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
+            '\nExemple : [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
+            "Les effets et leurs réglages : shorty.py effects [NOM] --json. L'ancien clip n'est jamais modifié.")
+    for name, text in (("preview", "Images aux moments touchés, ou extrait avec le son, sans créer de version."),
+                       ("edit", f"Rend une nouvelle version corrigée dans le sous-dossier {FOLDER}/.")):
+        child = actions.add_parser(name, help=text, description=text, epilog=note, formatter_class=RawDescriptionHelpFormatter)
+        child.add_argument("clip", help="Fichier MP4 du clip, ou d'une version déjà corrigée")
+        child.add_argument("--title", help="Nouveau titre")
+        child.add_argument("--word", action="append", default=[], metavar="ID=TEXTE", help="Corrige un mot des sous-titres")
+        child.add_argument("--set", action="append", default=[], metavar="EFFET.REGLAGE=VALEUR", help="Change un réglage. Valeur en JSON ou texte simple")
+        child.add_argument("--add", action="append", default=[], metavar="JSON", help="Ajoute un effet")
+        child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
+        child.add_argument("--start", type=float, help="Nouveau début, en secondes de la vidéo source")
+        child.add_argument("--end", type=float, help="Nouvelle fin, en secondes de la vidéo source")
+        child.add_argument("--edits", help="Fichier JSON, ou texte JSON, avec une liste de corrections")
+        if name == "preview":
+            child.add_argument("--excerpt", nargs=2, type=float, metavar=("DEBUT", "DUREE"),
+                               help="Extrait vidéo avec le son, en secondes du clip, au lieu des images")
+    parser.set_defaults(func=cmd_clip)

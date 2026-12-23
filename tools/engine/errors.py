@@ -9,6 +9,15 @@ CODES = {
     "unknown_word": "A time or an effect names a word that is not in the montage.",
     "invalid_cut": "The start or the duration of the cut is not a usable number.",
     "not_analysed": "The cut leaves the part of the source that was analysed, given in `allowed`.",
+    "unknown_action": "No correction has this name. `allowed` lists them.",
+    "invalid_edit": "A correction lacks a field, has a wrong one, or cannot apply to this clip.",
+    "no_effect": "The clip does not have this effect. `allowed` lists those it has.",
+    "no_clip": "No clip stands at this path.",
+    "no_montage": "The decisions of this clip were not kept, or belong to an earlier render. Render it again.",
+    "source_missing": "The source video is no longer where it was.",
+    "source_changed": "The source video is not the one that was rendered.",
+    "missing_file": "A logo, a font, a sound or another file used by the clip is absent.",
+    "render_failed": "The clip could not be written. The message says why. Nothing was replaced.",
     "not_prepared": "The effect needs files that only the renderer writes.",
 }
 

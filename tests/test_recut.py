@@ -224,7 +224,8 @@ class Catalogue(unittest.TestCase):
     def test_defaults_and_example_are_accepted(self):
         for effect in catalogue()["effects"]:
             if not any(setting.get("required") for setting in effect["settings"].values()):
-                node(effect["type"], **{key: setting["default"] for key, setting in effect["settings"].items()})
+                settings = {key: setting["default"] for key, setting in effect["settings"].items()}
+                node(effect["type"], **{**settings, **({"text": "Title"} if effect["type"] == "overlay.title" else {})})
         example = Montage.from_json(json.dumps(EXAMPLE))
         with tempfile.TemporaryDirectory() as folder:
             self.assertIn("between(t,0.520,1.080)", prepare(example, Path(folder), "x")[0].graph().text)

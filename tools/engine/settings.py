@@ -37,6 +37,14 @@ class Kind:
         """Identifiers of the words that the value follows."""
         return ()
 
+    def files(self, value):
+        """Files that must exist."""
+        return ()
+
+    def moments(self, value):
+        """When it shows or sounds, once placed on the clip."""
+        return ()
+
     def describe(self):
         return {"type": self.name, **({"help": self.help} if self.help else {})}
 
@@ -102,6 +110,9 @@ class Text(Kind):
 class File(Text):
     name = "file"
 
+    def files(self, value):
+        return (value,)
+
 
 class Choice(Kind):
     name = "string"
@@ -143,6 +154,12 @@ class Several(Kind):
     def words(self, value):
         return [word for item in value for word in self.kind.words(item)]
 
+    def files(self, value):
+        return [file for item in value for file in self.kind.files(item)]
+
+    def moments(self, value):
+        return [time for item in value for time in self.kind.moments(item)]
+
     def describe(self):
         return {**super().describe(), "items": self.kind.describe(), **({"count": self.count} if self.count else {}),
                 **({"min_items": self.least} if self.least else {})}
@@ -181,6 +198,12 @@ class Fields(Kind):
     def words(self, value):
         return [word for key, item in value.items() for word in self.kinds[key].words(item)]
 
+    def files(self, value):
+        return [file for key, item in value.items() for file in self.kinds[key].files(item)]
+
+    def moments(self, value):
+        return [time for key, item in value.items() for time in self.kinds[key].moments(item)]
+
     def describe(self):
         return {**super().describe(), "required": list(self.required),
                 "properties": {key: kind.describe() for key, kind in self.kinds.items()}}
@@ -217,6 +240,9 @@ class Instant(Kind):
     def place(self, value, clock):
         return clock.instant(value)
 
+    def moments(self, value):
+        return (value,)
+
     def words(self, value):
         return (value["word"],) if isinstance(value, Mapping) and "word" in value else ()
 
@@ -237,6 +263,9 @@ class Span(Kind):
             return GONE
         end = min(end, clock.duration)
         return (start, end) if start < end else GONE
+
+    def moments(self, value):
+        return ((value[0] + value[1]) / 2,)
 
     def words(self, value):
         return [word for item in value for word in Instant().words(item)]

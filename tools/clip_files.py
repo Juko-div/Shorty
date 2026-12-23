@@ -16,6 +16,7 @@ from tools.engine.errors import EngineError
 from tools.engine.montage import Montage
 from tools.money_sfx import DEFAULT_CHA_CHING_PATH
 from tools.subtitles import generate_subtitles_ass
+from tools.title import create_title_overlay
 
 TEMPLATES = sorted(set(SUBTITLE_TEMPLATES) - COMPOSED_CAPTION_STYLES - {"none"})  # Those of « captions.written ».
 SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
@@ -44,6 +45,9 @@ def _prepared(montage, folder, name, files):
             file = folder / f"sub_{name}_{index}.ass"
             files += [file, file.with_name(file.stem + "_montage.ass")]
             nodes += _captions(item, placed, *files[-2:])
+        elif item.type == "overlay.title" and item.text:
+            files.append(folder / f"title_{name}_{index}.png")
+            nodes.append(_with_title(item, files[-1]))
         elif item.type == "audio.bleep":
             nodes.append(replace(item, files=tuple(str(path) for path in bleep_files(item.intervals, item.sound))))
         elif item.type == "audio.money" and not item.file:
@@ -83,7 +87,15 @@ def _with_partner(item, present):
 def _with_corners(card):
     from tools.reframer import generate_rounded_corners_mask
 
-    return card if card.mask else replace(card, mask=str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve()))
+    return card if card.mask and Path(card.mask).is_file() else replace(card, mask=str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve()))
+
+
+def _with_title(item, file):
+    width, height = canvas(item.layout)
+    create_title_overlay(title_text=item.text, output_png=file, layout_mode=item.layout, canvas_w=width, canvas_h=height,
+                         guest_text=item.guest, keywords=item.keywords, with_box=False if height == width else None,
+                         font_path=item.font)
+    return replace(item, file=str(file.resolve()))
 
 
 def flash(montage, file, size):
