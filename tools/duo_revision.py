@@ -82,12 +82,13 @@ def _resolve(spec, base, plan, destination):
 
 def montage(plan):
     """The revision as a montage: two chosen areas, the corrected captions and the sound of the parent."""
-    duo = plan.duo
+    duo, meta = plan.duo, get_video_metadata(plan.video)
     return Montage(
         str(Path(plan.video).resolve()), plan.start, round(plan.end - plan.start, 6),
-        (node("frame.duo", top=duo.top, bottom=duo.bottom, gap=duo.gap, background=duo.background),
+        (node("frame.duo", top=duo.top, bottom=duo.bottom, gap=duo.gap, background=duo.background,
+              source_size=(meta["width"], meta["height"])),
          node("captions.ass", files=[duo.captions]), node("audio.replace", file=duo.parent, start=duo.audio_start)),
-        encoder="cpu", fps=get_video_metadata(plan.video).get("fps"), known=(plan.start, plan.end))
+        encoder="cpu", fps=meta.get("fps"), known=(plan.start, plan.end))
 
 
 def render(plan, destination):

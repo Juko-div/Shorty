@@ -61,9 +61,7 @@ def apple_emoji_paths(emoji_char: str) -> tuple[Path, Path]:
     )
 
 
-def get_apple_emoji_image(
-    emoji_char: str, target_size: int, *, allow_download: bool = True
-) -> Optional[Image.Image]:
+def get_apple_emoji_image(emoji_char: str, target_size: int) -> Optional[Image.Image]:
     """
     Récupère l'image PNG officielle Apple (iOS) pour un émoji donné,
     redimensionnée avec antialiasing Lanczos à la taille cible (target_size x target_size).
@@ -80,7 +78,7 @@ def get_apple_emoji_image(
         target_path = local_file
     elif local_file_full.exists():
         target_path = local_file_full
-    elif allow_download:
+    else:
         EMOJIS_DIR.mkdir(parents=True, exist_ok=True)
         hex_code = local_file.stem
         hex_code_full = local_file_full.stem

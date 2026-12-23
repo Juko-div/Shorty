@@ -15,6 +15,7 @@ class Duo:
     top: AREA
     bottom: AREA
     gap: Number(least=0, most=1916, whole=True, help="Height of the band, a multiple of 4.") = 0
+    source_size: Several(Number(whole=True, least=2), 2, help="Width and height of the source, to check the areas.") = None
     background: Text("Colour of the band, such as 201721.") = "000000"
 
     def check(self):
@@ -24,6 +25,11 @@ class Duo:
             raise ValueError("the background is six hexadecimal digits")
         if any(value % 2 for value in (*self.top, *self.bottom)) or 0 in (*self.top[2:], *self.bottom[2:]):
             raise ValueError("the areas need even numbers and a size")
+
+        if self.source_size:
+            for x, y, width, height in (self.top, self.bottom):
+                if x + width > self.source_size[0] or y + height > self.source_size[1]:
+                    raise ValueError(f"an area leaves the source, which is {self.source_size[0]}x{self.source_size[1]}")
 
     def compile(self, graph):
         height, source = (1920 - self.gap) // 2, graph.source()

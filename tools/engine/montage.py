@@ -142,7 +142,7 @@ FIELDS = {
     "start": Number(least=0, help="Where the clip starts, in seconds of the source."),
     "duration": Number(help="Length of the clip in seconds."),
     "nodes": _List("Effects, applied in this order. The usual order is: one « frame.* », « image.* », "
-                   "« intro.* », « overlay.* », captions, « audio.bleep », « audio.money », « audio.loudness », "
+                   "« intro.* », « overlay.* », captions, « audio.replace », « audio.bleep », « audio.money », « audio.loudness », "
                    "« audio.fades », « audio.accents ». Only the first is mandatory."),
     "captions": Kind("A « captions.drawn » effect, or null. The other effects, captions included, go in « nodes »."),
     "encoder": Text("auto, cpu, nvenc, qsv or amf."),

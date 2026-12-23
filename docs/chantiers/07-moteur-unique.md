@@ -58,6 +58,8 @@ En cours.
 
 ### Tests retirés
 
+Retrait maximum convenu : 85 tests
+
 85 tests, chacun ne vérifiant que Shorty 3, le dernier retiré avec la révision de duo. Des tests sont ajoutés dans les mêmes commits, `architecture_debt.json` n'enregistre donc que la différence. Deux tests sur la relecture de la source portaient sur un projet : ils sont gardés, réécrits pour la source d'un clip.
 
 - `test_campaign_project` : `strict_import_reopens_prepared_cut_with_audio_and_words`, `draft_reports_omissions_and_preserves_an_editable_title`, `plan_and_transcript_fingerprints_block_changed_inputs`, `incompatible_plans_are_refused_even_as_drafts`, `destination_must_be_new_json_and_a_failed_write_leaves_originals`

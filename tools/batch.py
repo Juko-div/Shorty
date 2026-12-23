@@ -282,9 +282,13 @@ class _Batch:
         known = legacy if legacy.exists() else listed
         try:
             before = json.loads(known.read_text(encoding="utf-8")) if known.exists() else []
-            legacy.unlink(missing_ok=True)
         except (OSError, ValueError):
             before = []
+        else:
+            try:
+                legacy.unlink(missing_ok=True)
+            except OSError:
+                pass  # Open in another program. Its captions are kept all the same.
         kept = {item.get("slug", item.get("file")): item for item in before if item.get("file") and Path(item["file"]).is_file()}
         kept.update((item["slug"], item) for item in records)
         every = sorted(kept.values(), key=lambda item: item.get("index", 0))

@@ -91,6 +91,10 @@ class Corrections(Refusing):
         back = correct(found, [edit("set-effect", effect="audio.bleep", settings={"sound": None})]).montage
         self.assertEqual(back.nodes[4].sound, "duck")
 
+    def test_a_replaced_sound_keeps_the_effects_on_it(self):
+        found = correct(clip(), [edit("add-effect", effect={"type": "audio.replace", "file": "mix.wav"})]).montage
+        self.assertEqual([item.type for item in found.nodes][-3:], ["audio.replace", "audio.bleep", "audio.loudness"])
+
     def test_effects_of_the_same_kind_have_their_own_name(self):
         twice = montage(node("image.filter", text="hue=s=0"), node("image.filter", text="negate"))
         self.assertEqual(list(named(twice)), ["frame.blur", "image.filter", "image.filter#2"])
@@ -124,6 +128,8 @@ class Corrections(Refusing):
                 ("unknown_effect", [edit("add-effect", effect={"type": "image.glow"})]),
                 ("invalid_setting", [edit("add-effect", effect={"type": "overlay.title"})]),
                 ("invalid_edit", [edit("add-effect", effect={"type": "frame.blur"})]),
+                ("invalid_setting", [edit("add-effect", effect={"type": "frame.duo", "top": [1200, 0, 640, 720], "bottom": [0, 0, 640, 720],
+                                                                "source_size": [1280, 720]})]),
                 ("invalid_edit", [edit("remove-effect", effect="frame.blur")]), ("invalid_edit", [edit("move-cut")]),
                 ("invalid_cut", [edit("move-cut", start="2")]), ("invalid_cut", [edit("move-cut", end=0.5)]),
                 ("not_analysed", [edit("move-cut", end=9.0)])):

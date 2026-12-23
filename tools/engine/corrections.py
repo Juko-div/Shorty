@@ -21,7 +21,7 @@ ACTIONS = {
     "move-cut": ({"start*": "Seconds in the source.", "end*": "Seconds in the source."},
                  "Move the start, the end or both. Captions, sounds and framing follow."),
 }
-ORDER = ("frame.", "image.", "intro.", "overlay.", "captions.", "audio.bleep", "audio.money", "audio.loudness",
+ORDER = ("frame.", "image.", "intro.", "overlay.", "captions.", "audio.replace", "audio.bleep", "audio.money", "audio.loudness",
          "audio.fades", "audio.accents")
 NEAR = 0.15  # Seconds between a word and its copy in a caption plan.
 

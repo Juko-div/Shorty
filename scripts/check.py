@@ -93,10 +93,12 @@ def growth(before, after):
 
 
 def agreement(root, name):
-    """A sheet allows tests to be removed when it says so and the user validated it."""
-    sheet = root / name
-    text = sheet.read_text(encoding="utf-8") if sheet.is_file() else ""
-    return bool(VALIDATED.search(text)) and "la validation de cette fiche vaut accord" in text
+    """How many tests a sheet allows to remove: the number it announces, once the user validated it."""
+    if not re.fullmatch(r"docs/chantiers/[\w-]+\.md", name) or not (root / name).is_file():
+        return 0
+    text = (root / name).read_text(encoding="utf-8")
+    limit = re.search(r"^Retrait maximum convenu : (\d+) tests", text, re.M)
+    return int(limit[1]) if limit and VALIDATED.search(text) else 0
 
 
 def check_architecture(root, committed=None):
@@ -106,8 +108,8 @@ def check_architecture(root, committed=None):
     errors = [f"Le moteur ne doit dépendre que de lui-même : {item}" for item in upward]
     if committed is not None:
         errors += [f"Limite relevée sans accord. {item}" for item in growth(committed, record)]
-    for name in record.pop(AGREED, {}):
-        if not agreement(root, name):
+    for name, count in record.pop(AGREED, {}).items():
+        if count > agreement(root, name):
             errors.append(f"Tests retirés sans fiche validée qui le prévoit : {name}")
     worse = growth(record, current)
     if not worse and current != record:
@@ -230,8 +232,11 @@ def main():
     if mode == "debt":
         current, record = measure(ROOT)[0], json.loads((ROOT / DEBT).read_text(encoding="utf-8"))
         agreed = dict(record.get(AGREED, {}))
-        if options.agreed and agreement(ROOT, options.agreed) and current["tests"] < record["tests"]:
+        if options.agreed and current["tests"] < record["tests"]:
             agreed[options.agreed] = agreed.get(options.agreed, 0) + record["tests"] - current["tests"]
+            if agreed[options.agreed] > agreement(ROOT, options.agreed):
+                print(f"Rien d'enregistré : {options.agreed} ne prévoit pas de retirer {agreed[options.agreed]} tests", file=sys.stderr)
+                return True
         if agreed:
             current[AGREED] = agreed
         worse = growth(record, current)
