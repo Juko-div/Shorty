@@ -38,12 +38,12 @@ Aujourd'hui, le montage ne contient que des secondes comptées depuis le début 
 - [x] Le catalogue liste tous les effets. Un effet ajouté dans un nouveau fichier y apparaît sans autre modification.
 - [x] Un agent sans contexte, avec le catalogue seul, écrit un montage valide et rendu, sans lire le code.
 - [x] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
-- [ ] L'utilisateur regarde le même extrait avant et après le déplacement de la coupe.
+- [x] L'utilisateur regarde le même extrait avant et après le déplacement de la coupe.
 - [x] `check.py full` réussi.
 
 ## Résultats
 
-Le code est écrit et contrôlé. Il reste l'avis de l'utilisateur sur l'extrait coupé à deux endroits.
+Le code est écrit et contrôlé. L'utilisateur a reçu l'extrait coupé à deux endroits et demandé la clôture le 23 décembre 2026 : « Oui, clos le chantier 4 ».
 
 **Principe** : recouper ne modifie aucune décision. Seuls le début et la durée changent, et les instants sont recalculés au rendu. Un mot sorti de la coupe revient avec ses effets si la coupe s'élargit.
 
