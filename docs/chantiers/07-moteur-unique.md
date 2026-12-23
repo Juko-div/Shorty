@@ -1,55 +1,53 @@
-# Chantier 7 · Moteur unique pour Shorty 3 et les campagnes
+# Chantier 7 · Un seul moteur : retirer Shorty 3, livrer une campagne
 
 Validée par l'utilisateur le : à remplir avant de commencer.
 
 ## But
 
-Shorty a encore deux moteurs de rendu. Le premier rend les clips de campagne. Le second, Shorty 3, rend les projets à plusieurs pistes, comme les vidéos racontées à partir d'images et d'une voix. Chaque amélioration doit être faite deux fois. Après ce chantier, il n'y en a plus qu'un, et une vraie campagne est livrée avec lui.
+Shorty ne garde que le moteur qui rend les clips de campagne. Le second moteur, Shorty 3, qui sert aux vidéos racontées avec des images et aux projets à plusieurs pistes, est retiré. Une vraie campagne est ensuite livrée avec le moteur restant.
 
-## Constat dans le code
+Décision de l'utilisateur, 23 décembre 2026 : « retire tt ce qui concerne Shorty 3 les rendus racontées image ». La première version de cette fiche proposait de fusionner les deux moteurs.
 
-- Quatre fichiers lancent encore eux-mêmes un encodage final : `tools/shorty3.py`, `tools/shorty3_cache.py`, `tools/duo_revision.py` et `tools/silence_cutter.py`. Les clips de campagne passent par `tools/ffmpeg.py`.
-- Un projet Shorty 3 ne connaît ni les sons sur un mot, ni les ambiances de couleur.
-- Une révision de duo n'a pas de montage : elle ne peut pas être corrigée avec `clip edit`.
-- `campaign run` fabrique des arguments de ligne de commande pour appeler le reste de Shorty.
+## Ce qui disparaît
+
+| Élément | Détail |
+|---|---|
+| Vidéos racontées | Commande `shorty story` et voix de synthèse associée |
+| Projets à plusieurs pistes | Commande `shorty project`, leur SDK, leurs aperçus, leur cache et leurs tâches de fond |
+| Campagne vers projet | Option `batch --save-project` et celles qui en dépendent |
+| Outils MCP des projets | Tous, sauf ceux des clips : `effects`, `sounds`, `clip-show`, `clip-preview`, `clip-edit` |
+| Code | Environ 4 000 lignes dans `tools/`, plus les scripts de mesure de Shorty 3 |
+| Tests | Environ 80 tests qui ne vérifient que ce code. `check.py` refuse d'habitude qu'un test disparaisse : la validation de cette fiche vaut accord pour ceux-là seulement, et leur liste figurera dans les résultats |
+| Documents | Guides Shorty 3. Les anciens audits restent, comme historique |
+
+Tout reste récupérable dans l'historique Git.
 
 ## Périmètre
 
 | Étape | Contenu |
 |---|---|
-| 1 · Protéger | Des clips de référence pour les projets Shorty 3 et la révision de duo, faits avec le code actuel |
-| 2 · Un seul lancement | Ces quatre fichiers passent par `tools/ffmpeg.py` : secours, annulation et écriture sûre au même endroit |
-| 3 · Effets partagés | Les projets Shorty 3 utilisent les effets de `tools/engine/capabilities/` pour le son sur un mot et la couleur |
+| 1 · Séparer | Les outils MCP des clips passent dans leur propre fichier. Les tests utiles aux campagnes sont détachés de Shorty 3 |
+| 2 · Retirer | Le code, les tests et les documents listés plus haut |
+| 3 · Un seul lancement | `tools/duo_revision.py` et `tools/silence_cutter.py` passent par `tools/ffmpeg.py` |
 | 4 · Révision de duo | Elle devient un montage, corrigible avec `clip edit` |
-| 5 · Campagne | `campaign run` appelle des fonctions au lieu de fabriquer des arguments. L'ancien code remplacé est supprimé |
+| 5 · Campagne | `campaign run` appelle des fonctions au lieu de fabriquer des arguments de ligne de commande |
 | 6 · Vraie campagne | Une campagne choisie par l'utilisateur, du brief à la livraison |
-
-## Choix à faire par l'utilisateur
-
-Jusqu'où fusionner Shorty 3 ?
-
-| Choix | Effet |
-|---|---|
-| **A · Garder ses projets, partager le moteur** (conseillé) | Les projets et leurs commandes ne changent pas. Le rendu et les effets deviennent communs |
-| B · Un seul format pour tout | Projets et clips auraient le même fichier. Plus pur, mais bien plus long, et il faudrait convertir les projets existants |
-
-Autre information à donner : quelle campagne livrer à l'étape 6.
 
 ## On ne touche pas
 
-- L'image et le son des clips de campagne et des projets existants.
-- Les commandes, les options et les fichiers JSON existants, projets Shorty 3 compris.
+- L'image et le son des clips de campagne.
+- Les commandes, options et fichiers JSON des campagnes et des clips.
+- Les vidéos et projets déjà produits par l'utilisateur, dans `output/` et `experiments/`. Les vidéos restent lisibles, mais les projets Shorty 3 ne pourront plus être ouverts avec cette version.
 - Le réglage des sons, reporté : voir [Plus tard](../PLUS_TARD.md).
-- `reframer.py`, sauf besoin démontré.
 
 ## Preuve attendue
 
-- [ ] Projets Shorty 3 et révision de duo : même image et même son qu'avant, sur des clips de référence.
+- [ ] Plus aucun code, commande, test ou guide actif ne parle de Shorty 3. Recherche dans le dépôt à l'appui.
+- [ ] Liste des tests retirés, chacun ne vérifiant que Shorty 3.
 - [ ] Un seul fichier encode les vidéos livrées, vérifié par `check.py`. Les fichiers temporaires d'analyse sont à part.
-- [ ] Un projet Shorty 3 reçoit un son sur un mot et une couleur, avec les mêmes effets que les campagnes.
-- [ ] Une révision de duo est corrigée avec `clip edit`.
-- [ ] Un rendu annulé ou interrompu ne laisse aucun fichier cassé, dans les deux usages.
-- [ ] Lignes de code avant et après, ancien code supprimé.
+- [ ] Le serveur MCP répond avec les cinq outils des clips.
+- [ ] Une révision de duo donne la même image et le même son qu'avant, et se corrige avec `clip edit`.
+- [ ] Lignes de code avant et après.
 - [ ] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
 - [ ] Une vraie campagne est livrée et validée par l'utilisateur.
 - [ ] `check.py full` réussi.

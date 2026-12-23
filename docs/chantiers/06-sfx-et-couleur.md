@@ -67,7 +67,7 @@ Chantier clos à la demande de l'utilisateur de passer à la suite, avec deux po
 |---|---|
 | Ajout sans toucher au reste | Trois fichiers d'effet. Aucun autre effet, ni `montage.py`, ni `render.py` modifié. `graph.py` accepte maintenant une apostrophe dans un chemin, et `clip_files.py` lit le codage des couleurs de la source |
 | Son sur son mot | À une image près dans la vidéo rendue, avant et après déplacement de la coupe |
-| Niveaux | Sur le clip Lacy, sons 2 à 8 dB sous la voix, pic à 0,95 au plus dans les tests. L'écoute les juge trop faibles : la mesure ne suffit pas |
+| Niveaux | Sur le clip Lacy, sons 1 à 8 dB sous la voix, pic à 0,95 au plus dans les tests. L'écoute les juge trop faibles : la mesure ne suffit pas |
 | Campagne avec sons et couleur | Lot `chantier6_essai` : clip attendu, relance en 10 s sans refaire le clip |
 | Agent sans contexte | Deux sons et une couleur ajoutés en un rendu de 21 s, avec la seule aide |
 | `check.py full` sur `f2bf5c6` | Réussi : 247 tests, 1 ignoré, 559 s. Aucun clip de référence remplacé, commandes des 186 combinaisons inchangées |
