@@ -1,19 +1,52 @@
 from collections.abc import Mapping
+from dataclasses import replace
 
-from . import capability
+from . import capability, freeze
+from .captions_ass import HIDDEN
+from .captions_written import LAYOUT
+from ..errors import EngineError
+from ..settings import Choice, Flag, Kind, Prepared
+
+STYLES = ("spatial", "editorial", "editorial_hybrid", "editorial_cinema", "kinetic", "kinetic_stack", "belmar_stack",
+          "motion", "motion_broll", "broll", "typo_broll")
+SHORTEST = 0.02
 
 
 @capability("captions.drawn")
 class DrawnCaptions:
-    """Captions drawn picture by picture by a style: editorial, spatial, kinetic or motion.
+    """Captions drawn picture by picture, laid over the clip in a second encoding. Goes in `captions`, not in `nodes`."""
+    style: Choice(*STYLES)
+    layout: LAYOUT = "full"
+    plan: Kind("Scenes written by an author, timed from the start of the passage. Without it, they come from the words.") = None
+    masked: Flag("Hide swear words behind stars, when there is no plan.") = False
+    hidden: HIDDEN = ()
+    words: Prepared() = ()
 
-    They are laid over an encoded clip, in a second encoding. See Montage.captions.
-    """
-    style: str
-    layout: str
-    plan: Mapping
-    words: tuple = ()
-    hidden: tuple = ()
+    def arrange(self, clock):
+        if self.plan is None or not clock.moved:
+            return self
+        scenes = tuple(filter(None, (cut(scene, clock) for scene in self.plan["scenes"])))
+        return replace(self, plan=freeze({**self.plan, "scenes": scenes})) if scenes else None
 
     def compile(self, graph):
-        raise ValueError("Drawn captions need a second encoding: use Montage.captions")
+        raise EngineError("not_prepared", "Drawn captions need a second encoding: use Montage.captions")
+
+
+def cut(item, clock):
+    """Copy of a scene, a line or a word on the clip. None when nothing of it is left."""
+    result = dict(item)
+    if "start" in item and "end" in item:
+        result["start"], result["end"] = max(0.0, clock.slide(item["start"])), min(clock.duration, clock.slide(item["end"]))
+        if result["end"] - result["start"] < SHORTEST:
+            return None
+    for key, value in item.items():
+        if isinstance(value, Mapping):
+            part = cut(value, clock)
+            if part is None and key == "hero":  # The scene is built around this word.
+                return None
+            result[key] = part or {}
+        elif isinstance(value, tuple) and value and all(isinstance(part, Mapping) for part in value):
+            result[key] = tuple(filter(None, (cut(part, clock) for part in value)))
+            if not result[key] and key in ("words", "lines"):
+                return None
+    return result

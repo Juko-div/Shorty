@@ -1,5 +1,9 @@
 from . import capability
 from ..crops import crop
+from ..settings import Moving, Number, Several
+
+CROP = Several(Number(whole=True, least=2), 2, help="Width and height taken in the source for each person.")
+POSITION = Several(Moving(), 2, help="Left edge, then top edge, in the source.")
 
 
 def stack(graph, top_source, bottom_source, size, top, bottom, name):
@@ -13,9 +17,9 @@ def stack(graph, top_source, bottom_source, size, top, bottom, name):
 @capability("frame.split")
 class Split:
     """Two people, one above the other. Each has a position (x, y), whose values can be shots."""
-    size: tuple
-    top: tuple
-    bottom: tuple
+    size: CROP
+    top: POSITION
+    bottom: POSITION
 
     def compile(self, graph):
         source = graph.source()

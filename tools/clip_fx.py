@@ -248,7 +248,7 @@ def cues(intro, sound, text, starts, duration):
     """Sounds of the opening, then of the first captions. See the effect « audio.accents »."""
     found = []
     if sound and intro == "flash":
-        found.append(cue("Glitch.MP3", [0.0], FLASH_DURATION, -15))
+        found.append({**cue("Glitch.MP3", [0.0], FLASH_DURATION, -15), "only_with": "intro.flash"})
     if sound and intro == "pixel":
         found.append(cue("pixel_resolve.wav", [0.0], PIXEL_DURATION, -16))
     quiet_until = (PIXEL_DURATION if intro == "pixel" else FLASH_DURATION) if found else 0

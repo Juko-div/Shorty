@@ -7,7 +7,8 @@ def _position(shot):
     x, target = int(x), int(shot[3]) if len(shot) >= 4 else int(x)
     if target == x or end - start <= 1e-3:
         return str(x)
-    return f"({x}+({target - x})*(t-{start:.3f})/{end - start:.3f})"
+    since = f"t-{start:.3f}" if start >= 0 else f"t+{-start:.3f}"  # The shot can start before the clip.
+    return f"({x}+({target - x})*({since})/{end - start:.3f})"
 
 
 def moving(shots):

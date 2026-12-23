@@ -15,7 +15,8 @@ class Graph:
     Picture and sound are kept apart, so an effect never depends on where the other one stands.
     """
 
-    def __init__(self, source):
+    def __init__(self, source, duration=None):
+        self.duration = duration
         self.inputs = []
         self._input_count = 0
         self._labels = set()

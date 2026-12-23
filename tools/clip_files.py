@@ -1,0 +1,165 @@
+"""Files that FFmpeg needs and that depend on the cut: caption files, stretched sounds, silhouettes, corners.
+
+They are written just before each rendering, from the montage alone.
+"""
+import os
+from dataclasses import replace
+from pathlib import Path
+
+from config import SUBTITLE_TEMPLATES
+from tools import clip_fx
+from tools.bleeper import bleep_files, is_profanity, mask_profane_word
+from tools.decide.words import said, spoken
+from tools.editorial_plan import COMPOSED_CAPTION_STYLES, EDITORIAL_STYLES, KINETIC_STYLES
+from tools.engine.capabilities import node, thaw
+from tools.engine.errors import EngineError
+from tools.engine.montage import Montage
+from tools.money_sfx import DEFAULT_CHA_CHING_PATH
+from tools.subtitles import generate_subtitles_ass
+
+TEMPLATES = sorted(set(SUBTITLE_TEMPLATES) - COMPOSED_CAPTION_STYLES - {"none"})  # Those of « captions.written ».
+SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
+
+
+def canvas(layout):
+    """Width and height of the clip."""
+    return (1080, 1080) if layout.lower() in SQUARE_MODES else (1080, 1920)
+
+
+def prepare(montage: Montage, folder: Path, name: str) -> tuple[Montage, list[Path]]:
+    """Return the montage with its files and its times on the clip, and the files to delete afterwards."""
+    placed, nodes, files = montage.placed(), [], []
+    for item in placed.nodes:
+        if item.type == "captions.written":
+            ready, written = _captions(item, placed, folder / f"sub_{name}.ass")
+            nodes += ready
+            files += written
+        elif item.type == "audio.bleep":
+            nodes.append(replace(item, files=tuple(str(path) for path in bleep_files(item.intervals, item.sound))))
+        elif item.type == "audio.money" and not item.file:
+            nodes.append(replace(item, file=str(DEFAULT_CHA_CHING_PATH.resolve())))
+        elif item.type == "frame.card" and not item.mask:
+            nodes.append(replace(item, mask=corners()))
+        elif item.type == "intro.flash" and not (item.mask and item.made_for == placed.start and Path(item.mask).is_file()):
+            files.append(folder / f"flash_{name}.rgba")
+            nodes += flash(replace(placed, nodes=tuple(nodes)), files[-1], item.size)
+        else:
+            nodes.append(item)
+    captions = placed.captions
+    if captions:
+        words = _clip_words(placed, captions.masked)
+        plan = captions.plan or _scenes(captions.style, words)
+        # After a cut, nothing may be left to say.
+        captions = node("captions.drawn", **{**_settings(captions), "plan": plan, "words": words}) \
+            if plan["scenes"] or not montage.passage else None
+    present = {item.type for item in nodes}
+    return replace(placed, nodes=tuple(filter(None, (_with_partner(item, present) for item in nodes))), captions=captions), files
+
+
+def _settings(effect):
+    return {key: getattr(effect, key) for key in effect.kinds}
+
+
+def _with_partner(item, present):
+    """Leave out the sounds of an effect that is absent."""
+    if item.type != "audio.accents":
+        return item
+    cues = tuple(cue for cue in item.cues if cue.get("only_with", item.type) in present)
+    return replace(item, cues=cues) if cues else None
+
+
+def corners():
+    from tools.reframer import generate_rounded_corners_mask
+
+    return str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve())
+
+
+def flash(montage, file, size):
+    """Look for silhouettes in the picture as it stands. Return the effect, or nothing when there is none."""
+    geometry = clip_fx.flash_geometry(*size, montage.fps)
+    try:
+        if clip_fx.make_flash(file, montage.graph(), montage.start, montage.duration, geometry):
+            return [node("intro.flash", size=size, mask=str(file), mask_size=geometry[:2], fps=geometry[2],
+                         made_for=montage.start)]
+    except Exception as error:  # The opening is optional: the clip is worth more than its flash.
+        print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
+    print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
+    return []
+
+
+def _fonts():
+    for folder in (Path("assets/fonts").resolve(), Path(os.path.expanduser("~/AppData/Local/Microsoft/Windows/Fonts"))):
+        if folder.exists():
+            return str(folder)
+    return None
+
+
+def _transcript(words, language):
+    """Words in the form of a transcript, sentence by sentence."""
+    segments, last = [], None
+    for word in words:
+        if word.get("phrase"):
+            segments.append({"start": word["start"], "end": word["end"], "text": word["text"]})
+            last = None
+            continue
+        if last is None or word.get("segment", 0) != last:
+            segments.append({"words": []})
+            last = word.get("segment", 0)
+        segments[-1]["words"] += spoken([word])
+    return {"language": language, "segments": segments}
+
+
+def _captions(item, montage, file):
+    """Write the caption files of the cut. Return the effects that show them, and the files."""
+    if item.template not in TEMPLATES:
+        raise EngineError("invalid_setting", f"captions.written.template: unknown template {item.template}",
+                          effect=item.type, setting="template", allowed=TEMPLATES)
+    source, special = _transcript(item.corrected or montage.words, montage.language), thaw(item.special)
+    generate_subtitles_ass(transcript_path=source, clip_start=montage.start, clip_end=montage.end, output_ass_path=file,
+                           template=item.template, layout_mode=item.layout, mask_profanity=item.masked,
+                           excluded_intervals=[*((shot["start"], shot["end"]) for shot in special), *item.hidden])
+    extra = []
+    if special:
+        from tools.montage_captions import write_montage_captions
+
+        extra = [file.with_name(file.stem + "_montage.ass")]
+        write_montage_captions(extra[0], source, {"source_start": montage.start, "intervals": special}, item.layout,
+                               item.template, item.masked)
+    settings, plain = {"fonts": _fonts(), "hidden": item.hidden}, [str(path.resolve()) for path in extra]
+    if item.template.startswith("difference") or SUBTITLE_TEMPLATES[item.template].get("style_mode") == "difference":
+        nodes = [node("captions.ass", files=plain, **settings)] if plain else []
+        nodes.append(node("captions.difference", file=str(file.resolve()), size=canvas(item.layout), **settings))
+    else:
+        nodes = [node("captions.ass", files=[*plain, str(file.resolve())], **settings)]
+    return nodes, [file, *extra]
+
+
+def _clip_words(montage, masked):
+    """Words of the clip, on its own clock."""
+    found = []
+    for word in said(montage.words, montage.start, montage.end):
+        begin, text = max(0.0, round(word["start"] - montage.start, 3)), word["text"]
+        if masked and is_profanity(text, lang=montage.language):
+            text = mask_profane_word(text)
+        found.append({"word": text, "start": begin, "end": max(begin + 0.05, round(word["end"] - montage.start, 3)),
+                      "score": 1.0})
+    return found
+
+
+def _scenes(style, words):
+    """Let the local planner of a style compose the captions."""
+    if style == "spatial":
+        from tools.spatial_subtitles import spatial_plan
+
+        return spatial_plan(words)
+    if style in EDITORIAL_STYLES:
+        from tools.editorial_subtitles import EditorialPlanner
+
+        return EditorialPlanner(use_api=False).plan_from_words_deterministic(words)
+    if style in KINETIC_STYLES:
+        from tools.kinetic_subtitles import KineticPlanner
+
+        return KineticPlanner().plan_from_words(words)
+    from tools.motion_subtitles import MotionPlanner
+
+    return MotionPlanner().plan_from_words(words)

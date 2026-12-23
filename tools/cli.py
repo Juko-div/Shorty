@@ -112,6 +112,7 @@ from tools.commands.system import (
     cmd_info,
     cmd_clean,
     cmd_list,
+    cmd_effects,
     cmd_formats,
     cmd_templates,
 )
@@ -1111,6 +1112,23 @@ def cmd_qa(args):
     if not report["passed"]:
         sys.exit(1)
 
+def _add_catalogues(subparsers):
+    """Commandes qui listent ce qu'un clip peut utiliser."""
+    p_templates = subparsers.add_parser("templates", help="Affiche les templates de sous-titres disponibles.")
+    p_templates.add_argument("--json", action="store_true", help="Sortie structurée JSON")
+    p_templates.set_defaults(func=cmd_templates)
+
+    p_formats = subparsers.add_parser("formats", help="Consulte les formats de cadrage vidéo et leurs invariants techniques.")
+    p_formats.add_argument("mode", nargs="?", default=None, help="Format ou alias")
+    p_formats.add_argument("--json", action="store_true", help="Sortie structurée JSON")
+    p_formats.set_defaults(func=cmd_formats)
+
+    p_effects = subparsers.add_parser("effects", help="Liste les effets d'un montage, leurs réglages et les valeurs permises.")
+    p_effects.add_argument("name", nargs="?", default=None, help="Un seul effet, par exemple audio.bleep")
+    p_effects.add_argument("--json", action="store_true", help="Catalogue complet en JSON")
+    p_effects.set_defaults(func=cmd_effects)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=f"🎬 Shorty AI v{VERSION} - Automatisation de Shorts/Reels/TikTok viraux.",
@@ -1294,16 +1312,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_download.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_download.set_defaults(func=cmd_download)
 
-    # 7. Commande templates
-    p_templates = subparsers.add_parser("templates", help="Affiche les templates de sous-titres disponibles.")
-    p_templates.add_argument("--json", action="store_true", help="Sortie structurée JSON")
-    p_templates.set_defaults(func=cmd_templates)
-
-    # 7b. Commande formats
-    p_formats = subparsers.add_parser("formats", help="Consulte les formats de cadrage vidéo et leurs invariants techniques.")
-    p_formats.add_argument("mode", nargs="?", default=None, help="Format ou alias")
-    p_formats.add_argument("--json", action="store_true", help="Sortie structurée JSON")
-    p_formats.set_defaults(func=cmd_formats)
+    # 7. Commandes templates, formats et effects
+    _add_catalogues(subparsers)
 
     # 8. Commande list
     p_list = subparsers.add_parser("list", help="Inventaire des vidéos dans input/, experiments/inputs/ et output/.")

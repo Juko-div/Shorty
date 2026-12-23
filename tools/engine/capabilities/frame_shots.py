@@ -1,25 +1,66 @@
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Optional
 
-from . import capability
+from . import Effect, capability
 from ..crops import moving
+from ..settings import Choice, Fields, File, Kind, Number, PassageTime, Several
 
 STILLS = (".png", ".jpg", ".jpeg", ".webp")
+NEEDS = {"wide": (), "typography": (), "focus": ("x",), "split": ("x", "second_x"), "panels": ("x", "seam"),
+         "broll": ("media",)}
+
+
+class Track(Kind):
+    """Positions of a face: [time in the passage, centre between 0 and 1]."""
+    name = "track"
+
+    def read(self, value):
+        return Several(Several(Number(least=0), 2)).read(value)
+
+    def place(self, value, clock):
+        return tuple((clock.slide(time), x) for time, x in value)
+
+
+SHOT = Fields(
+    {"start": PassageTime(), "end": PassageTime(), "frame": Choice(*NEEDS)},
+    {"x": Number(0, 1, help="Centre of the person, for focus, split and panels."),
+     "second_x": Number(0, 1, help="Centre of the second person, for split."),
+     "seam": Number(0.2, 0.8, help="Limit between the person and the graphic, for panels."),
+     "track": Track("Moves of the person, for focus: [time, centre] points in order."),
+     "media": File("Picture or video, for broll."),
+     "motion": Choice("none", "pan_left", "pan_right", help="For broll.")})
 
 
 @capability("frame.shots")
 class Shots:
     """Shots chosen one by one, each with a start, an end and a composition.
 
-    Compositions: wide, focus, split, panels, typography and broll. With a `base` framing, the shots
-    are laid over it. Without one they follow each other and cover the whole clip.
+    wide shows the whole source, focus one person, split two people, panels a person and a graphic, broll another
+    media, typography a plain background for captions. With a `base` framing, the shots are laid over it. Without
+    one they follow each other and cover the whole passage.
     """
-    shots: tuple
-    source_size: tuple
-    size: tuple
-    fps: float
-    base: Optional[Any] = None
-    title_space: int = 0
+    shots: Several(SHOT)
+    source_size: Several(Number(whole=True, least=2), 2, help="Width and height of the source.")
+    size: Several(Number(whole=True, least=2), 2, help="Width and height of the clip.") = (1080, 1920)
+    fps: Number(least=1, help="Rate of the source.") = 30
+    base: Effect("A « frame.* » effect.") = None
+    title_space: Number(whole=True, least=0, help="Height kept for a title above panels.") = 0
+
+    def check(self):
+        for shot in self.shots:
+            missing = [name for name in NEEDS[shot["frame"]] if name not in shot]
+            if missing:
+                raise ValueError(f"a {shot['frame']} shot needs {', '.join(missing)}")
+            if shot["frame"] == "broll" and not self.base:
+                raise ValueError("a broll shot needs a base framing")
+
+    def arrange(self, clock):
+        if not clock.moved:
+            return self
+        shots = [shot for shot in self.shots if shot["start"] < clock.duration and shot["end"] > 0]
+        if not self.base:  # The shots are cut from the source, so they stop with the clip.
+            shots = [{**shot, "start": max(0.0, shot["start"]), "end": min(clock.duration, shot["end"])} for shot in shots]
+        return replace(self, shots=tuple(shots)) if shots else self.base
 
     def compile(self, graph):
         filmed = [index for index, shot in enumerate(self.shots) if shot["frame"] != "broll"]
@@ -118,7 +159,7 @@ class Shots:
         still = Path(shot["media"]).suffix.lower() in STILLS
         media = graph.input(*(("-loop", 1, "-framerate", self.fps) if still else ("-stream_loop", -1)), "-i", shot["media"])
         wider, x = width, "(iw-ow)/2"
-        if shot["motion"] != "none":
+        if shot.get("motion", "none") != "none":
             wider, done = int(width * 1.12) // 2 * 2, f"min(1,t/{length:.6f})"
             x = f"(iw-ow)*({done if shot['motion'] == 'pan_right' else f'1-{done}'})"
         return (f"[{media}:v]fps={self.fps},setpts=PTS-STARTPTS,"

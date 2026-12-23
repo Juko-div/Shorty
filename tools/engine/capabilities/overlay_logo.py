@@ -1,14 +1,15 @@
 from . import capability
+from ..settings import Choice, File, Number
 
 
 @capability("overlay.logo")
 class Logo:
-    """Keep a logo in a corner: top_left, top_right, bottom_left or bottom_right."""
-    file: str
-    position: str = "bottom_left"
-    width: int = 200
-    margin_x: int = 40
-    margin_y: int = 260
+    """Keep a logo in a corner."""
+    file: File()
+    position: Choice("top_left", "top_right", "bottom_left", "bottom_right") = "bottom_left"
+    width: Number(least=1) = 200
+    margin_x: Number() = 40
+    margin_y: Number() = 260
 
     def compile(self, graph):
         x = f"W-w-{self.margin_x}" if self.position in ("top_right", "bottom_right") else self.margin_x

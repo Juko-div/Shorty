@@ -1,13 +1,18 @@
 from . import capability
+from ..settings import Fields, File, Instant, Number, Several, Text
+
+CUE = Fields({"file": File(), "times": Several(Instant()), "length": Number(least=0.05, help="Seconds kept from the file."),
+              "gain": Number(help="Decibels. Between -18 and -10 under a voice.")},
+             {"only_with": Text("Name of an effect. The sound is left out when the clip does not have it.")})
 
 
 @capability("audio.accents")
 class Accents:
-    """Short sounds that underline what appears on screen.
+    """Short sounds that underline what appears on screen."""
+    cues: Several(CUE)
 
-    Each cue gives a file, the times when it plays, the length kept in seconds and a gain in dB.
-    """
-    cues: tuple
+    def arrange(self, clock):
+        return self if self.cues else None
 
     def compile(self, graph):
         voice, outputs = graph.audio, []

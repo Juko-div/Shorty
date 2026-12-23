@@ -1,6 +1,6 @@
 # Chantier 4 · Ancres sur les mots et catalogue lisible par l'IA
 
-Validée par l'utilisateur le : **pas encore validée, ne pas commencer**.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« Je valide »).
 
 ## But
 
@@ -43,4 +43,4 @@ Aujourd'hui, le montage ne contient que des secondes comptées depuis le début 
 
 ## Résultats
 
-Pas commencé.
+En cours.

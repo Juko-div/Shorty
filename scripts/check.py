@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEBT = "scripts/architecture_debt.json"
 # Slowest first. A new test module runs in the quick set until it is listed here.
 RENDER_TESTS = (
-    "test_media_pipeline", "test_render_references", "test_source_caption_render", "test_project_edits",
+    "test_media_pipeline", "test_render_references", "test_recut_render", "test_source_caption_render", "test_project_edits",
     "test_campaign_project_duo", "test_campaign_project", "test_campaign_title_import",
     "test_campaign_project_subtitles", "test_shorty3_cache", "test_project_edits_mcp",
     "test_project_framing", "test_shorty3_integration", "test_shorty3_motion",

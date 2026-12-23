@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
+from tools.clip_files import prepare
 from tools.engine.montage import Montage
 from tools.ffmpeg import encode, get_optimal_encoder
 
@@ -11,8 +12,10 @@ def render(montage: Montage, output: Path, workspace: Path, keep_intermediates: 
     """Write the clip beside its destination, then put it in place only when it is complete."""
     name = uuid4().hex
     part = output.with_name(f".{output.stem}.{name}.part.mp4")
-    base = workspace / f"base_{output.stem}_{name}.mp4" if montage.captions else None
+    files, base = [], None
     try:
+        montage, files = prepare(montage, workspace, f"{output.stem}_{name}")
+        base = workspace / f"base_{output.stem}_{name}.mp4" if montage.captions else None
         _encode(montage, base or part)
         if montage.captions:
             from tools.drawn_captions import burn_montage
@@ -29,8 +32,9 @@ def render(montage: Montage, output: Path, workspace: Path, keep_intermediates: 
         os.replace(part, output)
     finally:
         part.unlink(missing_ok=True)
-        if base and not keep_intermediates:
-            base.unlink(missing_ok=True)
+        if not keep_intermediates:
+            for path in (*files, *([base] if base else [])):
+                path.unlink(missing_ok=True)
 
 
 def _encode(montage, target):

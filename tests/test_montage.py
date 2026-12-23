@@ -50,14 +50,14 @@ class MontageContract(unittest.TestCase):
 
     def test_nothing_can_be_changed_afterwards(self):
         words = [[0.1, 0.4]]
-        montage = self.montage(node("audio.bleep", intervals=words, duration=2.0))
+        montage = self.montage(node("audio.bleep", intervals=words))
         before = montage.graph().text
         words.append([0.5, 0.6])
         self.assertEqual(montage.graph().text, before)
         with self.assertRaises(dataclasses.FrozenInstanceError):
             montage.duration = 3.0
         with self.assertRaises(dataclasses.FrozenInstanceError):
-            montage.nodes[1].duration = 3.0
+            montage.nodes[1].sound = "coin"
 
     def test_unknown_effects_and_settings_are_refused(self):
         for name, settings in (("image.missing", {}), ("image.sharpen", {"strength": 1}), ("image.exposure", {})):
@@ -72,6 +72,7 @@ class MontageContract(unittest.TestCase):
         self.assertIn("[2:v]", text)
 
     def test_one_new_file_is_enough_for_an_effect(self):
+        capabilities.known()  # Load the others first: the patch below puts the list back as it was.
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "image_trial.py").write_text(EFFECT, encoding="utf-8")
             with (patch.object(capabilities, "__path__", [*capabilities.__path__, folder]),

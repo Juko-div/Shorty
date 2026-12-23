@@ -1,7 +1,6 @@
-from typing import Any
-
 from . import capability
 from ..crops import crop
+from ..settings import Flag, Moving, Number, Several
 
 
 @capability("frame.crop")
@@ -10,12 +9,12 @@ class Crop:
 
     With `bars`, the result is centred in a black 1080x1920 picture.
     """
-    width: int
-    height: int
-    x: Any
-    y: int = 0
-    size: tuple = (1080, 1920)
-    bars: bool = False
+    width: Number(whole=True, least=2, help="Width taken in the source.")
+    height: Number(whole=True, least=2, help="Height taken in the source.")
+    x: Moving("Left edge in the source.")
+    y: Moving("Top edge in the source.") = 0
+    size: Several(Number(whole=True, least=2), 2, help="Width and height of the result.") = (1080, 1920)
+    bars: Flag() = False
 
     def compile(self, graph):
         width, height = self.size

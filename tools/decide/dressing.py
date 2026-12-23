@@ -1,16 +1,10 @@
 """Everything laid over the framed picture, except captions: colour, opening, title, logo and end card."""
 from pathlib import Path
 
-from tools import clip_fx
+from tools.clip_files import canvas, flash
 from tools.engine.capabilities import node
 from tools.engine.render_plan import effective_title
 from tools.title import create_title_overlay
-
-SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
-
-
-def canvas(mode):
-    return (1080, 1080) if mode.lower() in SQUARE_MODES else (1080, 1920)
 
 
 def colour(exposure, sharpen, video_filter):
@@ -26,21 +20,11 @@ def colour(exposure, sharpen, video_filter):
     return nodes
 
 
-def opening(intro, graph, start, duration, mode, fps, mask):
+def opening(intro, montage, mode, mask):
     """Effect that opens the clip. The flash reads the silhouettes in the picture as it stands."""
     if intro == "pixel":
         return [node("intro.pixel")]
-    if intro != "flash":
-        return []
-    size = canvas(mode)
-    geometry = clip_fx.flash_geometry(*size, fps)
-    try:
-        if clip_fx.make_flash(mask, graph, start, duration, geometry):
-            return [node("intro.flash", mask=str(mask), mask_size=geometry[:2], fps=geometry[2], size=size)]
-    except Exception as error:  # The opening is optional: the clip is worth more than its flash.
-        print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
-    print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
-    return []
+    return flash(montage, mask, canvas(mode)) if intro == "flash" else []
 
 
 def title(text, file, mode, *, enabled, duration, guest, keywords, font, template):
@@ -62,6 +46,8 @@ def logo(path, config):
         return []
     names = {"scale_width": "width", "position": "position", "margin_x": "margin_x", "margin_y": "margin_y"}
     settings = {names[key]: value for key, value in (config or {}).items() if key in names}
+    if settings.get("position") not in ("top_left", "top_right", "bottom_right"):
+        settings["position"] = "bottom_left"
     return [node("overlay.logo", file=str(Path(path).resolve()), **settings)]
 
 
@@ -70,8 +56,9 @@ def end_card(card, duration):
     if not config.get("file") or not Path(config["file"]).exists():
         return []
     path = Path(config["file"]).resolve()
-    start = max(0.0, duration - float(config.get("duration", 3.0)))
-    print(f"[Shorty Cutter] 📣 Carton de fin : {path.name} (à partir de {start:.2f} s)")
-    return [node("overlay.end_card", file=str(path), start=start, position=config.get("position", "bottom_center"),
+    length, position = float(config.get("duration", 3.0)), config.get("position")
+    print(f"[Shorty Cutter] 📣 Carton de fin : {path.name} (à partir de {max(0.0, duration - length):.2f} s)")
+    return [node("overlay.end_card", file=str(path), start={"from": "end", "offset": -length},
+                 position=position if position in ("center", "top_center") else "bottom_center",
                  width=int(config.get("scale_width", 760)), margin_y=int(config.get("margin_y", 230)),
                  crop=config.get("vertical_crop") or None)]

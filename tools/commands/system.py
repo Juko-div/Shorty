@@ -166,6 +166,43 @@ def cmd_list(args):
     print()
 
 
+def effects_catalogue(name=None):
+    """Catalogue du moteur, complété par les styles de sous-titres. Un nom limite la liste à cet effet."""
+    from tools.clip_files import TEMPLATES
+    from tools.engine.capabilities import known, node
+    from tools.engine.catalogue import catalogue
+
+    found = catalogue()
+    if name:
+        if name not in known():
+            node(name)  # Refus habituel, avec les noms permis.
+        found = {"effects": [item for item in found["effects"] if item["type"] == name], "times": found["times"]}
+    for item in found["effects"]:
+        if item["type"] == "captions.written":
+            item["settings"]["template"]["choices"] = TEMPLATES
+    return found
+
+
+def cmd_effects(args):
+    """Liste les effets d'un montage, leurs réglages et les valeurs permises."""
+    from tools.engine.errors import EngineError
+
+    try:
+        found = effects_catalogue(args.name)
+    except EngineError as error:
+        print(json.dumps({"error": error.to_dict()}, ensure_ascii=False, indent=2) if args.json else f"❌ {error}")
+        sys.exit(2)
+    if args.json:
+        print(json.dumps(found, ensure_ascii=False, indent=2))
+        return
+    for item in found["effects"]:
+        print(f"\n{item['type']}\n   {item['description'].splitlines()[0]}")
+        for key, setting in item["settings"].items():
+            value = "obligatoire" if setting.get("required") else f"défaut : {json.dumps(setting['default'], ensure_ascii=False)}"
+            choices = f", {' | '.join(setting['choices'])}" if "choices" in setting else ""
+            print(f"   • {key} ({setting['type']}{choices}) {value}")
+
+
 def cmd_formats(args):
     """Consulte les formats de cadrage vidéo et leurs invariants techniques."""
     formats = get_all_formats()

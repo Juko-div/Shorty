@@ -1,10 +1,11 @@
 from . import capability
+from ..settings import Flag
 
 
 @capability("frame.square")
 class Square:
     """Show the whole source in 1080x1080, over a dark blurred copy or between black bars."""
-    bars: bool = False
+    bars: Flag("Black bars.") = False
 
     def compile(self, graph):
         source = graph.source()

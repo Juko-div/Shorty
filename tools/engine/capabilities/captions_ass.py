@@ -1,7 +1,8 @@
-from typing import Optional
-
 from . import capability
 from ..graph import escaped
+from ..settings import File, PassageSpan, Several
+
+HIDDEN = Several(PassageSpan(), help="Moments when the source shows its own captions.")
 
 
 def ass_filter(file, fonts):
@@ -17,9 +18,9 @@ def shown_except(hidden):
 @capability("captions.ass")
 class AssCaptions:
     """Write subtitle files over the picture, except where the source already shows its own."""
-    files: tuple
-    fonts: Optional[str] = None
-    hidden: tuple = ()
+    files: Several(File(help="ASS files, timed from the start of the clip. They do not follow the cut."))
+    fonts: File("Folder of the fonts.") = None
+    hidden: HIDDEN = ()
 
     def compile(self, graph):
         under, filters = graph.video, ",".join(ass_filter(file, self.fonts) for file in self.files)

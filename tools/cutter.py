@@ -5,16 +5,17 @@ Prend les décisions une par une (tools/decide), en fait un montage, puis le ren
 
 import json
 import os
+from dataclasses import replace
 from uuid import uuid4
 from pathlib import Path
 from typing import Optional, List
 
 from tools.boundary import load_all_words, snap_short_boundaries
 from tools.decide import captions, dressing, framing, sound
+from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
-from tools.podcast_sfx import ass_cue_starts
 from tools.render import render
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR
 
@@ -135,13 +136,11 @@ def cut_and_reframe(
         validate_edit_layout(edit_plan, mode, width, height)
 
     title_file = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
-    caption_file = DEFAULT_TEMP_DIR / f"sub_{final_output.stem}_{render_id}.ass"
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
-    spoken, language = [], None
-    if has_words and (bleep or money_sfx):
-        spoken = load_all_words(transcript_path)
-        language = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("language")
+    words, language = (), None
+    if has_words and (bleep or money_sfx or (enable_subtitles and sub_template != "none")):
+        words, language = heard(transcript_path, start_time, end_time)
     try:
         # Cadrage
         options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg)
@@ -155,11 +154,9 @@ def cut_and_reframe(
 
         # Habillage
         nodes += dressing.colour(exposure, sharpen, video_filter)
-        source = str(v_path.resolve())
-        opened = []
-        if intro != "none":
-            so_far = Montage(source, start_time, duration, tuple(nodes)).graph()
-            opened = dressing.opening(intro, so_far, start_time, duration, mode, meta.get("fps"), flash_file)
+        clip = Montage(str(v_path.resolve()), start_time, duration, tuple(nodes), encoder=encoder, fps=meta.get("fps"),
+                       words=words, language=language)
+        opened = dressing.opening(intro, clip, mode, flash_file)
         titled = dressing.title(hook_title, title_file, mode, enabled=enable_title, duration=title_duration,
                                 guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
         nodes += [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
@@ -168,33 +165,35 @@ def cut_and_reframe(
         # Sous-titres
         drawn, caption_starts = None, []
         if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
-            drawn = captions.drawn(transcript_path, language, start_time, end_time, template=sub_template, mode=mode,
-                                   masked=bleep, hidden=source_caption_intervals, plan=editorial_plan)
-            caption_starts = [float(scene["start"]) for scene in drawn.plan["scenes"]]
+            drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
+                                   hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template != "none" and has_words:
-            texts, caption_files = captions.written(
-                transcript_path, caption_file, start_time, end_time, duration, template=sub_template, mode=mode,
-                size=dressing.canvas(mode), masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan)
-            nodes += texts
-            caption_starts = [time for path in caption_files for time in ass_cue_starts(path)]
+            nodes.append(captions.written(words, template=sub_template, mode=mode, masked=bleep,
+                                          hidden=source_caption_intervals, edit_plan=edit_plan))
+        if podcast_sfx or text_sfx != "none":
+            written = [item for item in nodes if item.type == "captions.written"]
+            caption_starts = captions.starts(replace(clip, nodes=tuple(written), captions=drawn))
 
         # Son
-        nodes += sound.voice(spoken, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
+        nodes += sound.voice(words, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
                              money_sfx=money_sfx, loudnorm=loudnorm)
         visible = [t for t in caption_starts if not any(a <= t < b for a, b in source_caption_intervals)]
         nodes += sound.accents(
-            visible, duration, intro=intro if opened else "none", intro_sound=intro_sound, text_sfx=text_sfx,
+            visible, words, start_time, duration, intro=intro if opened else "none", intro_sound=intro_sound, text_sfx=text_sfx,
             title=bool(titled), podcast=podcast_sfx and intro == "none" and text_sfx == "none", edit_plan=edit_plan)
 
         campaign = edit_plan and edit_plan.get("montage_version")
-        montage = Montage(source, start_time, duration, tuple(nodes), captions=drawn, encoder=encoder,
-                          fps=meta.get("fps"), output_fps=meta.get("fps") if campaign else None, planned=bool(edit_plan))
+        analysed = edit_plan or editorial_plan or source_caption_policy or strategy not in framing.FIXED
+        margin = 0.0 if analysed else MARGIN if words else float("inf")
+        montage = replace(
+            clip, nodes=tuple(nodes), captions=drawn, output_fps=meta.get("fps") if campaign else None,
+            planned=bool(edit_plan), known=(max(0.0, min(start_time, start_time - margin)),
+                                            max(start_time + duration, min(end_time + margin, meta.get("duration") or 0))))
         render(montage, final_output, DEFAULT_TEMP_DIR, keep_intermediates)
     finally:
         flash_file.unlink(missing_ok=True)
         if not keep_intermediates:
-            for path in (title_file, caption_file, caption_file.with_name(caption_file.stem + "_montage.ass")):
-                path.unlink(missing_ok=True)
+            title_file.unlink(missing_ok=True)
 
     print(f"[Shorty Cutter] ✅ Short généré avec succès : {final_output}")
     return str(final_output.resolve())

@@ -1,13 +1,12 @@
-from typing import Optional
-
 from . import capability
+from ..settings import File, Instant
 
 
 @capability("overlay.title")
 class Title:
-    """Lay a transparent picture, as large as the clip, over the picture. Without an end it stays."""
-    file: str
-    end: Optional[float] = None
+    """Lay a transparent PNG, as large as the clip, over the picture."""
+    file: File()
+    end: Instant("When it disappears. Without it, the title stays.") = None
 
     def compile(self, graph):
         under, title = graph.video, graph.input("-loop", 1, "-i", self.file)

@@ -7,6 +7,11 @@ BARS_MODES = {"square_black", "square_blackbars"}
 SQUARE_MODES = {"square", "1:1", "square_blur"} | BARS_MODES
 
 
+# Decided without looking at the source: these stay right wherever the cut goes.
+FIXED = {"native_vertical_passthrough", "stream_split", "split_forced", "blur_background", "1:1_black_bars",
+         "1:1_blur_background"}
+
+
 def _centered(size, center, limit):
     """Left edge of a crop around a position, kept inside the source."""
     return max(0, min(limit - size, int(center - size / 2.0)))

@@ -14,6 +14,7 @@ ACTIONS = {
     "edit": ["project", "revision", "edits"],
     "story": ["script", "project"],
     "capabilities": [],
+    "effects": [],
     "create": ["project"],
     "open": ["project"],
     "validate": ["project"],
@@ -38,6 +39,8 @@ HELP = {
     "edit": "Apply an ordered list of corrections as one revision. dry_run simulates without writing.",
     "story": "Build a new French vertical project from a storyboard JSON file with scenes (title, voiceover, optional image and usage). voice can be kokoro, sapi or none.",
     "capabilities": "Discover the local Shorty project contract and available actions.",
+    "effects": "List the effects of a clip montage with their settings, permitted values and defaults, and how to anchor "
+               "a time to a word. Optional name limits the answer to one effect.",
     "create": "Create an empty project JSON at a new path. Dimensions are even pixels.",
     "open": "Read a full editable project and its current revision. Prefer review for a small excerpt.",
     "validate": "Check schema, sources, intervals, stream availability and brief duration locally.",
@@ -133,12 +136,25 @@ def _edit_project(name, args):
     return shorty3.result(local.path, {"revision": updated.revision})
 
 
+def _effects(args):
+    from tools.commands.system import effects_catalogue
+    from tools.engine.errors import EngineError
+
+    try:
+        validate_fields(args, [], {"name": "string"})
+        data, failed = effects_catalogue(args.get("name")), False
+    except (EngineError, ValueError) as error:
+        data, failed = {"error": error.to_dict() if isinstance(error, EngineError) else str(error)}, True
+    return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}], "isError": failed}
+
+
 def tools_list():
     result = []
     for name, required in ACTIONS.items():
         optional = (
             ["offset"] if name == "inspect" else
             ["offset", "limit", "lang"] if name == "bleep" else
+            ["name"] if name == "effects" else
             ["dry_run"] if name in ("set-text", "edit") else
             ["mode"]
             if name == "review"
@@ -190,6 +206,8 @@ def tools_list():
 def call(name, args):
     if name not in ACTIONS and name not in PROJECT_EDIT_TOOLS:
         raise ValueError("Unknown tool")
+    if name == "effects":
+        return _effects(args)
     if name in ("inspect", "set-text", "edit", "bleep") or name in PROJECT_EDIT_TOOLS:
         try:
             if name in PROJECT_EDIT_TOOLS:

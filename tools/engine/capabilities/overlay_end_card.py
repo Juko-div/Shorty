@@ -1,20 +1,16 @@
-from typing import Optional
-
 from . import capability
+from ..settings import Choice, File, Instant, Number, Several
 
 
 @capability("overlay.end_card")
 class EndCard:
-    """Show a card until the end of the clip: bottom_center, top_center or center.
-
-    `crop` keeps a horizontal band of the file: its top, then its height, as fractions.
-    """
-    file: str
-    start: float
-    position: str = "bottom_center"
-    width: int = 760
-    margin_y: int = 230
-    crop: Optional[tuple] = None
+    """Show a picture until the end of the clip."""
+    file: File()
+    start: Instant('Usually {"from": "end", "offset": -3}.')
+    position: Choice("bottom_center", "top_center", "center") = "bottom_center"
+    width: Number(least=1) = 760
+    margin_y: Number() = 230
+    crop: Several(Number(0, 1), 2, help="Band of the file to keep: its top, then its height, as fractions.") = None
 
     def compile(self, graph):
         y = {"center": "(H-h)/2", "top_center": self.margin_y}.get(self.position, f"H-h-{self.margin_y}")
