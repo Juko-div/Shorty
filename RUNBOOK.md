@@ -212,7 +212,7 @@ Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `PO
 | Retrouver des fichiers ou une campagne | `shorty.py list --json`, `campaign list`, `campaign show ID` |
 | Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
-| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, [styles/](styles/) et `formats_spec.json` |
+| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, [styles/](styles/) et `formats_spec.json` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
 | Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |
 | Lire les contrats et résoudre un blocage | [Architecture](docs/ARCHITECTURE.md) et [Dépannage](TROUBLESHOOTING.md) |

@@ -86,7 +86,7 @@ class Recut(unittest.TestCase):
                                ("overlay.title", dict(file="t.png", end={"word": "w1", "side": "end"})),
                                ("overlay.title", dict(file="t.png", end={"offset": 2})),
                                ("audio.accents", dict(cues=[dict(file="a.wav")])), ("audio.money", dict(times=[])),
-                               ("captions.ass", dict(files=[])), ("captions.written", dict(corrected=[1])),
+                               ("captions.ass", dict(files=[])), ("overlay.logo", dict(file="l.png", margin_x="0:0[a];movie=x")), ("captions.written", dict(corrected=[1])),
                                ("captions.drawn", dict(style="kinetic", plan={"foo": 1})),
                                ("captions.drawn", dict(style="kinetic", plan={"scenes": [dict(start=0)]})),
                                ("overlay.end_card", dict(file="c.png", start=1, crop=[0.5, 0])),

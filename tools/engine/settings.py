@@ -3,6 +3,7 @@
 Three clocks exist. An instant counts from the clip, or follows a word. What was read in the source, such as
 the position of a face, counts from the start of the passage and slides when the cut moves.
 """
+import re
 from collections.abc import Mapping
 from math import isfinite
 from numbers import Real
@@ -68,11 +69,16 @@ class Number(Kind):
 
 
 class Length(Kind):
-    """Pixels, or an expression that FFmpeg computes."""
+    """Pixels, or a calculation that FFmpeg does. Nothing in it can end the filter and start another one."""
     name = "length"
+    CALCULATION = re.compile(r"[0-9A-Za-z_.+\-*/() ]+")
 
     def read(self, value):
-        return Text().read(value) if isinstance(value, str) else Number().read(value)
+        if not isinstance(value, str):
+            return Number().read(value)
+        if not self.CALCULATION.fullmatch(value):
+            raise ValueError("expected pixels or a simple calculation such as W/10")
+        return value
 
 
 class Flag(Kind):
