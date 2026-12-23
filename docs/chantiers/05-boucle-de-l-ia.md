@@ -42,17 +42,33 @@ Que faire quand une correction rallonge un clip vers un passage jamais analysé 
 
 ## Preuve attendue
 
-- [ ] Le titre d'un vrai clip de campagne est corrigé sans relancer aucun détecteur. Temps mesuré avant et après.
-- [ ] Hors de la zone du titre, l'image corrigée est la même que l'ancienne, et le son aussi.
-- [ ] Mot corrigé, effet retiré, coupe déplacée : un test pour chacun.
-- [ ] L'ancien clip existe toujours, et relancer la campagne garde la correction.
-- [ ] Source modifiée, clip sans montage, correction impossible : un test pour chacun, avec son code d'erreur.
-- [ ] Le choix retenu pour rallonger un clip a son test sur une vraie vidéo avec visages.
-- [ ] Un agent sans contexte corrige un clip avec les seules commandes et leur aide.
-- [ ] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
+- [x] Le titre d'un vrai clip de campagne est corrigé sans relancer aucun détecteur. Temps mesuré avant et après.
+- [x] Hors de la zone du titre, l'image corrigée est la même que l'ancienne, et le son aussi.
+- [x] Mot corrigé, effet retiré, coupe déplacée : un test pour chacun.
+- [x] L'ancien clip existe toujours, et relancer la campagne garde la correction.
+- [x] Source modifiée, clip sans montage, correction impossible : un test pour chacun, avec son code d'erreur.
+- [x] Le choix retenu pour rallonger un clip a son test sur une vraie vidéo avec visages.
+- [x] Un agent sans contexte corrige un clip avec les seules commandes et leur aide.
+- [x] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
 - [ ] L'utilisateur regarde un clip avant et après correction.
-- [ ] `check.py full` réussi.
+- [x] `check.py full` réussi.
 
 ## Résultats
 
-En cours.
+Mesures du 23 décembre 2026, un essai chacune, sur le PC de l'utilisateur.
+
+| Preuve | Résultat |
+|---|---|
+| Titre corrigé, clip de campagne Lacy de 7,5 s | 18,7 s, contre 70 s pour relancer la campagne |
+| Titre et mot corrigés, clip kinetic de 35 s | 96 s, presque tout en rendu |
+| Hors du titre | Image identique avant compression sur la source de test. Clip Lacy : 46 images comparées sous le titre, aucun écart. Son identique sur les deux clips |
+| Ancien clip et relance de la campagne | Empreintes de l'ancien clip et de la correction inchangées |
+| Choix A | Road House 2 et Lacy, rallongés des deux côtés : 70 et 238 images communes identiques avant compression, environ 5 s d'analyse par morceau sur un PC peu chargé |
+| Agent sans contexte | Cinq demandes satisfaites en un rendu, avec la seule aide des commandes |
+| 186 combinaisons | Commandes FFmpeg identiques. La référence gagne une ligne par clip rendu : le montage gardé |
+| `check.py full` sur `0df3d2a` | Réussi : 228 tests, 1 ignoré, 291 s. Aucun clip de référence remplacé |
+
+- **Essais sur vraies vidéos** : faits à la main, car ces vidéos ne sont pas dans le dépôt. Les tests automatiques utilisent des détecteurs simulés pour l'allongement.
+- **Relecture par un agent sans contexte** : défauts corrigés, sauf la limite ci-dessous. Les corrections n'ont pas été relues une seconde fois.
+- **Limite** : un clip qui s'ouvre par le « flash » recherche à nouveau la silhouette à chaque correction. Noté dans [Plus tard](../PLUS_TARD.md).
+- **Fichiers hors de la liste** : `tools/decide/` (titre et allongement), `tools/ffmpeg.py` (délai du test de l'encodeur, de 5 à 30 s, car un PC chargé changeait d'encodeur sans le dire).
