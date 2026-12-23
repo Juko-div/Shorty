@@ -1,23 +1,22 @@
 """
-Moteur d'assemblage et de découpage vidéo pour Shorty AI.
-Coordonne le recadrage adaptatif, les titres d'accroche, les sous-titres ASS
-et l'encodage matériel haute performance (Intel QuickSync, NVENC ou CPU).
+Rendu d'un clip à partir des options de la CLI, des campagnes et du studio podcast.
+Prend les décisions une par une (tools/decide), en fait un montage, puis le rend (tools/render.py).
 """
 
+import json
 import os
-import sys
 from uuid import uuid4
 from pathlib import Path
 from typing import Optional, List
 
-from tools.decide import captions, dressing, sound
-from tools.engine.graph import Graph
-from tools.ffmpeg import encode, get_video_metadata, get_optimal_encoder
-from tools.reframer import get_smart_reframing_filter
-from tools.ffmpeg import SOURCE_AUDIO_FILTER
-from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.boundary import load_all_words, snap_short_boundaries
-from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT
+from tools.decide import captions, dressing, framing, sound
+from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+from tools.engine.montage import Montage
+from tools.ffmpeg import get_video_metadata
+from tools.podcast_sfx import ass_cue_starts
+from tools.render import render
+from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR
 
 
 def cut_and_reframe(
@@ -118,8 +117,6 @@ def cut_and_reframe(
     width = meta["width"]
     height = meta["height"]
     if edit_plan is None and framing_focus:
-        import json
-
         from tools.podcast import prepare_podcast
 
         transcript = {}
@@ -137,147 +134,67 @@ def cut_and_reframe(
         edit_plan = validate_edit_plan(edit_plan, start_time, end_time)
         validate_edit_layout(edit_plan, mode, width, height)
 
-    # 1. Base : Filtre de recadrage visuel
-    if edit_plan and all(item["frame"] != "auto" for item in edit_plan["intervals"]):
-        base_filter = (
-            f"[0:v]scale={CANVAS_WIDTH}:{CANVAS_HEIGHT}:"
-            "force_original_aspect_ratio=decrease:force_divisible_by=2,"
-            f"pad={CANVAS_WIDTH}:{CANVAS_HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1[v]"
-        )
-        strategy = "director_edit_plan"
-    else:
-        base_filter, strategy = get_smart_reframing_filter(
-            video_path=v_path,
-            start_time=start_time,
-            end_time=end_time,
-            width=width,
-            height=height,
-            mode=mode,
-            is_podcast=is_podcast,
-            duo_mode=duo_mode,
-            square_bg=square_bg
-        )
-    print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
-
-    # Réinitialisation stricte des timestamps (PTS) pour synchronisation parfaite vidéo / sous-titres / audio
-    # Indispensable sur les formats MPEG-TS / streams où FFmpeg conserve le décalage de demuxing (>1.5s)
-    graph = Graph(str(v_path.resolve()))
-    if edit_plan:
-        from tools.edit_plan import compile_edit_plan
-
-        shots, last_stream, edit_inputs = compile_edit_plan(
-            edit_plan, base_filter, width, height, meta.get("fps"), mode,
-            reserve_title=bool(enable_title and hook_title),
-        )
-        at = [i for i, item in enumerate(edit_inputs) if item == "-i"]
-        for first, last in zip([0, *(i + 2 for i in at)], at):
-            graph.input(*edit_inputs[first:last + 2])
-        graph.add(shots)
-        graph.video = last_stream
-    else:
-        graph.add(base_filter.replace("[0:v]", graph.source()).replace("[v]", "[base]"))
-        graph.video = "[base]"
-
-    # 2. Habillage
-    flash_path = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba") if intro == "flash" else None
-    for effect in dressing.colour(exposure, sharpen, video_filter):
-        effect.compile(graph)
-    opened = dressing.opening(intro, graph, start_time, duration, mode, meta.get("fps"), flash_path)
-    if not opened:
-        intro = "none"
-    overlay_png_path = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
-    titled = dressing.title(hook_title, overlay_png_path, mode, enabled=enable_title, duration=title_duration,
-                            guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
-    for effect in [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
-                   *dressing.end_card(end_cta, duration)]:
-        effect.compile(graph)
-
+    title_file = DEFAULT_TEMP_DIR / f"title_{final_output.stem}_{render_id}.png"
+    caption_file = DEFAULT_TEMP_DIR / f"sub_{final_output.stem}_{render_id}.ass"
+    flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
+    has_words = bool(transcript_path) and Path(transcript_path).is_file()
     spoken, language = [], None
-    if transcript_path and os.path.exists(str(transcript_path)):
-        import json
-
+    if has_words:
         spoken = load_all_words(transcript_path)
         language = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("language")
-
-    # 3. Sous-titres
-    drawn, caption_files, temp_base_path = None, [], None
-    temp_part_path = final_output.with_name(f".{final_output.stem}.{render_id}.part.mp4")
-    if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
-        drawn = captions.drawn(transcript_path, language, start_time, end_time, template=sub_template, mode=mode,
-                               masked=bleep, hidden=source_caption_intervals, plan=editorial_plan)
-        temp_base_path = DEFAULT_TEMP_DIR / f"base_{final_output.stem}_{render_id}.mp4"
-    elif enable_subtitles and sub_template != "none" and transcript_path and os.path.exists(str(transcript_path)):
-        nodes, caption_files = captions.written(
-            transcript_path, DEFAULT_TEMP_DIR / f"sub_{final_output.stem}_{render_id}.ass", start_time, end_time,
-            duration, template=sub_template, mode=mode, size=dressing.canvas(mode), masked=bleep,
-            hidden=source_caption_intervals, edit_plan=edit_plan)
-        for effect in nodes:
-            effect.compile(graph)
-    graph.picture(f"{graph.video}format=yuv420p", "v")
-    intermediate_output = temp_base_path or temp_part_path
-
-    # 4. Son
-    graph.sound(f"[0:a]{SOURCE_AUDIO_FILTER}", "a_clean")
-    for effect in sound.voice(spoken, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
-                              money_sfx=money_sfx, loudnorm=loudnorm):
-        effect.compile(graph)
-
     try:
-        starts = []
-        if flash_path or podcast_sfx or intro != "none" or text_sfx != "none":
-            from tools.podcast_sfx import ass_cue_starts
-
-            starts = [t for path in caption_files for t in ass_cue_starts(path)]
-            if drawn:
-                starts.extend(float(scene["start"]) for scene in drawn.plan["scenes"])
-            starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
-        for effect in sound.accents(
-            starts, duration, intro=intro, intro_sound=intro_sound, text_sfx=text_sfx, title=bool(titled),
-            podcast=podcast_sfx and not flash_path and intro == "none" and text_sfx == "none", edit_plan=edit_plan,
-        ):
-            effect.compile(graph)
-
-        before = ["-y", "-ss", f"{start_time:.3f}", "-t", f"{duration:.3f}", *graph.inputs]
+        # Cadrage
+        options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg)
         if edit_plan:
-            before += ["-filter_complex_threads", "2"]
-        before += ["-filter_complex", graph.text, "-map", graph.video, "-map", graph.audio, "-t", f"{duration:.3f}"]
-        after = ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(intermediate_output.resolve())]
-        if edit_plan and edit_plan.get("montage_version") and meta.get("fps"):
-            after = ["-r", str(meta["fps"]), *after]
-        if temp_base_path:
-            # Presque sans perte : les sous-titres dessinés demandent un second encodage.
-            selected = ("libx264", ["-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p"])
+            nodes, strategy = framing.planned(edit_plan, v_path, start_time, end_time, width, height, meta.get("fps"),
+                                              mode=mode, has_title=bool(enable_title and hook_title), **options)
         else:
-            selected = get_optimal_encoder(encoder)
-        print(f"[Shorty Cutter] ⚡ Encodeur sélectionné : {selected[0]}")
-        encode(before, selected, after, spare=["-preset", "veryfast", "-crf", "20"],
-               cpu_threads=3 if edit_plan else None)
+            base, strategy = framing.choose(v_path, start_time, end_time, width, height, mode=mode, **options)
+            nodes = [base]
+        print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
-        if drawn:
-            from tools.drawn_captions import burn_montage
+        # Habillage
+        nodes += dressing.colour(exposure, sharpen, video_filter)
+        source = str(v_path.resolve())
+        opened = []
+        if intro != "none":
+            so_far = Montage(source, start_time, duration, tuple(nodes)).graph()
+            opened = dressing.opening(intro, so_far, start_time, duration, mode, meta.get("fps"), flash_file)
+        titled = dressing.title(hook_title, title_file, mode, enabled=enable_title, duration=title_duration,
+                                guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
+        nodes += [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
+                  *dressing.end_card(end_cta, duration)]
 
-            print(f"[Shorty Cutter] Incrustation des sous-titres ({sub_template})", flush=True)
-            try:
-                burn_montage(drawn, str(temp_base_path.resolve()), str(temp_part_path.resolve()), duration,
-                             meta.get("fps"), encoder)
-            except Exception as error:
-                print(f"[Shorty Cutter] {error}", flush=True)
-                raise RuntimeError(f"Échec du rendu des sous-titres {sub_template}.") from error
-        if not temp_part_path.is_file() or temp_part_path.stat().st_size == 0:
-            raise RuntimeError("Le moteur n’a pas produit de vidéo exploitable.")
-        os.replace(temp_part_path, final_output)
+        # Sous-titres
+        drawn, caption_starts = None, []
+        if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
+            drawn = captions.drawn(transcript_path, language, start_time, end_time, template=sub_template, mode=mode,
+                                   masked=bleep, hidden=source_caption_intervals, plan=editorial_plan)
+            caption_starts = [float(scene["start"]) for scene in drawn.plan["scenes"]]
+        elif enable_subtitles and sub_template != "none" and has_words:
+            texts, caption_files = captions.written(
+                transcript_path, caption_file, start_time, end_time, duration, template=sub_template, mode=mode,
+                size=dressing.canvas(mode), masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan)
+            nodes += texts
+            caption_starts = [time for path in caption_files for time in ass_cue_starts(path)]
+
+        # Son
+        nodes += sound.voice(spoken, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
+                             money_sfx=money_sfx, loudnorm=loudnorm)
+        visible = [t for t in caption_starts if not any(a <= t < b for a, b in source_caption_intervals)]
+        nodes += sound.accents(
+            visible, duration, intro=intro if opened else "none", intro_sound=intro_sound, text_sfx=text_sfx,
+            title=bool(titled), podcast=podcast_sfx and intro == "none" and text_sfx == "none", edit_plan=edit_plan)
+
+        campaign = edit_plan and edit_plan.get("montage_version")
+        montage = Montage(source, start_time, duration, tuple(nodes), captions=drawn, encoder=encoder,
+                          fps=meta.get("fps"), output_fps=meta.get("fps") if campaign else None, planned=bool(edit_plan))
+        render(montage, final_output, DEFAULT_TEMP_DIR, keep_intermediates)
     finally:
-        if flash_path:
-            flash_path.unlink(missing_ok=True)
-        # Nettoyage automatique des intermédiaires par défaut
-        if temp_part_path is not None and temp_part_path.exists():
-            temp_part_path.unlink(missing_ok=True)
+        flash_file.unlink(missing_ok=True)
         if not keep_intermediates:
-            overlay_png_path.unlink(missing_ok=True)
-            for path in caption_files:
+            for path in (title_file, caption_file, caption_file.with_name(caption_file.stem + "_montage.ass")):
                 path.unlink(missing_ok=True)
-            if temp_base_path and temp_base_path.exists():
-                temp_base_path.unlink(missing_ok=True)
 
     print(f"[Shorty Cutter] ✅ Short généré avec succès : {final_output}")
     return str(final_output.resolve())

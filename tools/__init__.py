@@ -16,7 +16,6 @@ _LAZY_EXPORTS = {
     "generate_hook_title": ("tools.detector", "generate_hook_title"),
     "snap_short_boundaries": ("tools.boundary", "snap_short_boundaries"),
     "load_all_words": ("tools.boundary", "load_all_words"),
-    "get_smart_reframing_filter": ("tools.reframer", "get_smart_reframing_filter"),
     "generate_subtitles_ass": ("tools.subtitles", "generate_subtitles_ass"),
     "get_available_templates": ("tools.subtitles", "get_available_templates"),
     "create_title_overlay": ("tools.title", "create_title_overlay"),

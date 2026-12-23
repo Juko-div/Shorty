@@ -30,21 +30,22 @@ def renderer(style, layout, fps):
     raise ValueError(f"Style de sous-titres inconnu : {style}")
 
 
-def burn_montage(captions, video, output, duration, fps, encoder):
+def burn_montage(montage, video, output):
     """Second encoding of a montage."""
-    burn(renderer(captions.style, captions.layout, fps), video, output, thaw(captions.plan), duration=duration,
-         words=thaw(captions.words), hidden=captions.hidden, encoder=encoder)
+    captions = montage.captions
+    burn(renderer(captions.style, captions.layout, montage.fps), video, output, thaw(captions.plan),
+         duration=montage.duration, words=thaw(captions.words), hidden=captions.hidden, encoder=montage.encoder)
 
 
 def burn_source(style, video, output, plan, start, duration, *, reframe=True):
     """Caption a source directly, without a montage."""
     framing, duration = None, _length(plan, duration)
     if reframe:
-        from tools.reframer import get_smart_reframing_filter
+        from tools.decide.framing import choose
 
         size = get_video_metadata(video)
-        framing, strategy = get_smart_reframing_filter(video, start, start + duration, size["width"], size["height"],
-                                                       mode=style.layout_mode, duo_mode="speaker")
+        framing, strategy = choose(video, start, start + duration, size["width"], size["height"],
+                                   mode=style.layout_mode, duo_mode="speaker")
         print(f"[Shorty] Cadrage : {strategy}", flush=True)
     burn(style, video, output, plan, start=start, duration=duration, framing=framing)
 
@@ -83,8 +84,7 @@ def burn(style, video, output, plan, *, start=0.0, duration=None, words=None, hi
 def _overlay_graph(style, video, framing):
     graph = Graph(video)
     if framing:
-        graph.add(framing.replace("[0:v]", graph.source()).replace("[v]", "[base]"))
-        graph.video = "[base]"
+        framing.compile(graph)
     under, (width, height) = graph.source(), (style.width, style.height)
     drawn = graph.input("-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height * 2 if style.difference else height}",
                         "-r", style.fps, "-i", "pipe:0")

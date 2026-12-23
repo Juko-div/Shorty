@@ -16,7 +16,8 @@ class Montage:
     nodes: tuple                     # Framing first, then the effects in the order they are applied.
     captions: Optional[Any] = None   # Captions drawn picture by picture, in a second encoding.
     encoder: str = "auto"
-    fps: Optional[float] = None      # Output rate, when it must be imposed.
+    fps: Optional[float] = None      # Rate of the source, used to draw captions.
+    output_fps: Optional[float] = None  # Rate of the clip, when it must be imposed.
     planned: bool = False            # Shots chosen one by one need more memory: fewer threads.
 
     def __post_init__(self):
