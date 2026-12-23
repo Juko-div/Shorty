@@ -14,8 +14,12 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 5 | [Boucle de l'IA : modifier, voir, corriger](chantiers/05-boucle-de-l-ia.md) | Un titre de campagne corrigé sans relancer l'analyse | Terminé |
 | 6 | [SFX sur un mot, puis couleur](chantiers/06-sfx-et-couleur.md) | Chaque effet ajouté sans toucher au reste du moteur | Terminé |
 | 7 | [Un seul moteur : retirer Shorty 3, livrer une campagne](chantiers/07-moteur-unique.md) | Une vraie campagne livrée et validée par l'utilisateur | Terminé |
+| 8 | [Sous-titres avancés et effets de texte](chantiers/08-sous-titres-avances.md) | Un nouveau style tient dans un fichier, et l'utilisateur choisit ceux qu'il garde | À valider |
+| 9 | Étalonnage avancé et LUT | À écrire dans sa fiche | À faire |
+| 10 | SFX : trouver, placer et fondre les sons | L'utilisateur valide à l'écoute | À faire |
+| 11 | B-roll et motion graphics | À écrire dans sa fiche | À faire |
 
-**Les huit chantiers sont terminés depuis le 23 décembre 2026.** La suite se choisit avec l'utilisateur, à partir de [Plus tard](PLUS_TARD.md).
+Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md).
 
 ## Où trouver le reste
 
