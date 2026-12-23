@@ -32,15 +32,42 @@ Aujourd'hui, le montage ne contient que des secondes comptées depuis le début 
 
 ## Preuve attendue
 
-- [ ] Un montage avec bip, son d'argent, sous-titres et plans, recoupé d'une seconde plus tôt puis plus tard : chaque effet reste sur son mot, à une image près, mesuré sur la vidéo rendue.
-- [ ] Recouper puis revenir à la coupe d'origine redonne exactement la même commande FFmpeg.
-- [ ] Mot supprimé, zone non analysée et réglage faux : un test pour chacun, avec son code d'erreur.
-- [ ] Le catalogue liste tous les effets. Un effet ajouté dans un nouveau fichier y apparaît sans autre modification.
-- [ ] Un agent sans contexte, avec le catalogue seul, écrit un montage valide et rendu, sans lire le code.
-- [ ] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
+- [x] Un montage avec bip, son d'argent, sous-titres et plans, recoupé d'une seconde plus tôt puis plus tard : chaque effet reste sur son mot, à une image près, mesuré sur la vidéo rendue.
+- [x] Recouper puis revenir à la coupe d'origine redonne exactement la même commande FFmpeg.
+- [x] Mot supprimé, zone non analysée et réglage faux : un test pour chacun, avec son code d'erreur.
+- [x] Le catalogue liste tous les effets. Un effet ajouté dans un nouveau fichier y apparaît sans autre modification.
+- [x] Un agent sans contexte, avec le catalogue seul, écrit un montage valide et rendu, sans lire le code.
+- [x] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
 - [ ] L'utilisateur regarde le même extrait avant et après le déplacement de la coupe.
-- [ ] `check.py full` réussi.
+- [x] `check.py full` réussi.
 
 ## Résultats
 
-En cours.
+Le code est écrit et contrôlé. Il reste l'avis de l'utilisateur sur l'extrait coupé à deux endroits.
+
+**Principe** : recouper ne modifie aucune décision. Seuls le début et la durée changent, et les instants sont recalculés au rendu. Un mot sorti de la coupe revient avec ses effets si la coupe s'élargit.
+
+| Rôle | Fichiers |
+|---|---|
+| Mots, recoupe | `tools/engine/montage.py` (`recut`), `tools/decide/words.py` |
+| Types de réglages, ancres | `tools/engine/settings.py` |
+| Codes d'erreur | `tools/engine/errors.py` |
+| Fichiers écrits juste avant le rendu | `tools/clip_files.py` |
+| Catalogue | `tools/engine/catalogue.py`, `shorty effects --json`, outil MCP `effects` |
+
+**Preuves**
+
+- Contrôle complet : `check.py full` réussi sur `dfcd816`, avec les huit clips de référence, aucun remplacé.
+- 186 combinaisons sur 186 : commandes FFmpeg identiques au caractère près à celles du chantier 3.
+- `tests/test_recut_render.py` rend trois coupes d'une vidéo synthétique. Changement de plan, trois sous-titres, bip et son d'argent restent à leur instant de la source, à une image près.
+- Vrai extrait de bande-annonce coupé à 8,0 s puis à 10,4 s : le son du passage commun est aligné, décalage mesuré 0 ms.
+- Aller-retour, mot supprimé, zone non analysée, réglages faux, effet ajouté par un seul fichier : `tests/test_recut.py`.
+- Un agent sans contexte a écrit un montage avec le catalogue seul. Il a été accepté et rendu du premier coup. Ses remarques ont servi à préciser le catalogue.
+
+**Relecture** par un agent neuf sur `3ca815a` : 14 points, tous corrigés dans `21d190a`, dont un son de sous-titre qui pouvait disparaître d'un clip actuel dans un cas rare. Une revue de sécurité automatique a fait restreindre les tailles écrites en texte (`dfcd816`). Ces corrections ont leurs tests, mais n'ont pas été relues par un autre agent.
+
+**Limites**
+
+- Un clip au cadrage automatique, ou dont les sous-titres source ont été cherchés, ne peut pas être élargi au-delà de sa première coupe. C'est la règle validée, mais elle concerne la plupart des clips de production. Voir [Plus tard](../PLUS_TARD.md).
+- Aucune commande ne recoupe encore un clip : c'est le chantier 5.
+- Une position de logo inconnue est toujours remplacée par le coin en bas à gauche pour les campagnes, comme avant. Dans un montage écrit à la main, elle est refusée.
