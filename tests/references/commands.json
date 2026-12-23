@@ -1068,10 +1068,11 @@
     "[ed_input2]trim=start=4.000000:end=6.000000[edit_src2]",
     "[edit_src2]crop=202:360:x='282':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[ed_shot2]",
     "[ed_shot0][ed_shot1][ed_shot2]concat=n=3:v=1:a=0[ed_seq]",
-    "[ed_seq]ass='<ass 7d498e43e44660ae>':fontsdir='<shorty>/assets/fonts'[montage_text]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass d3e29790a388aec5>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[montage_text]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "[ed_seq]ass='<ass 7d498e43e44660ae>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass d3e29790a388aec5>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_captions]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions_2]",
+    "[with_captions_2]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -1966,9 +1967,9 @@
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[bg]",
     "[v_pts]scale=1080:-2:flags=bicubic[fg]",
     "[bg][fg]overlay=(W-w)/2:(H-h)/2[base]",
-    "[base]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 600a784440563e4b>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.000)*lt(t,1.200))'[with_captions]",
+    "[base]split[clean][to_write]",
+    "[to_write]ass='<ass 600a784440563e4b>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.000)*lt(t,1.200))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
@@ -2159,9 +2160,10 @@
     "[in1]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=35:5,eq=brightness=-0.35:contrast=0.85[bg]",
     "[in2]scale=1080:-2:flags=bicubic[fg]",
     "[bg][fg]overlay=0:(1080-h)/2[base]",
-    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 6c8fe9a8c620f3f7>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[base]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 6c8fe9a8c620f3f7>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[base]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -2184,9 +2186,9 @@
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[bg]",
     "[v_pts]scale=1080:-2:flags=bicubic[fg]",
     "[bg][fg]overlay=(W-w)/2:(H-h)/2[base]",
-    "[base]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass b896895011aac11e>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.500)*lt(t,1.500)+gte(t,3.000)*lt(t,4.000))'[with_captions]",
+    "[base]split[clean][to_write]",
+    "[to_write]ass='<ass b896895011aac11e>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.500)*lt(t,1.500)+gte(t,3.000)*lt(t,4.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
@@ -2210,9 +2212,10 @@
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[bg]",
     "[v_pts]scale=1080:-2:flags=bicubic[fg]",
     "[bg][fg]overlay=(W-w)/2:(H-h)/2[base]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 204d66d276427264>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[base]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,0.500)*lt(t,1.500))',format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 204d66d276427264>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[base]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,0.500)*lt(t,1.500))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -2290,9 +2293,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, e7e9d2c1"
@@ -2330,9 +2333,9 @@
    ],
    [
     "-y -ss 0.000 -t 1.000 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 1.000 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 1.000 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "25 images reçues, c53099c5"
@@ -2362,9 +2365,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, cabc85c7"
@@ -2396,9 +2399,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, 48b1b938"
@@ -2427,9 +2430,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, 2b76135d"
@@ -2458,9 +2461,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 270x480 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, d0b972d6"
@@ -2489,9 +2492,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 270x480 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 454f74e9"
@@ -2522,9 +2525,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 0d4b8026"
@@ -2560,9 +2563,9 @@
    ],
    [
     "-y -ss 0.000 -t 1.200 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 1.200 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 1.200 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "31 images reçues, 88775b69"
@@ -2592,9 +2595,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 8327afe3"
@@ -2622,7 +2625,7 @@
     "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, adfbe5cc"
@@ -2655,7 +2658,7 @@
     "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, 402ec6e1"
@@ -2682,7 +2685,7 @@
     "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -threads:v 3 -r 25.0 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, adfbe5cc"
@@ -2825,9 +2828,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 0d4b8026"
@@ -3036,18 +3039,18 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v h264_qsv -preset veryfast -global_quality 22 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v h264_qsv -preset veryfast -global_quality 22 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 0d4b8026"
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 0d4b8026"
@@ -3079,18 +3082,18 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v h264_nvenc -preset p4 -cq 22 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v h264_nvenc -preset p4 -cq 22 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, e7e9d2c1"
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "22 images reçues, e7e9d2c1"
@@ -3121,13 +3124,13 @@
     "essai de h264_qsv"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v h264_qsv -preset veryfast -global_quality 22 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v h264_qsv -preset veryfast -global_quality 22 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, adfbe5cc"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, adfbe5cc"
@@ -3157,9 +3160,9 @@
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
     "23 images reçues, 0d4b8026"
@@ -3185,13 +3188,13 @@
     "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
    ],
    [
-    "-y -f rawvideo -vcodec rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
+    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
     "24 images reçues, adfbe5cc"
    ]
   ],
-  "result": "RuntimeError : Échec de l'encodage Motion B-Roll (code=1): refus simulé\n",
+  "result": "RuntimeError : Échec du rendu des sous-titres motion.",
   "files": []
  },
  "encoding_fails": {
@@ -3253,15 +3256,15 @@
    ],
    [
     "-y -ss 1.000 -t 0.800 -i <inputs>/source.mp4 -f rawvideo -pix_fmt rgba -s 1080x3840 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[source]",
-    "[source]crop=202:360:90:0,scale=1080:1920:flags=bicubic[framed]",
-    "[1:v]split=2[raw_diff][raw_norm]",
-    "[raw_diff]crop=1080:1920:0:0,format=gbrp[diff_rgb]",
-    "[raw_norm]crop=1080:1920:0:1920[norm_rgba]",
-    "[framed]setpts=PTS-STARTPTS,format=gbrp[vid_rgb]",
-    "[vid_rgb][diff_rgb]blend=all_mode=difference,format=yuv420p[v_diff]",
-    "[v_diff][norm_rgba]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:90:0,scale=1080:1920:flags=bicubic[base]",
+    "[1:v]split=2[upper][lower]",
+    "[upper]crop=1080:1920:0:0,format=gbrp[letters]",
+    "[lower]crop=1080:1920:0:1920[normal]",
+    "[base]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference,format=yuv420p[inverted]",
+    "[inverted][normal]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
    ],
    [
     "20 images reçues, 31614c22"
@@ -3288,11 +3291,10 @@
    ],
    [
     "-y -ss 1.000 -t 0.800 -i <inputs>/source.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[source]",
-    "[source]crop=202:360:x='if(lt(t,2.5),40,(200+(60)*(t-2.500)/3.500))':y=0,scale=1080:1920:flags=bicubic[framed]",
-    "[framed]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:x='if(lt(t,2.5),40,(200+(60)*(t-2.500)/3.500))':y=0,scale=1080:1920:flags=bicubic[base]",
+    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
    ],
    [
     "20 images reçues, 3dff9480"
@@ -3317,9 +3319,9 @@
    ],
    [
     "-y -ss 1.000 -t 0.800 -i <inputs>/source.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[base]",
-    "[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]",
-    "-map [v_out] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.800 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/clip.mp4"
    ],
    [
     "20 images reçues, 3dff9480"
@@ -3348,9 +3350,10 @@
     "[opened][logo]overlay=40:H-h-260:shortest=1[with_logo]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_logo][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1d15ba311fedc94d>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))',format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1d15ba311fedc94d>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
     "[3:a]atrim=duration=0.72,asetpts=PTS-STARTPTS,highpass=f=110,volume=-16dB,afade=t=out:st=0.68:d=0.04,adelay=0:all=1[accent]",
@@ -3453,9 +3456,9 @@
     "[ed_card]exposure=-0.20[graded]",
     "[1:v]scale=200:-1[logo]",
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
-    "[with_logo]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_logo]split[clean][to_write]",
+    "[to_write]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
@@ -3521,9 +3524,10 @@
     "[opened][1:v]overlay=0:0:shortest=1[with_title]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_title][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 59c403ee41ba0527>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))',format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 59c403ee41ba0527>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
     "amovie='<shorty>/canard de 0.510 s',volume=1.00,adelay=delays=720|720[placed]",
@@ -3636,9 +3640,9 @@
     "[base][1:v]overlay=0:0:shortest=1[with_title]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_title][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "[with_end_card]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass b896a04e78adbd67>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_end_card]split[clean][to_write]",
+    "[to_write]ass='<ass b896a04e78adbd67>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
@@ -3670,9 +3674,10 @@
     "[top][bottom]vstack=inputs=2[base]",
     "[base]exposure=-0.20,unsharp=5:5:0.80:5:5:0.0[graded]",
     "[graded][1:v]overlay=0:0:enable='between(t,0,2.50)':shortest=1[with_title]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 2753db7e8ec908e2>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_title]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 2753db7e8ec908e2>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_title]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
     "amovie='<shorty>/assets/audio/coin_cling.wav',volume=1.00,adelay=delays=720|720[placed]",
@@ -3731,9 +3736,10 @@
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[base]",
     "[base]unsharp=5:5:0.80:5:5:0.0,hue=s=0.5[graded]",
-    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 6c8fe9a8c620f3f7>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[graded]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 6c8fe9a8c620f3f7>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[graded]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -3763,10 +3769,11 @@
     "[ed_shot0][ed_shot1][ed_shot2]concat=n=3:v=1:a=0[ed_seq]",
     "[ed_seq]exposure=-0.20,hue=s=0.5[graded]",
     "[graded][1:v]overlay=0:0:shortest=1[with_title]",
-    "[with_title]ass='<ass 7d498e43e44660ae>':fontsdir='<shorty>/assets/fonts'[montage_text]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass d3e29790a388aec5>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[montage_text]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "[with_title]ass='<ass 7d498e43e44660ae>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass d3e29790a388aec5>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_captions]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions_2]",
+    "[with_captions_2]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -3860,9 +3867,10 @@
     "[base]exposure=-0.20,unsharp=5:5:0.80:5:5:0.0[graded]",
     "[1:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[graded][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 8547995e6574f23a>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 8547995e6574f23a>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "amovie='<shorty>/assets/audio/cha_ching.wav',volume=0.55,adelay=delays=2300|2300[placed]",
     "amovie='<shorty>/assets/audio/cha_ching.wav',volume=0.55,adelay=delays=4600|4600[placed_2]",
@@ -4105,9 +4113,9 @@
     "[base]unsharp=5:5:0.80:5:5:0.0[graded]",
     "[1:v]scale=200:-1[logo]",
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
-    "[with_logo]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 87ebe66a9bc890ab>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_logo]split[clean][to_write]",
+    "[to_write]ass='<ass 87ebe66a9bc890ab>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
@@ -4257,9 +4265,9 @@
     "[ed_out1][ed_shot2]overlay=eof_action=pass:enable='gte(t,4.500000)*lt(t,6.000000)'[ed_out2]",
     "[3:v]scale=200:-1[logo]",
     "[ed_out2][logo]overlay=40:H-h-260:shortest=1[with_logo]",
-    "[with_logo]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 68a8b57cb4c40908>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_logo]split[clean][to_write]",
+    "[to_write]ass='<ass 68a8b57cb4c40908>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
@@ -4297,9 +4305,9 @@
     "[graded]pixelize=w=96:h=96:enable='gte(t,0.00)*lt(t,0.11)',pixelize=w=72:h=72:enable='gte(t,0.11)*lt(t,0.21)',pixelize=w=52:h=52:enable='gte(t,0.21)*lt(t,0.30)',pixelize=w=36:h=36:enable='gte(t,0.30)*lt(t,0.39)',pixelize=w=24:h=24:enable='gte(t,0.39)*lt(t,0.47)',pixelize=w=16:h=16:enable='gte(t,0.47)*lt(t,0.54)',pixelize=w=10:h=10:enable='gte(t,0.54)*lt(t,0.61)',pixelize=w=6:h=6:enable='gte(t,0.61)*lt(t,0.67)',pixelize=w=4:h=4:enable='gte(t,0.67)*lt(t,0.72)'[opened]",
     "[1:v]scale=200:-1[logo]",
     "[opened][logo]overlay=40:H-h-260:shortest=1[with_logo]",
-    "[with_logo]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_logo]split[clean][to_write]",
+    "[to_write]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
@@ -4684,9 +4692,10 @@
     "[graded][1:v]overlay=0:0:shortest=1[with_title]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_title][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 2753db7e8ec908e2>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 2753db7e8ec908e2>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
     "amovie='<shorty>/assets/audio/coin_cling.wav',volume=1.00,adelay=delays=720|720[placed]",
@@ -4722,9 +4731,10 @@
     "[base]unsharp=5:5:0.80:5:5:0.0[graded]",
     "[1:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[graded][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 1ad84e467ed13b4f>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))',format=yuv420p[v]",
+    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 1ad84e467ed13b4f>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
     "-map [v] -map [a_faded] -t 6.000 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
@@ -4776,9 +4786,9 @@
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_logo][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "[with_end_card]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 36fae9c74f4aebb1>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_end_card]split[clean][to_write]",
+    "[to_write]ass='<ass 36fae9c74f4aebb1>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
@@ -4847,9 +4857,9 @@
     "[edit_src2]crop=202:360:x='438':y=(ih-oh)/2,scale=1080:1920,setsar=1[ed_shot2]",
     "[ed_out1][ed_shot2]overlay=eof_action=pass:enable='gte(t,4.500000)*lt(t,6.000000)'[ed_out2]",
     "[ed_out2]exposure=-0.20,unsharp=5:5:0.80:5:5:0.0[graded]",
-    "[graded]split[with_captions_clean][with_captions_ass]",
-    "[with_captions_ass]ass='<ass 36fae9c74f4aebb1>':fontsdir='<shorty>/assets/fonts'[with_captions_rendered]",
-    "[with_captions_clean][with_captions_rendered]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[graded]split[clean][to_write]",
+    "[to_write]ass='<ass 36fae9c74f4aebb1>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
@@ -4889,9 +4899,10 @@
     "[ed_out1][ed_shot2]overlay=eof_action=pass:enable='gte(t,4.000000)*lt(t,6.000000)'[ed_out2]",
     "[ed_out2]exposure=-0.20[graded]",
     "[graded][1:v]overlay=0:0:enable='between(t,0,2.50)':shortest=1[with_title]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1d15ba311fedc94d>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_title]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))',format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1d15ba311fedc94d>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_title]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "amovie='<shorty>/assets/audio/cha_ching.wav',volume=0.55,adelay=delays=2300|2300[placed]",
     "amovie='<shorty>/assets/audio/cha_ching.wav',volume=0.55,adelay=delays=4600|4600[placed_2]",
@@ -5045,9 +5056,10 @@
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[base]",
     "[base]exposure=-0.20,unsharp=5:5:0.80:5:5:0.0,hue=s=0.5[graded]",
-    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 1ad84e467ed13b4f>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[graded]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))',format=yuv420p[v]",
+    "color=c=black:s=1080x1080:r=30:d=6.000,ass='<ass 1ad84e467ed13b4f>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[graded]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
@@ -5250,10 +5262,11 @@
     "[ed_card]exposure=-0.20,unsharp=5:5:0.80:5:5:0.0,hue=s=0.5[graded]",
     "[1:v]scale=200:-1[logo]",
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
-    "[with_logo]ass='<ass 77efb4b56b703dce>':fontsdir='<shorty>/assets/fonts'[montage_text]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass f1adf504d99a8b2c>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[montage_text]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "[with_logo]ass='<ass 77efb4b56b703dce>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass f1adf504d99a8b2c>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_captions]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions_2]",
+    "[with_captions_2]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.720,1.230)+between(t,3.320,3.780)':volume=0[a_muted]",
     "amovie='<shorty>/assets/audio/coin_cling.wav',volume=1.00,adelay=delays=720|720[placed]",
@@ -5346,9 +5359,10 @@
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
     "[2:v]crop=iw:ih*0.8:0:ih*0.1,scale=760:-1[end_card]",
     "[with_logo][end_card]overlay=(W-w)/2:H-h-230:enable='gte(t,4.00)':shortest=1[with_end_card]",
-    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1cd6eaa100ed6de9>':fontsdir='<shorty>/assets/fonts',format=gbrp[subs]",
-    "[with_end_card]format=gbrp[vid]",
-    "[vid][subs]blend=all_mode=difference,format=yuv420p[v]",
+    "color=c=black:s=1080x1920:r=30:d=6.000,ass='<ass 1cd6eaa100ed6de9>':fontsdir='<shorty>/assets/fonts',format=gbrp[letters]",
+    "[with_end_card]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
     "-map [v] -map [a_faded] -t 6.000 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"

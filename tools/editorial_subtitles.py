@@ -9,14 +9,10 @@ import os
 import json
 import math
 import time
-import threading
-import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from tools.ffmpeg import get_ffmpeg_exe
-from tools.engine.frames import FrameCache
 
 # Chemins des polices officielles
 # Liste des mots de liaison / stop words bannis du rôle de Mot Héros
@@ -129,7 +125,7 @@ class EditorialSubtitleRenderer:
             "crop_card_title", "card_title", "crop_card_header", "card_header", "card_with_title", "rounded_card_title"
         ]
         self.font_cache: Dict[Tuple[str, int], ImageFont.FreeTypeFont] = {}
-        self.ffmpeg_exe = get_ffmpeg_exe()
+        self.difference = False
 
     def get_font(self, font_path: str, size: float) -> ImageFont.FreeTypeFont:
         """Récupère une police FreeType vectorielle avec cache et repli sécurisé si une police locale manque."""
@@ -747,175 +743,30 @@ class EditorialSubtitleRenderer:
 
         return elements
 
-    def render_overlay(self, input_video: str, output_video: str, plan: Dict[str, Any],
-                       start: float = 0.0, duration: Optional[float] = None,
-                       reframe: bool = False, source_words=None, excluded_intervals=(),
-                       preferred_encoder: str = "auto") -> bool:
-        """
-        Rend les sous-titres éditoriaux et compose directement la vidéo finale via FFmpeg.
-        Diffuse les calques RGBA vectoriels directement en flux mémoire (stdin rawvideo),
-        sans aucune écriture de PNG temporaires sur disque.
-        """
-        from tools.editorial_plan import validate_editorial_plan
-        from tools.ffmpeg import get_optimal_encoder
+    def prepare(self, video: str, plan: Dict[str, Any], start: float = 0.0, words=None) -> Dict[str, Any]:
+        """Vérifie le plan et retourne celui à dessiner. Voir tools/drawn_captions.py."""
+        from tools.editorial_plan import apply_animation_policy, validate_editorial_plan
 
-        validate_editorial_plan(plan)
-        from tools.editorial_plan import apply_animation_policy
-        plan = apply_animation_policy(plan, source_words)
-
-        if duration is None:
-            scenes = plan.get("scenes", [])
-            if scenes:
-                duration = max(float(s.get("end", 0.0)) for s in scenes)
-            else:
-                duration = 15.0
-
-        if duration <= 0 or not math.isfinite(duration) or start < 0:
-            raise ValueError("Expected positive duration and non-negative start")
-        total_frames = math.ceil(duration * self.fps)
-        os.makedirs(os.path.dirname(os.path.abspath(output_video)), exist_ok=True)
-
-        has_any_diff = any(
+        plan = apply_animation_policy(validate_editorial_plan(plan), words)
+        self.difference = any(
             (scene.get("type") == "narrative_flow" and any(
                 w.get("blend_mode") == "difference" or w.get("font") in ("relationship", "melodrame", "difference")
                 for w in scene.get("words", [])
-            )) or (
-                scene.get("hero", {}).get("blend_mode") == "difference"
-            )
+            )) or scene.get("hero", {}).get("blend_mode") == "difference"
             for scene in plan.get("scenes", [])
         )
+        return plan
 
-        pipe_h = self.height * 2 if has_any_diff else self.height
-
-        try:
-            if has_any_diff:
-                print(f"[Editorial Renderer] Streaming mémoire direct ({total_frames} frames vectorielles avec Différence GBRP vers FFmpeg)...", flush=True)
-                filter_complex = (
-                    f"[1:v]split=2[raw_diff][raw_norm];"
-                    f"[raw_diff]crop={self.width}:{self.height}:0:0,format=gbrp[diff_rgb];"
-                    f"[raw_norm]crop={self.width}:{self.height}:0:{self.height}[norm_rgba];"
-                    f"[0:v]setpts=PTS-STARTPTS,format=gbrp[vid_rgb];"
-                    f"[vid_rgb][diff_rgb]blend=all_mode=difference,format=yuv420p[v_diff];"
-                    f"[v_diff][norm_rgba]overlay=0:0:shortest=1,format=yuv420p[v_out]"
-                )
-            else:
-                print(f"[Editorial Renderer] Streaming mémoire direct ({total_frames} frames vectorielles vers FFmpeg)...", flush=True)
-                filter_complex = "[0:v]setpts=PTS-STARTPTS[base];[base][1:v]overlay=0:0:shortest=1,format=yuv420p[v_out]"
-
-            cmd = [
-                self.ffmpeg_exe, "-y",
-                "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", input_video,
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{self.width}x{pipe_h}", "-r", str(self.fps), "-i", "pipe:0",
-                "-filter_complex", filter_complex,
-                "-map", "[v_out]",
-                "-map", "0:a?",
-                "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-                "-c:a", "aac", "-b:a", "192k",
-                output_video
-            ]
-
-            if reframe:
-                from tools.ffmpeg import get_video_metadata
-                from tools.reframer import get_smart_reframing_filter
-                metadata = get_video_metadata(input_video)
-                graph, strategy = get_smart_reframing_filter(input_video, start, start + duration,
-                    metadata["width"], metadata["height"], mode=self.layout_mode, duo_mode="speaker")
-                graph = "[0:v]setpts=PTS-STARTPTS[source];" + graph.replace("[0:v]", "[source]").replace("[v]", "[framed]")
-                graph_index = cmd.index("-filter_complex") + 1
-                cmd[graph_index] = graph + ";" + cmd[graph_index].replace("[0:v]", "[framed]")
-                print(f"[Editorial Renderer] Cadrage: {strategy}", flush=True)
-
-            encoder, flags = get_optimal_encoder(preferred_encoder)
-            video_flag_index = cmd.index("-c:v")
-            cmd[video_flag_index:video_flag_index + 6] = ["-c:v", encoder] + flags
-            cmd[-1:-1] = ["-t", f"{duration:.3f}", "-r", str(self.fps), "-movflags", "+faststart"]
-            from tools.ffmpeg import get_video_metadata
-            if get_video_metadata(input_video).get("has_audio"):
-                cmd[-1:-1] = ["-af", "asetpts=PTS-STARTPTS"]
-
-            def _render_and_stream_to_ffmpeg(command_list):
-                stderr_lines = []
-                def _drain_stderr(pipe):
-                    try:
-                        for line in iter(pipe.readline, b""):
-                            stderr_lines.append(line.decode("utf-8", errors="ignore"))
-                    except Exception:
-                        pass
-
-                proc = subprocess.Popen(
-                    command_list,
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE
-                )
-                t_err = threading.Thread(target=_drain_stderr, args=(proc.stderr,), daemon=True)
-                t_err.start()
-
-                raw_cache = FrameCache()
-                empty_norm = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
-                empty_diff = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 255)) if has_any_diff else None
-
-                try:
-                    for i in range(total_frames):
-                        t = i / self.fps
-                        elements = (
-                            [] if any(left <= t < right for left, right in excluded_intervals)
-                            else self.get_frame_elements(plan, t)
-                        )
-                        key = tuple(elements)
-                        raw_bytes = raw_cache.get(key)
-                        if raw_bytes is None:
-                            if elements:
-                                frame_img, diff_img = self.render_elements(elements)
-                            else:
-                                frame_img = empty_norm
-                                diff_img = empty_diff
-
-                            if has_any_diff:
-                                if diff_img is None:
-                                    diff_img = empty_diff
-                                stacked_img = Image.new("RGBA", (self.width, pipe_h), (0, 0, 0, 0))
-                                stacked_img.paste(diff_img, (0, 0))
-                                stacked_img.paste(frame_img, (0, self.height))
-                                raw_bytes = stacked_img.tobytes()
-                            else:
-                                raw_bytes = frame_img.tobytes()
-
-                            raw_cache.put(key, raw_bytes)
-
-                        proc.stdin.write(raw_bytes)
-
-                    proc.stdin.close()
-                except (BrokenPipeError, OSError):
-                    pass
-                finally:
-                    proc.wait()
-                    t_err.join(timeout=2.0)
-                    try:
-                        proc.stderr.close()
-                    except Exception:
-                        pass
-
-                return proc.returncode, "".join(stderr_lines)
-
-            returncode, err = _render_and_stream_to_ffmpeg(cmd)
-            if returncode != 0 and encoder != "libx264":
-                # Fallback immédiat vers libx264
-                fallback_cmd = list(cmd)
-                v_idx = fallback_cmd.index("-c:v")
-                fallback_cmd[v_idx:v_idx + 2 + len(flags)] = ["-c:v", "libx264", "-preset", "fast", "-crf", "18"]
-                returncode, err = _render_and_stream_to_ffmpeg(fallback_cmd)
-
-            if returncode != 0:
-                print(f"[Editorial Renderer Error] FFmpeg code {returncode} : {err[-400:]}", flush=True)
-                return False
-
-            print(f"[Editorial Renderer] Export réussi : {output_video}", flush=True)
-            return True
-
-        except Exception as e:
-            print(f"[Editorial Renderer Exception] Erreur : {e}")
-            return False
+    def draw(self, elements) -> bytes:
+        """Image RGBA transparente. En mode différence, le calque à inverser est placé au-dessus."""
+        size = (self.width, self.height)
+        normal, inverted = self.render_elements(elements) if elements else (Image.new("RGBA", size, (0, 0, 0, 0)), None)
+        if not self.difference:
+            return normal.tobytes()
+        both = Image.new("RGBA", (self.width, self.height * 2), (0, 0, 0, 0))
+        both.paste(inverted or Image.new("RGBA", size, (0, 0, 0, 255)), (0, 0))
+        both.paste(normal, (0, self.height))
+        return both.tobytes()
 
 
 class EditorialPlanner:
@@ -1304,13 +1155,8 @@ def render_editorial_clip(
                 json.dump(plan, f, indent=2)
             print(f"[Editorial Clip] Plan sauvegardé dans {save_plan_path}")
 
+    from tools.drawn_captions import burn_source
     from tools.ffmpeg import get_video_metadata
     renderer = EditorialSubtitleRenderer(layout_mode=layout_mode, fps=get_video_metadata(input_video)["fps"])
-    return renderer.render_overlay(
-        input_video=input_video,
-        output_video=output_video,
-        plan=plan,
-        start=start,
-        duration=duration,
-        reframe=True
-    )
+    burn_source(renderer, input_video, output_video, plan, start, duration)
+    return True

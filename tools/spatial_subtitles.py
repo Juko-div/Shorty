@@ -184,7 +184,7 @@ class SpatialRenderer(EditorialSubtitleRenderer):
         height = sum(b[3] - b[1] + 6 for _, _, _, b in lines) + 8
         return width, height, lines
 
-    def prepare(self, path, scenes, start):
+    def place_phrases(self, path, scenes, start):
         cap = cv2.VideoCapture(str(path))
         try:
             if not cap.isOpened():
@@ -235,16 +235,7 @@ class SpatialRenderer(EditorialSubtitleRenderer):
         finally:
             cap.release()
 
-    def render_overlay(
-        self,
-        input_video,
-        output_video,
-        plan,
-        start=0.0,
-        duration=None,
-        source_words=None,
-        **kwargs,
-    ):
+    def prepare(self, video, plan, start=0.0, words=None):
         from tools.editorial_plan import validate_editorial_plan
 
         validate_editorial_plan(plan)
@@ -264,16 +255,8 @@ class SpatialRenderer(EditorialSubtitleRenderer):
                 )
                 entries.extend(dict(w, word=w["text"]) for w in items)
             plan = spatial_plan(entries)
-        self.prepare(input_video, plan["scenes"], start)
-        return super().render_overlay(
-            input_video,
-            output_video,
-            plan,
-            start=start,
-            duration=duration,
-            source_words=source_words,
-            **kwargs,
-        )
+        self.place_phrases(video, plan["scenes"], start)
+        return super().prepare(video, plan, start, words)
 
     def get_frame_elements(self, plan, t):
         for i, (scene, _, _) in enumerate(self.cues):

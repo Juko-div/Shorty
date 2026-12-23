@@ -7,6 +7,7 @@ import time
 import tracemalloc
 
 from engine_bench import inspect_media
+from tools.drawn_captions import burn
 from tools.kinetic_subtitles import KineticSubtitleRenderer, KineticPlanner
 
 
@@ -23,13 +24,10 @@ def main():
     renderer = KineticSubtitleRenderer(fps=24, layout_mode="full")
     tracemalloc.start()
     t = time.perf_counter()
-    ok = renderer.render_overlay(str(args.source), str(dest), plan, duration=5,
-                                 preferred_encoder="cpu")
+    burn(renderer, str(args.source), str(dest), plan, duration=5, encoder="cpu")
     elapsed = time.perf_counter() - t
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
-    if not ok:
-        raise RuntimeError("Overlay failed")
     stats = dict(seconds=elapsed, peak_python_mib=peak / 2**20, decoded=inspect_media(dest))
     print(dest, stats)
     dest.with_suffix(".json").write_text(json.dumps(stats), encoding="utf-8")

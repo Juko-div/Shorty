@@ -29,12 +29,9 @@ Module dédié et indépendant des styles editorial et kinetic :
 import os
 import json
 import math
-import threading
-import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps, ImageEnhance, ImageChops
-from tools.ffmpeg import get_ffmpeg_exe
 
 MOTION_STYLE_PATH = Path(__file__).resolve().parents[1] / "styles" / "motion.json"
 _MOTION_STYLE_CACHE: Optional[Dict[str, Any]] = None
@@ -1825,29 +1822,15 @@ class MotionSubtitleRenderer:
 
         return res.convert("RGB")
 
-    def render_overlay(
-        self,
-        input_video: str,
-        output_video: str,
-        plan: Dict[str, Any],
-        start: float = 0.0,
-        duration: Optional[float] = None,
-        excluded_intervals=(),
-        preferred_encoder: str = "auto",
-    ) -> bool:
-        """
-        Lit la vidéo source via PyAV, composite les scènes Motion (Talking-Head + B-Roll Motion Graphic)
-        image par image en mémoire et encode directement vers FFmpeg avec l'audio synchronisé.
-        """
+    def prepare(self, video: str, plan: Dict[str, Any], start: float = 0.0, words=None) -> Dict[str, Any]:
+        """Vérifie le plan et adapte les zones de texte à la taille de la vidéo. Voir tools/drawn_captions.py."""
         import av
-        from tools.ffmpeg import get_optimal_encoder
 
         validate_motion_plan(plan)
-        container = av.open(input_video)
-        v_stream = container.streams.video[0]
-        self.width = v_stream.width
-        self.height = v_stream.height
-        self.fps = float(v_stream.average_rate or 30.0)
+        with av.open(video) as container:
+            stream = container.streams.video[0]
+            self.width, self.height = stream.width, stream.height
+            self.fps = float(stream.average_rate or 30.0)
 
         if not self.is_card:
             self.region_x = 0
@@ -1863,104 +1846,23 @@ class MotionSubtitleRenderer:
             self.broll_center_y = int(self.height * 0.50)
             self._gobo_tile = None
             self._punct_cache.clear()
+        return plan
 
-        ffmpeg_exe = get_ffmpeg_exe()
-        enc_name, enc_flags = get_optimal_encoder(preferred_encoder)
+    def pictures(self, video: str, plan: Dict[str, Any], start: float, duration: float, hidden=()):
+        """Images RGB de la vidéo avec leurs scènes. Ce style transforme l'image, il ne pose pas qu'un calque."""
+        import av
 
-        def _run_encode(encoder: str, flags: List[str]) -> Tuple[int, str]:
-            cmd = [
-                ffmpeg_exe,
-                "-y",
-                "-f", "rawvideo",
-                "-vcodec", "rawvideo",
-                "-pix_fmt", "rgb24",
-                "-s", f"{self.width}x{self.height}",
-                "-r", f"{self.fps:.4f}",
-                "-i", "-",
-                "-ss", str(start),
-            ]
-            if duration is not None:
-                cmd.extend(["-t", str(duration)])
-            cmd.extend([
-                "-i", input_video,
-                "-map", "0:v:0",
-                "-map", "1:a:0?",
-                "-c:v", encoder,
-                *flags,
-                "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-movflags", "+faststart",
-                "-shortest",
-                str(output_video),
-            ])
-
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-            )
-            stderr_chunks: List[bytes] = []
-
-            def _drain_stderr():
-                try:
-                    assert proc.stderr is not None
-                    for chunk in iter(lambda: proc.stderr.read(4096), b""):
-                        stderr_chunks.append(chunk)
-                except Exception:
-                    pass
-
-            drain_thread = threading.Thread(target=_drain_stderr, daemon=True)
-            drain_thread.start()
-
-            local_container = av.open(input_video)
-            local_v = local_container.streams.video[0]
-            frame_idx = 0
-            try:
-                for frame in local_container.decode(local_v):
-                    if frame.pts is not None and local_v.time_base is not None:
-                        t_sec = float(frame.pts * local_v.time_base) - start
-                    else:
-                        t_sec = (frame_idx / self.fps) - start
-                    if t_sec < -0.001:
-                        frame_idx += 1
-                        continue
-                    if duration is not None and t_sec > duration + 0.05:
-                        break
-
-                    pil_img = frame.to_image()
-                    out_img = (
-                        pil_img.convert("RGB") if any(left <= t_sec < right for left, right in excluded_intervals)
-                        else self.render_frame_at_time(pil_img, plan, max(0.0, t_sec))
-                    )
-                    assert proc.stdin is not None
-                    proc.stdin.write(out_img.tobytes())
-                    frame_idx += 1
-            except BrokenPipeError:
-                pass
-            finally:
-                local_container.close()
-                if proc.stdin:
-                    try:
-                        proc.stdin.close()
-                    except Exception:
-                        pass
-
-            proc.wait()
-            drain_thread.join(timeout=2.0)
-            err_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
-            return proc.returncode, err_text
-
-        container.close()
-        print(f"[Motion Renderer] 🎬 Streaming mémoire direct (Typography-in-Motion B-Roll vers FFmpeg via {enc_name})...", flush=True)
-        rc, err = _run_encode(enc_name, enc_flags)
-        if rc != 0 and enc_name != "libx264":
-            print(f"[Motion Renderer] ⚠️ Repli automatique de '{enc_name}' vers 'libx264'...", flush=True)
-            rc, err = _run_encode("libx264", ["-preset", "veryfast", "-crf", "20"])
-
-        if rc != 0 or not os.path.exists(output_video) or os.path.getsize(output_video) < 1024:
-            raise RuntimeError(f"Échec de l'encodage Motion B-Roll (code={rc}): {err[-400:]}")
-
-        print(f"[Motion Renderer] ✅ Export réussi : {output_video}", flush=True)
-        return True
+        with av.open(video) as container:
+            stream = container.streams.video[0]
+            for index, frame in enumerate(container.decode(stream)):
+                known = frame.pts is not None and stream.time_base is not None
+                time = (float(frame.pts * stream.time_base) if known else index / self.fps) - start
+                if time < -0.001:
+                    continue
+                if time > duration + 0.05:
+                    break
+                picture = frame.to_image()
+                if any(left <= time < right for left, right in hidden):
+                    yield picture.convert("RGB").tobytes()
+                else:
+                    yield self.render_frame_at_time(picture, plan, max(0.0, time)).tobytes()
