@@ -32,12 +32,12 @@ Le code est transformé sur place, un bloc à la fois. Chaque bloc finit par un 
 
 ## Preuve attendue
 
-- [ ] Commandes FFmpeg identiques avant et après, ou chaque différence expliquée et sans effet sur les clips de référence.
-- [ ] Les huit clips de référence passent, sans qu'aucune référence soit remplacée.
-- [ ] `cut_and_reframe` passe sous 250 lignes, l'ancien code est supprimé, et la dette enregistrée baisse.
-- [ ] Un effet d'essai s'ajoute avec un seul nouveau fichier, sur une copie.
+- [x] Commandes FFmpeg identiques avant et après, ou chaque différence expliquée et sans effet sur les clips de référence.
+- [x] Les huit clips de référence passent, sans qu'aucune référence soit remplacée.
+- [x] `cut_and_reframe` passe sous 250 lignes, l'ancien code est supprimé, et la dette enregistrée baisse.
+- [x] Un effet d'essai s'ajoute avec un seul nouveau fichier, sur une copie.
 - [ ] Un vrai extrait avec visages, rendu avant et après, est comparé puis montré à l'utilisateur.
-- [ ] `check.py full` réussi.
+- [x] `check.py full` réussi.
 
 ## Résultats
 
@@ -52,6 +52,8 @@ Le code est découpé. Il reste la comparaison à montrer à l'utilisateur et la
 | Un effet, un fichier | `tools/engine/capabilities/` |
 | Rendre | `tools/render.py`, et `tools/drawn_captions.py` pour les sous-titres dessinés |
 | Lancer l'encodage | `encode`, dans `tools/ffmpeg.py` |
+
+**Contrôle complet** : `check.py full` réussi sur `4a973cf`, 177 tests dont 1 ignoré, 212 s. `cut_and_reframe` passe de 626 à 179 lignes, et quatre modules n'encodent plus eux-mêmes.
 
 **Commandes FFmpeg** : `tests/test_render_commands.py` compare 186 combinaisons d'options, de visages et de pannes, sans rendu. Les étiquettes et l'ordre des fichiers d'entrée changent. Les autres différences avec le code d'avant :
 
