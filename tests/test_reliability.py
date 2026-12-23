@@ -166,7 +166,15 @@ class AbandonedLocks(Folder):
         finally:
             child.kill()
             child.wait()
-        return self.act(kind)
+        # Windows may release the lock slightly after the process has ended.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                return self.act(kind)
+            except ValueError as error:
+                if message not in str(error) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
 
     def test_project_lock_is_respected_then_recovered(self):
         self.check("project", "Projet verrouillé")

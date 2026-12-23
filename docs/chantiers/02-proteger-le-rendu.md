@@ -26,12 +26,12 @@ Pouvoir découper le moteur au chantier 3 en sachant tout de suite si l'image ou
 
 - [x] Deux rendus de suite du même code passent la comparaison.
 - [x] Sur une copie, un petit changement volontaire par famille (sous-titres, cadrage, habillage, son) fait échouer le test.
-- [ ] L'utilisateur a regardé et écouté les clips de référence, et confirme que c'est le rendu à préserver.
+- [x] L'utilisateur a regardé et écouté les clips de référence, et confirme que c'est le rendu à préserver.
 - [x] `check.py full` réussi, avec sa durée avant et après.
 
 ## Résultats
 
-En attente : l'utilisateur doit regarder `output/chantier2_references/tous_les_clips.mp4`.
+L'utilisateur a reçu les huit clips et confirmé le 23 décembre 2026 : « Oui, c'est le bon rendu ». Trois défauts visibles ou audibles y sont conservés tels quels et notés dans [Plus tard](../PLUS_TARD.md).
 
 - `scripts/render_references.py` rend huit clips de 4 s avec `cut_and_reframe`. `tests/test_render_references.py` les compare aux références de `tests/references/`.
 - Variation entre deux rendus du même code sur ce PC, mesurée sur les cinq premiers clips : zéro sur les images et le son. La tolérance (2 et 3 niveaux sur 255, 1 dB) ne sert qu'à absorber une mise à jour de codec.
