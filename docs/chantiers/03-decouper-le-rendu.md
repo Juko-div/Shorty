@@ -36,12 +36,12 @@ Le code est transformé sur place, un bloc à la fois. Chaque bloc finit par un 
 - [x] Les huit clips de référence passent, sans qu'aucune référence soit remplacée.
 - [x] `cut_and_reframe` passe sous 250 lignes, l'ancien code est supprimé, et la dette enregistrée baisse.
 - [x] Un effet d'essai s'ajoute avec un seul nouveau fichier, sur une copie.
-- [ ] Un vrai extrait avec visages, rendu avant et après, est comparé puis montré à l'utilisateur.
+- [x] Un vrai extrait avec visages, rendu avant et après, est comparé puis montré à l'utilisateur.
 - [x] `check.py full` réussi.
 
 ## Résultats
 
-Le code est découpé. Il reste la comparaison à montrer à l'utilisateur et la fiche du chantier suivant.
+Le code est découpé. L'utilisateur a reçu la comparaison avant / après et demandé la clôture le 23 décembre 2026 : « Oui, clos le chantier ». Les corrections issues de la relecture (`4a973cf`) n'ont pas été relues par un autre agent.
 
 **Où se trouve chaque chose**
 
