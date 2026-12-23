@@ -4,6 +4,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 
 | Idée | Pourquoi elle attend |
 |---|---|
+| **Réglage des sons posés sur un mot** | Demandé par l'utilisateur, à faire après le 23 décembre 2026. Fondu d'entrée et de sortie, son qui s'efface sous la parole, volume selon la voix, moment utile vérifié à l'écoute pour les sons courants, alerte quand la fin du clip coupe un son. Il pense fournir des vidéos Instagram de référence, à déposer dans `input/references_sons/` |
 | Motion design : B-rolls animés et typographie écrits en HTML, rendus en calque transparent | Reporté par l'utilisateur le 22 décembre 2026. Essai concluant sur ce PC avec Chrome : transparence correcte, 4 à 6 images par seconde |
 | Sous-titres qui combinent texte, B-roll et motion design | Dépend du motion design |
 | Musique, B-roll, transitions | Après les SFX et la couleur, qui prouvent la modularité |
