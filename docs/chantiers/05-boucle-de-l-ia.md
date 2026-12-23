@@ -50,7 +50,7 @@ Que faire quand une correction rallonge un clip vers un passage jamais analysé 
 - [x] Le choix retenu pour rallonger un clip a son test sur une vraie vidéo avec visages.
 - [x] Un agent sans contexte corrige un clip avec les seules commandes et leur aide.
 - [x] Les 186 combinaisons et les huit clips de référence passent, sans remplacer un clip.
-- [ ] L'utilisateur regarde un clip avant et après correction.
+- [x] L'utilisateur regarde un clip avant et après correction. Accord du 23 décembre 2026 : « Oui, clos le chantier 5 ».
 - [x] `check.py full` réussi.
 
 ## Résultats
