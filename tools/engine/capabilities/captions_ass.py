@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 from . import capability
 from ..graph import escaped
-from ..settings import File, PassageSpan, Several
+from ..settings import File, PassageSpan, Prepared, Several
 
 HIDDEN = Several(PassageSpan(), help="Moments when the source shows its own captions.")
 
@@ -18,12 +20,18 @@ def shown_except(hidden):
 @capability("captions.ass")
 class AssCaptions:
     """Write subtitle files over the picture, except where the source already shows its own."""
-    files: Several(File(help="ASS files, timed from the start of the clip. They do not follow the cut."), least=1)
+    files: Several(File(help="ASS files, timed from the start of the first cut."), least=1)
     fonts: File("Folder of the fonts.") = None
     hidden: HIDDEN = ()
+    late: Prepared() = 0  # Seconds of the files that come before the clip.
+
+    def arrange(self, clock):
+        return replace(self, late=round(self.late - clock.shift, 6)) if clock.shift else self
 
     def compile(self, graph):
         under, filters = graph.video, ",".join(ass_filter(file, self.fonts) for file in self.files)
+        if self.late:  # The subtitles are read on their own clock.
+            filters = f"setpts=PTS+{self.late:.6f}/TB,{filters},setpts=PTS-{self.late:.6f}/TB"
         if not self.hidden:
             graph.picture(f"{under}{filters}", "with_captions")
             return

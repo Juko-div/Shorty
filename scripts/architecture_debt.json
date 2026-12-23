@@ -4,10 +4,8 @@
     "tools/commands/campaign_run.py"
   ],
   "encoders": [
-    "tools/duo_revision.py",
     "tools/ffmpeg.py",
-    "tools/podcast.py",
-    "tools/silence_cutter.py"
+    "tools/podcast.py"
   ],
   "long_functions": {
     "tools/cli.py:_run_batch": 277,

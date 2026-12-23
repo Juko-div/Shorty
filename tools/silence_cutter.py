@@ -13,7 +13,6 @@ fonctionne sans modification.
 
 import json
 import os
-import subprocess
 from pathlib import Path
 from typing import List, Tuple, Dict, Any, Optional
 
@@ -163,7 +162,7 @@ def remap_plan(plan: Dict[str, Any], mapping) -> Dict[str, Any]:
     return _walk(copy.deepcopy(plan))
 
 
-def _build_ffmpeg_cmd(intervals, input_video, output_video) -> List[str]:
+def _encode(intervals, input_video, output_video) -> None:
     n = len(intervals)
     # Construction des filtres trim par segment
     v_parts = []
@@ -180,21 +179,16 @@ def _build_ffmpeg_cmd(intervals, input_video, output_video) -> List[str]:
     v_concat = "".join(v_labels) + f"concat=n={n}:v=1:a=0[vout]"
     a_concat = "".join(a_labels) + f"concat=n={n}:v=0:a=1[aout]"
     filter_complex = ";".join(v_parts + a_parts + [v_concat, a_concat])
-    from tools.ffmpeg import get_optimal_encoder
-    enc_info = get_optimal_encoder()
-    return [
-        "-y",
-        "-i", str(input_video),
-        "-filter_complex", filter_complex,
-        "-map", "[vout]",
-        "-map", "[aout]",
-        "-c:v", enc_info["vcodec"],
-        *enc_info["extra_args"],
-        "-c:a", "aac",
-        "-b:a", "192k",
-        "-movflags", "+faststart",
-        str(output_video),
-    ]
+    from tools.ffmpeg import encode, get_optimal_encoder
+
+    part = output_video.with_name(f".{output_video.stem}.part.mp4")
+    try:
+        encode(["-y", "-i", str(input_video), "-filter_complex", filter_complex, "-map", "[vout]", "-map", "[aout]"],
+               get_optimal_encoder(), ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(part)],
+               spare=["-preset", "veryfast", "-crf", "20"])
+        os.replace(part, output_video)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def compact_silences(
@@ -213,7 +207,7 @@ def compact_silences(
 
     Retourne un dict avec les chemins produits et le mapping.
     """
-    from tools.ffmpeg import get_ffmpeg_exe, run_ffmpeg, get_video_metadata
+    from tools.ffmpeg import get_video_metadata
 
     v_path = Path(video_path)
     if not v_path.exists():
@@ -247,11 +241,7 @@ def compact_silences(
     out_v = Path(output_video)
     out_v.parent.mkdir(parents=True, exist_ok=True)
 
-    cmd = _build_ffmpeg_cmd(intervals, v_path, out_v)
-    ffmpeg_exe = get_ffmpeg_exe()
-    full_cmd = [ffmpeg_exe] + cmd
-    # run_ffmpeg attend des args sans exe
-    run_ffmpeg(cmd)
+    _encode(intervals, v_path, out_v)
 
     # Transcript remappé
     resolved_video = str(out_v.resolve())

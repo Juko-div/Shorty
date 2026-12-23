@@ -205,6 +205,17 @@ class MediaPipeline(unittest.TestCase):
         self.assertIsNone(evidence["speaker"])
         self.assertAlmostEqual(handoff["words"][0]["start"], 0.3)
 
+    def test_compact_shortens_silences(self):
+        from tools.ffmpeg import get_video_metadata
+
+        short = self.directory / "compact.mp4"
+        result = self.run_cli("compact", self.source, "--transcript", self.transcript, "--threshold", 0.6, "--keep", 0.2, "--output", short, "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout[result.stdout.index("{"):])
+        self.assertLess(report["duration"], 4.5)
+        self.assertAlmostEqual(get_video_metadata(short)["duration"], report["duration"], delta=0.15)
+        self.assertEqual(list(self.directory.glob(".*.part.mp4")), [])
+
     def test_audio_extraction_preserves_source_pts_gap(self):
         import wave
 
@@ -239,6 +250,34 @@ class MediaPipeline(unittest.TestCase):
         self.assertGreater(len(words), 20)
         self.assertTrue(any("pizza" in w["word"].casefold() for w in words))
         self.assertTrue(all(0 <= w["start"] < w["end"] <= data["duration"] for w in words))
+
+    def correct_duo(self, clip):
+        """A revision is a clip like the others: it can be shown and corrected."""
+        edits = self.directory / "edits.json"
+        edits.write_text(json.dumps([{"action": "set-effect", "effect": "frame.duo", "settings": {"background": "ffffff"}},
+                                     {"action": "move-cut", "start": 1.5}]), encoding="utf8")
+        result = self.run_cli("clip", "edit", clip, "--edits", edits)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        new = Path(json.loads(result.stdout)["clip"])
+        import av
+
+        def band(path, second):
+            with av.open(str(path)) as media:
+                return next(frame for frame in media.decode(video=0) if frame.time >= second).to_ndarray(format="gray")
+
+        self.assertGreater(band(new, 0.5)[900:1020].mean(), 230)
+        # The caption of the first two seconds is now read one second earlier.
+        self.assertGreater(band(new, 0.5)[1600:].max() - band(new, 1.5)[1600:].max(), 60)
+
+        def sound(path):
+            with av.open(str(path)) as media:
+                return np.concatenate([frame.to_ndarray().mean(0) for frame in media.decode(audio=0)])
+
+        old, heard = sound(clip), sound(new)
+        rate = 44100
+        self.assertLess(np.abs(old[rate + 4410:2 * rate] - heard[4410:rate]).mean(), 0.005)
+        longer = self.run_cli("clip", "edit", clip, "--end", 4.9)
+        self.assertEqual(json.loads(longer.stdout)["error"]["code"], "not_analysed")
 
     def test_corrected_duo_uses_parent_audio_and_tracks_revision(self):
         from tools.manifest import build_clip_identity, get_manifest_path, write_export_manifest
@@ -275,6 +314,7 @@ class MediaPipeline(unittest.TestCase):
         self.assertEqual(revision["audio_start"], .5)
         self.assertEqual(revision["parent_hash"], hashlib.sha256(parent.read_bytes()).hexdigest())
         self.assertEqual(self.run_cli("qa", dest, "--json").returncode, 0)
+        self.correct_duo(out)
         subtitles.write_text(subtitles.read_text(encoding="utf8").replace("TEST", "NEW"), encoding="utf8")
         second = self.run_cli(*command)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
@@ -283,26 +323,6 @@ class MediaPipeline(unittest.TestCase):
         self.assertNotEqual(before["export"]["sha256"], after["export"]["sha256"])
         parent.write_bytes(b"broken")
         self.assertNotEqual(self.run_cli(*command).returncode, 0)
-
-    def test_import_selection_validates_plan_and_preserves_source(self):
-        self.write_plan([{"start": 0, "end": 4, "frame": "focus", "x": 0.25}])
-        doc = self.directory / "rough-cut.json"
-        args = ("project", "import-selection", self.approved, 1, doc)
-        self.assertNotEqual(self.run_cli(*args).returncode, 0)
-        self.assertFalse(doc.exists())
-        plan = json.loads(self.approved.read_text(encoding="utf-8"))
-        del plan["clips"][0]["edit_plan"]
-        self.approved.write_text(json.dumps(plan), encoding="utf-8")
-        result = self.run_cli(*args)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result.stdout)["state"], "rough_cut")
-        original = doc.read_bytes()
-        data = json.loads(original)
-        self.assertEqual(data["media"][0]["sha256"], hashlib.sha256(self.source.read_bytes()).hexdigest())
-        self.assertEqual(data["tracks"][0]["items"][0]["source_start"], .5)
-        self.assertEqual(self.run_cli("project", "validate", doc).returncode, 0)
-        self.assertNotEqual(self.run_cli(*args).returncode, 0)
-        self.assertEqual(doc.read_bytes(), original)
 
     def test_motion_captions_survive_validation_and_render(self):
         from tools.motion_subtitles import MotionPlanner

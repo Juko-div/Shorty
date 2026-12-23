@@ -2,14 +2,16 @@
 import json
 from pathlib import Path
 import os
-import subprocess
 import tempfile
 import re
 
+from tools import render as rendering
+from tools.engine.capabilities import node
+from tools.engine.montage import Montage
 from tools.engine.render_plan import DuoRevision
-
-from tools.ffmpeg import get_ffmpeg_exe, get_video_metadata
-from tools.manifest import compute_file_digest, get_cached_file_digest, get_manifest_path, verify_export_manifest
+from tools.ffmpeg import get_video_metadata
+from tools.manifest import (
+    compute_file_digest, get_cached_file_digest, get_manifest_path, save_montage, verify_export_manifest)
 
 
 def rectangle(values, width, height):
@@ -78,39 +80,24 @@ def _resolve(spec, base, plan, destination):
                        rectangle(spec["bottom"], *size), gap, color)
 
 
-def render(plan, destination):
-    """Keep filter syntax internal. Only a fixed, local filename enters the graph."""
+def montage(plan):
+    """The revision as a montage: two chosen areas, the corrected captions and the sound of the parent."""
     duo = plan.duo
-    height = (1920 - duo.gap) // 2
+    return Montage(
+        str(Path(plan.video).resolve()), plan.start, round(plan.end - plan.start, 6),
+        (node("frame.duo", top=duo.top, bottom=duo.bottom, gap=duo.gap, background=duo.background),
+         node("captions.ass", files=[duo.captions]), node("audio.replace", file=duo.parent, start=duo.audio_start)),
+        encoder="cpu", fps=get_video_metadata(plan.video).get("fps"), known=(plan.start, plan.end))
 
-    def panel(rect):
-        x, y, w, h = rect
-        return f"crop={w}:{h}:{x}:{y},scale=1080:{height}:flags=bicubic,setsar=1"
 
-    graph = (
-        f"[0:v]split=2[l][r];[l]{panel(duo.top)},"
-        f"pad=1080:{height + duo.gap}:0:0:color=0x{duo.background}[u];"
-        f"[r]{panel(duo.bottom)}[d];[u][d]vstack,ass=captions.ass[v]"
-    )
-    destination = Path(destination).resolve()
+def render(plan, destination):
+    """Render the revision like any clip, and refuse it if a file changed meanwhile."""
+    duo, destination = plan.duo, Path(destination).resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
-        stage = Path(folder) / "clip.mp4"
-        sub = Path(folder) / "captions.ass"
-        sub.write_bytes(Path(duo.captions).read_bytes())
-        if compute_file_digest(sub) != duo.captions_hash:
-            raise ValueError("ASS changed during render preparation")
-        args = [
-            str(Path(get_ffmpeg_exe()).resolve()), "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-ss", str(plan.start), "-i", str(Path(plan.video).resolve()),
-            "-ss", str(duo.audio_start), "-i", duo.parent, "-t", str(plan.end - plan.start),
-            "-filter_complex", graph, "-map", "[v]", "-map", "1:a:0", "-c:v", "libx264",
-            "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac",
-            "-b:a", "192k", "-movflags", "+faststart", str(stage),
-        ]
-        proc = subprocess.run(args, cwd=folder, capture_output=True)
-        if proc.returncode:
-            raise RuntimeError(proc.stderr.decode("utf8", errors="replace")[-1500:])
-        if compute_file_digest(duo.parent) != duo.parent_hash:
-            raise ValueError("Parent changed during rendering")
+        stage, made = Path(folder) / destination.name, montage(plan)
+        rendering.render(made, stage, Path(folder))
+        if compute_file_digest(duo.parent) != duo.parent_hash or compute_file_digest(duo.captions) != duo.captions_hash:
+            raise ValueError("Parent or ASS changed during rendering")
         os.replace(stage, destination)
+    save_montage(destination, made, {"mode": "split", "is_podcast": False, "duo_mode": "split", "square_bg": "blur"})

@@ -21,6 +21,9 @@ def widen(montage, start, end, choices):
     if not 0 <= start < end or end > size["duration"] + 0.01:
         raise EngineError("invalid_cut", f"The source lasts {size['duration']:.3f} s, the cut goes from {start:.3f} "
                           f"to {end:.3f} s", allowed=[0, size["duration"]])
+    if any(item.type == "audio.replace" for item in montage.nodes):
+        raise EngineError("not_analysed", "The sound of this clip comes from another file, made for this cut. It cannot be lengthened",
+                          allowed=list(montage.known))
     end, warnings = min(end, size["duration"]), []
     transcript = _transcript(choices)
     montage, choices = _more_words(montage, start, end, choices, transcript)

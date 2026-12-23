@@ -58,7 +58,7 @@ En cours.
 
 ### Tests retirés
 
-84 tests, chacun ne vérifiant que Shorty 3. Un test ajouté dans le même commit, d'où 83 dans `architecture_debt.json`. Deux tests sur la relecture de la source portaient sur un projet : ils sont gardés, réécrits pour la source d'un clip.
+85 tests, chacun ne vérifiant que Shorty 3, le dernier retiré avec la révision de duo. Des tests sont ajoutés dans les mêmes commits, `architecture_debt.json` n'enregistre donc que la différence. Deux tests sur la relecture de la source portaient sur un projet : ils sont gardés, réécrits pour la source d'un clip.
 
 - `test_campaign_project` : `strict_import_reopens_prepared_cut_with_audio_and_words`, `draft_reports_omissions_and_preserves_an_editable_title`, `plan_and_transcript_fingerprints_block_changed_inputs`, `incompatible_plans_are_refused_even_as_drafts`, `destination_must_be_new_json_and_a_failed_write_leaves_originals`
 - `test_campaign_project_duo` : `split_profile_imports_adjusted_bounds_as_two_editable_views`, `refuses_strict_import_conflicting_choices_and_ambiguous_faces`, `conflicting_approved_clip_mode_is_refused`, `anchors_preserve_draft_safety_without_blocking_a_video_only_draft`, `unchanged_anchor_allows_subtitle_track`
@@ -84,3 +84,4 @@ En cours.
 - `test_shorty3_unit` : `window_and_word_mapping`, `revision_conflict_and_restore_snapshot`, `invalid_project_and_missing_file`, `cloud_refinement_denied_with_keys`, `mcp_unicode`
 - `test_reliability (verrous de projet)` : `project_lock_is_respected_then_recovered`, `job_lock_is_respected_then_recovered`, `queued_job_follows_its_process`
 - `test_face_observations (suivi de projet)` : `same_observations_reproduce_old_solo_and_duo_trajectories`, `empty_and_ambiguous_observations`, `collect_once_then_resolve_both_layouts`
+- `test_media_pipeline` : `import_selection_validates_plan_and_preserves_source`
