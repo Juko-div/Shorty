@@ -37,6 +37,9 @@ class RenderReferences(unittest.TestCase):
     def test_square_motion(self):
         self.check("square_motion")
 
+    def test_blur_karaoke(self):
+        self.check("blur_karaoke")
+
     def test_full_motion_scenes(self):
         self.check("full_motion_scenes")
 
