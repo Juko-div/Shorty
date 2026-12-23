@@ -1,13 +1,15 @@
 """A montage is complete, immutable and written as JSON. An effect is one file."""
 import dataclasses
 import json
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts import render_commands as commands
-from tools import render
+from tools import clip_fx, ffmpeg, render
 from tools.engine import capabilities
 from tools.engine.capabilities import node
 from tools.engine.montage import Montage
@@ -77,6 +79,36 @@ class MontageContract(unittest.TestCase):
                 montage = self.montage(node("image.sharpen"), node("image.trial", angle=0.7))
                 self.assertIn("unsharp=5:5:0.80:5:5:0.0,vignette=0.7", montage.graph().text)
                 self.assertEqual(Montage.from_json(montage.to_json()), montage)
+
+    def test_a_failed_drawing_never_blocks_the_render(self):
+        def pictures():
+            yield b"first"
+            raise OSError("unreadable picture")
+
+        def run():
+            try:
+                ffmpeg._run_with_pictures(["-c", "import sys; sys.stdin.buffer.read()"], pictures())
+            except Exception as error:
+                found.append(str(error))
+
+        found = []
+        with patch.object(ffmpeg, "get_ffmpeg_exe", return_value=sys.executable):
+            thread = threading.Thread(target=run, daemon=True)
+            thread.start()
+            thread.join(timeout=10)
+        self.assertEqual(found, ["unreadable picture"])
+
+    def test_an_unused_transcript_is_not_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            inputs = Path(folder).resolve()
+            commands.make_inputs(inputs)
+            (inputs / "transcript.json").write_text("not json", encoding="utf-8")
+            with patch.dict(commands.CASES, {"unused": dict(mode="blur", enable_subtitles=False)}):
+                self.assertEqual(commands.trace("unused", inputs)["result"], "<work>/clip.mp4")
+
+    def test_an_unknown_text_sound_is_refused_even_without_captions(self):
+        with self.assertRaisesRegex(Exception, "Son inconnu"):
+            clip_fx.cues("none", True, "missing", [], 5)
 
 
 if __name__ == "__main__":

@@ -139,7 +139,7 @@ def cut_and_reframe(
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
     spoken, language = [], None
-    if has_words:
+    if has_words and (bleep or money_sfx):
         spoken = load_all_words(transcript_path)
         language = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("language")
     try:

@@ -253,7 +253,7 @@ def cues(intro, sound, text, starts, duration):
         found.append(cue("pixel_resolve.wav", [0.0], PIXEL_DURATION, -16))
     quiet_until = (PIXEL_DURATION if intro == "pixel" else FLASH_DURATION) if found else 0
     if text != "none":
-        times = []
+        asset, times = text_asset(text), []
         for t in sorted(set(starts)):
             if t < quiet_until or t > duration - 0.4:
                 continue
@@ -262,5 +262,5 @@ def cues(intro, sound, text, starts, duration):
             if len(times) == 2:
                 break
         if times:
-            found.append(cue(text_asset(text), times, 0.32, -16))
+            found.append(cue(asset, times, 0.32, -16))
     return found

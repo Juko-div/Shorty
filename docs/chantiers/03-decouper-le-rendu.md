@@ -41,4 +41,33 @@ Le code est transformé sur place, un bloc à la fois. Chaque bloc finit par un 
 
 ## Résultats
 
-En cours.
+Le code est découpé. Il reste la comparaison à montrer à l'utilisateur et la fiche du chantier suivant.
+
+**Où se trouve chaque chose**
+
+| Rôle | Fichiers |
+|---|---|
+| Décider | `tools/decide/` : cadrage, habillage, sous-titres, son |
+| Décrire le clip | `tools/engine/montage.py`, enregistrable en JSON |
+| Un effet, un fichier | `tools/engine/capabilities/` |
+| Rendre | `tools/render.py`, et `tools/drawn_captions.py` pour les sous-titres dessinés |
+| Lancer l'encodage | `encode`, dans `tools/ffmpeg.py` |
+
+**Commandes FFmpeg** : `tests/test_render_commands.py` compare 186 combinaisons d'options, de visages et de pannes, sans rendu. Les étiquettes et l'ordre des fichiers d'entrée changent. Les autres différences avec le code d'avant :
+
+- le filtre `null`, sans effet, disparaît quand l'intro flash est refusée (2 cas) ;
+- `-vcodec rawvideo`, déjà implicite, disparaît de Motion (5 cas) ;
+- une seconde remise à zéro de l'horloge disparaît des commandes qui sous-titrent une vidéo entière (2 cas).
+
+**Vrais extraits** : cinq extraits rendus avec l'ancien et le nouveau code (suivi de visages avec Kinetic, solo et duo, stream, « spatial », flash). 3 453 trames d'image et de son comparées, écart zéro. Pour l'extrait solo et duo, les segments ont été imposés aux deux versions, la source n'en déclenchant pas.
+
+**Effet d'essai** : un vignettage ajouté avec un seul fichier sur une copie, puis rendu.
+
+**Relecture** par un agent neuf : aucune différence d'image ou de son. Trois défauts corrigés, chacun avec un test qui échouait avant : rendu bloqué si le dessin d'une image échouait, transcription inutilisée mais illisible qui arrêtait le rendu, son inconnu ignoré.
+
+**Changements de comportement en cas de panne**
+
+- `render-editorial` signale maintenant un encodage raté. Avant, la commande annonçait un succès.
+- Un encodage Motion raté donne le même message court que les autres styles, le détail FFmpeg est affiché au-dessus.
+
+**Écart avec le périmètre** : le placement « spatial » reste calculé entre les deux encodages, car il a besoin de l'image déjà cadrée. Noté dans [Plus tard](../PLUS_TARD.md).

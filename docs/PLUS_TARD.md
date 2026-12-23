@@ -16,6 +16,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Accents du titre | Dans Advercase-Bold, police par défaut, « é » et « À » sont nettement plus maigres que les autres lettres. Vu au chantier 2 |
 | Son des exports de campagne en 96 kHz | La normalisation du volume change la fréquence, le reste sort en 48 kHz. Vu au chantier 2, sur 29 exports locaux |
 | Police des sous-titres « simple » | Le style demande Rubik, absente du dépôt et de ce PC. Une police de remplacement est utilisée. Installer Rubik changerait donc le rendu. Vu au chantier 2 |
+| Webcam de `stream_split` | Le format la suppose toujours en haut à gauche. Sur un stream où elle est en haut à droite, la moitié basse montre du jeu. Vu au chantier 3 |
+| Placement « spatial » décidé avant le rendu | Il analyse l'image déjà cadrée, entre les deux encodages. Il pourra devenir une décision avec le passage à une seule passe |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

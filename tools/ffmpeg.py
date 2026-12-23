@@ -134,12 +134,15 @@ def _run_with_pictures(args: list, pictures) -> None:
     reader = threading.Thread(target=lambda: errors.append(process.stderr.read()), daemon=True)
     reader.start()
     try:
-        try:
-            for picture in pictures:
+        for picture in pictures:
+            try:
                 process.stdin.write(picture)
+            except OSError:
+                break  # FFmpeg s'est arrêté. Son code et son message disent pourquoi.
+        try:
             process.stdin.close()
         except OSError:
-            pass  # FFmpeg s'est arrêté. Son code et son message disent pourquoi.
+            pass
         process.wait()
     finally:
         if process.poll() is None:  # Le dessin d'une image a échoué.
