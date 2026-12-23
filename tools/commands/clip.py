@@ -13,7 +13,7 @@ from tools.decide.widen import widen
 from tools.engine.capabilities import files_of
 from tools.engine.corrections import correct, named, settings_of
 from tools.engine.errors import EngineError
-from tools.manifest import get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest
+from tools.manifest import get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest, write_json
 
 FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
 MOST_PICTURES = 8
@@ -25,13 +25,21 @@ def show(clip):
     title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
     return {
         "clip": str(Path(clip).resolve()), "source": montage.source, "start": montage.start, "end": montage.end,
-        "duration": montage.duration, "analysed": list(montage.known) if montage.known else None, "title": title,
-        "effects": [{"effect": name, "settings": settings_of(item)} for name, item in named(montage).items()],
+        "duration": round(montage.duration, 3), "analysed": list(montage.known) if montage.known else None, "title": title,
+        "effects": [{"effect": name, "settings": _readable(item)} for name, item in named(montage).items()],
         "words": {"columns": ["id", "text", "start", "end", "in_clip"],
                   "rows": [[word["id"], word["text"], word["start"], word["end"],
                             word["end"] >= montage.start and word["start"] <= montage.end] for word in montage.words]},
         "versions": [str(path) for path in _versions(clip)],
     }
+
+
+def _readable(effect):
+    """Réglages d'un effet, sans recopier les mots, déjà listés avec leur identifiant."""
+    settings = settings_of(effect)
+    if effect.type == "captions.written" and "corrected" in settings:
+        settings["corrected"] = f"{len(settings['corrected'])} words, to change with set-word"
+    return settings
 
 
 def preview(clip, edits=None, start=None, duration=None):
@@ -59,7 +67,7 @@ def preview(clip, edits=None, start=None, duration=None):
     folder = DEFAULT_TEMP_DIR / "clip_previews" / uuid4().hex[:12]
     folder.mkdir(parents=True)
     files = draw(montage, folder, moments, excerpt)
-    return {"clip": str(Path(clip).resolve()), "duration": montage.duration, "files": [str(path) for path in files],
+    return {"clip": str(Path(clip).resolve()), "duration": round(montage.duration, 3), "files": [str(path.resolve()) for path in files],
             **({"excerpt": list(excerpt)} if excerpt else {"moments": list(moments)}), **_notes(result)}
 
 
@@ -75,7 +83,7 @@ def edit(clip, edits):
     try:
         render(result.montage, output, DEFAULT_TEMP_DIR)
         save_montage(output, result.montage, choices)
-        _write_manifest(clip, output, result.montage, edits)
+        warnings = _write_manifest(clip, output, result.montage, edits)
     except BaseException:
         for path in (output, get_montage_path(output), get_manifest_path(output)):
             path.unlink(missing_ok=True)
@@ -83,7 +91,7 @@ def edit(clip, edits):
     finally:
         claim.unlink(missing_ok=True)
     return {"clip": str(output), "corrects": str(clip), "start": result.montage.start, "end": result.montage.end,
-            "duration": result.montage.duration, "moments": list(result.moments), **_notes(result),
+            "duration": round(result.montage.duration, 3), "moments": list(result.moments), **_notes(result, warnings),
             "seconds": round(time.perf_counter() - began, 1)}
 
 
@@ -97,10 +105,10 @@ def _corrected(montage, choices, edits):
     return correct(montage, edits, longer), kept[0]
 
 
-def _notes(result):
+def _notes(result, more=()):
     """Ce que l'auteur doit savoir. Rien quand tout est simple."""
-    lost = [dict(item) for item in result.lost] if result else []
-    return {**({"lost": lost} if lost else {}), **({"warnings": list(result.warnings)} if result and result.warnings else {})}
+    lost, warnings = ([dict(item) for item in result.lost], [*result.warnings, *more]) if result else ([], [])
+    return {**({"lost": lost} if lost else {}), **({"warnings": warnings} if warnings else {})}
 
 
 def _files_exist(montage):
@@ -147,7 +155,7 @@ def _next_version(clip):
 
 
 def _write_manifest(clip, output, montage, edits):
-    """Manifeste de la version, repris de celui du clip d'origine."""
+    """Manifeste et légende de la version, repris de ceux du clip d'origine. Retourne ce qui reste à vérifier."""
     path = get_manifest_path(clip, create=False)
     parent = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     source = json.loads(get_montage_path(output).read_text(encoding="utf-8"))["source"]
@@ -158,8 +166,19 @@ def _write_manifest(clip, output, montage, edits):
         "clip": {**parent.get("clip", {}), "start": round(montage.start, 3), "end": round(montage.end, 3), "hook_title": title or ""},
         "render_params": parent.get("render_params", {}), "assets": parent.get("assets", {})}
     metadata = {key: value for key, value in parent.get("metadata", {}).items() if key != "preparation_hash"}
-    write_export_manifest(output, identity, {**metadata, "slug": output.stem, "title": title or metadata.get("title"),
-                                             "corrects": clip.name, "edits": edits})
+    old, metadata = metadata.get("title"), {**metadata, "slug": output.stem, "title": title or metadata.get("title")}
+    write_export_manifest(output, identity, {**metadata, "corrects": clip.name, "edits": edits})
+    if not metadata.get("caption"):
+        return []
+    # Le contrôle qualité et la publication lisent les légendes d'un dossier dans ce fichier.
+    listed = output.parent / ".manifests" / "captions_ready_to_post.json"
+    entries = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else []
+    entry = {"index": metadata.get("index"), "slug": output.stem, "title": metadata["title"], "file": str(output),
+             "caption": metadata["caption"]}
+    write_json(listed, [*(item for item in entries if item.get("slug") != output.stem), entry])
+    if title and old and title != old and old.casefold() in metadata["caption"].casefold():
+        return ["The caption to publish still holds the old title: " + metadata["caption"]]
+    return []
 
 
 def answer(action, *args, **options):

@@ -301,7 +301,7 @@ def save_montage(export_path: Union[str, Path], montage, choices: Dict[str, Any]
     data = {"schema_version": MONTAGE_SCHEMA_VERSION, "clip": file_identity(export_path),
             "source": file_identity(montage.source), "choices": choices, "montage": json.loads(montage.to_json())}
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write_json(path, data)
+    write_json(path, data)
     return path
 
 
@@ -336,7 +336,7 @@ def load_montage(export_path: Union[str, Path]):
     return Montage.from_json(json.dumps(montage)), choices
 
 
-def _write_json(path: Path, data: Dict[str, Any]) -> None:
+def write_json(path: Path, data: Any) -> None:
     """Écrit le fichier en entier ou pas du tout."""
     with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as stream:
         staging = Path(stream.name)
@@ -384,7 +384,7 @@ def write_export_manifest(
         manifest_data["metadata"] = extra_meta
 
     manifest_file = get_manifest_path(p)
-    _write_json(manifest_file, manifest_data)
+    write_json(manifest_file, manifest_data)
     return manifest_file
 
 

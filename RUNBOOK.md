@@ -200,7 +200,27 @@ Le flash utilise [MODNet](https://huggingface.co/Xenova/modnet/blob/main/onnx/mo
 & $shortyPython shorty.py qa $shortyOutput @shortyCampaignArgs --contact-sheets
 ~~~
 
-Contrôle l’intégrité et la présence des MP4, leurs dimensions, l’audio, les légendes et les exigences campagne. Écoute un export et utilise les planches pour vérifier le début, la chute, le cadrage et la lisibilité. Si le défaut est local, rejoue `batch --clip-index` pour le clip touché, puis relance `qa`. Si le défaut vient de la sélection, retourne au curateur. Pour un lot long, enchaîne les étapes selon leurs codes de retour et consulte le journal à la fin ou sur erreur.
+Contrôle l’intégrité et la présence des MP4, leurs dimensions, l’audio, les légendes et les exigences campagne. Écoute un export et utilise les planches pour vérifier le début, la chute, le cadrage et la lisibilité. Si le défaut tient au titre, à un mot, à un effet ou à la coupe, corrige le clip, voir l’étape 7. Sinon, si le défaut est local, rejoue `batch --clip-index` pour le clip touché, puis relance `qa`. Si le défaut vient de la sélection, retourne au curateur. Pour un lot long, enchaîne les étapes selon leurs codes de retour et consulte le journal à la fin ou sur erreur.
+
+### 7. Corriger un clip sans tout refaire
+
+Chaque clip rendu garde son montage dans `.manifests/`. Un titre, un mot, un effet ou la coupe se corrigent à partir de ce montage, sans nouvelle analyse de la vidéo.
+
+~~~powershell
+& $shortyPython shorty.py clip show CLIP.mp4
+& $shortyPython shorty.py clip preview CLIP.mp4 --title 'Nouveau titre' --word w12=texte
+& $shortyPython shorty.py clip edit CLIP.mp4 --title 'Nouveau titre' --word w12=texte
+~~~
+
+1. `show` donne en JSON le titre, les effets avec leurs réglages, et les mots avec leur identifiant et leurs temps dans la vidéo source.
+2. `preview` crée des images aux moments touchés. Avec `--excerpt DEBUT DUREE`, il crée un court extrait avec le son.
+3. `edit` rend une nouvelle version dans le sous-dossier `corrections/`, par exemple `clip_v2.mp4`. L’ancien clip reste intact et relancer la campagne ne touche pas à ce sous-dossier. C’est la version corrigée qu’il faut remettre.
+
+- Autres corrections : `--start` et `--end` déplacent la coupe, en secondes de la vidéo source. `--set`, `--add` et `--remove` changent, ajoutent ou retirent un effet du catalogue `shorty.py effects`. `--edits FICHIER.json` applique une liste, plus simple que des guillemets dans PowerShell. Voir `shorty.py clip edit --help`.
+- Rallonger vers un passage jamais vu analyse seulement le morceau ajouté. Le cadrage déjà choisi ne change pas.
+- Un refus donne un code stable dans `error.code`. `no_montage` : le clip date d’avant cette fonction ou a été modifié ailleurs, relancer la commande qui l’a créé. `source_missing` et `source_changed` : la vidéo source a bougé ou changé.
+- `lost` et `warnings` signalent ce que la correction laisse de côté. Relancer `qa` sur le sous-dossier `corrections` avant de remettre le clip.
+- Les mêmes actions existent en outils MCP : `clip-show`, `clip-preview` et `clip-edit`.
 
 Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `POSTS.md` si les légendes sont utiles. Indique les clips écartés ou les éléments de campagne encore manquants. La demande de clips couvre la préparation locale. La programmation et la publication se font sur demande distincte.
 
@@ -213,6 +233,7 @@ Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `PO
 | Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
 | Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, [styles/](styles/) et `formats_spec.json` |
+| Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
 | Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |
 | Lire les contrats et résoudre un blocage | [Architecture](docs/ARCHITECTURE.md) et [Dépannage](TROUBLESHOOTING.md) |

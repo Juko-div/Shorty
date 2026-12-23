@@ -97,6 +97,20 @@ class ClipVersions(unittest.TestCase):
         self.assertEqual([Path(path).name for path in shown["versions"]], ["one_v2.mp4", "one_v3.mp4"])
         self.assertEqual((shown["title"], self.answer(clips.show, new)[0]["title"]), ("Old title", "A better one"))
 
+    def test_the_caption_to_publish_follows_the_clip(self):
+        manifest = get_manifest_path(self.clip)
+        manifest.write_text(json.dumps({"metadata": {"slug": "one", "index": 1, "title": "Old title", "preparation_hash": "0",
+                                                     "caption": "Old title #tag"}}), encoding="utf-8")
+        self.addCleanup(manifest.unlink)
+        for _ in range(2):
+            data, failed = self.answer(clips.edit, self.clip, [{"action": "set-title", "text": "A better one"}])
+            self.assertFalse(failed, data)
+            self.assertIn("old title", data["warnings"][0])
+        listed = json.loads((Path(data["clip"]).parent / ".manifests" / "captions_ready_to_post.json").read_text(encoding="utf-8"))
+        self.assertEqual([(item["slug"], item["title"], item["caption"]) for item in listed],
+                         [("one_v2", "A better one", "Old title #tag"), ("one_v3", "A better one", "Old title #tag")])
+        self.assertNotIn("preparation_hash", json.loads(get_manifest_path(data["clip"]).read_text(encoding="utf-8"))["metadata"])
+
     def test_command_and_mcp_give_the_same_answer(self):
         from tools.cli import build_parser
 
