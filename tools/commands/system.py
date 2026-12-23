@@ -183,6 +183,27 @@ def effects_catalogue(name=None):
     return found
 
 
+def sounds_catalogue(search=None):
+    """Sons utilisables par l'effet audio.sfx. Une recherche porte sur le nom et l'usage."""
+    from tools.engine.library import sounds
+
+    words = (search or "").lower().split()
+    return {"use": "audio.sfx", "sounds": [
+        {"sound": name, "use": item["use"], "duration": item["duration"], "before": item["hit"]}
+        for name, item in sounds().items() if all(word in f"{name} {item['use']}".lower() for word in words)]}
+
+
+def cmd_sounds(args):
+    """Liste les sons à poser sur un mot."""
+    found = sounds_catalogue(args.search)
+    if args.json:
+        print(json.dumps(found, ensure_ascii=False))
+        return
+    for item in found["sounds"]:
+        print(f"{item['sound']:34} {item['duration']:5.2f} s   {item['use']}")
+    print(f"{len(found['sounds'])} son(s)")
+
+
 def cmd_effects(args):
     """Liste les effets d'un montage, leurs réglages et les valeurs permises."""
     from tools.engine.errors import EngineError

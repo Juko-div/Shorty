@@ -113,7 +113,7 @@ from tools.commands.system import (
     cmd_info,
     cmd_clean,
     cmd_list,
-    cmd_effects,
+    cmd_effects, cmd_sounds,
     cmd_formats,
     cmd_templates,
 )
@@ -1128,6 +1128,11 @@ def _add_catalogues(subparsers):
     p_effects.add_argument("name", nargs="?", default=None, help="Un seul effet, par exemple audio.bleep")
     p_effects.add_argument("--json", action="store_true", help="Catalogue complet en JSON")
     p_effects.set_defaults(func=cmd_effects)
+
+    p_sounds = subparsers.add_parser("sounds", help="Liste les sons à poser sur un mot avec l'effet audio.sfx.")
+    p_sounds.add_argument("search", nargs="?", default=None, help="Mots cherchés dans le nom ou l'usage, par exemple bell ou punchline")
+    p_sounds.add_argument("--json", action="store_true", help="Sortie JSON. « before » : secondes du fichier jouées avant le mot")
+    p_sounds.set_defaults(func=cmd_sounds)
 
     clip_commands.add_parser(subparsers)
 

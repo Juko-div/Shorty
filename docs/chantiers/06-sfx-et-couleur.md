@@ -1,6 +1,6 @@
 # Chantier 6 · SFX sur un mot, puis couleur
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« A ! »).
 
 ## But
 
@@ -23,7 +23,9 @@ L'IA pose un son précis sur un mot précis, et donne une ambiance de couleur à
 
 - Fichiers : un fichier par effet dans `tools/engine/capabilities/`, `tools/decide/`, `tools/cutter.py`, la lecture du plan (`tools/cli.py`, `tools/campaign_render.py`, `tools/manifest.py`), une commande dans `tools/commands/`, `tools/shorty3_mcp.py`, `RUNBOOK.md`.
 
-## Choix à faire par l'utilisateur
+## Choix de l'utilisateur
+
+Choix A, validé avec la fiche.
 
 Comment choisir la couleur d'un clip ?
 
@@ -54,4 +56,4 @@ Comment choisir la couleur d'un clip ?
 
 ## Résultats
 
-À remplir.
+En cours.

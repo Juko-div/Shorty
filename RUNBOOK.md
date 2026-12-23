@@ -194,6 +194,21 @@ Le flash utilise [MODNet](https://huggingface.co/Xenova/modnet/blob/main/onnx/mo
 - [Essentials SFX Pack](docs/essentials-sfx.md) contient 23 bruitages locaux. Exemple de frappe au clavier avec `--text-sfx essentials/mac_typing`.
 - [Interface Sounds](https://kenney.nl/assets/interface-sounds) de Kenney, [miroir WAV](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49), [licence CC0](assets/audio/kenney/LICENSE.txt). Cette licence ne couvre que ce pack. Le glitch, le clavier et le déclencheur proviennent du stock préexistant.
 
+#### Son sur un mot et couleur
+
+Rien n'est ajouté sans demande. Quand l'utilisateur ou le brief en demande, écrire dans le clip du plan :
+
+~~~json
+"sfx": [{"sound": "vine_boom", "at": 512.3, "word": "aboard"}],
+"color": {"look": "warm"}
+~~~
+
+- `shorty.py sounds punchline` cherche un son par nom ou par usage. L'attaque du son tombe sur le mot, même si le fichier commence par un silence ou une montée.
+- `at` est en secondes de la vidéo source, comme `start` et `end`. `word` est facultatif : il vérifie que le bon mot est visé. `volume`, en décibels, et `length`, en secondes, le sont aussi.
+- `color` accepte une ambiance, `natural`, `warm` ou `cinema`, et les réglages `contrast`, `saturation`, `warmth` et `teal_orange`. `lut` applique une table de couleurs `.cube`, cherchée à côté du plan puis depuis le dépôt, dosée par `lut_strength`. Un profil de campagne peut aussi porter `color`, pour les clips qui n'en ont pas.
+- Peu de sons, sur les mots qui comptent. Écouter le résultat avec `clip preview CLIP.mp4 --excerpt DEBUT DUREE`.
+- Sur un clip déjà rendu, les mêmes effets sont `audio.sfx`, `image.color` et `image.lut`, voir l'étape 7.
+
 ### 6. Auditer, reprendre et livrer
 
 ~~~powershell
@@ -232,7 +247,7 @@ Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `PO
 | Retrouver des fichiers ou une campagne | `shorty.py list --json`, `campaign list`, `campaign show ID` |
 | Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
-| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, [styles/](styles/) et `formats_spec.json` |
+| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, `sounds`, [styles/](styles/) et `formats_spec.json` |
 | Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
 | Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |

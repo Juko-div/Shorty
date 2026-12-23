@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional, List
 
 from tools.boundary import load_all_words, snap_short_boundaries
-from tools.decide import captions, dressing, framing, sound
+from tools.decide import captions, dressing, extras, framing, sound
 from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine.montage import Montage
@@ -61,6 +61,8 @@ def cut_and_reframe(
     text_sfx: str = "none",
     framing_focus: Optional[str] = None,
     preserve_illustrations: bool = False,
+    sfx: Optional[list] = None,
+    color: Optional[dict] = None,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -140,7 +142,7 @@ def cut_and_reframe(
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
     words, language, longer = (), None, end_time - start_time < duration
-    listened = has_words and (bleep or money_sfx or (enable_subtitles and sub_template != "none"))
+    listened = has_words and (bleep or money_sfx or sfx or (enable_subtitles and sub_template != "none"))
     if listened:
         words, language = heard(transcript_path, start_time, end_time)
         if longer:  # A very short cut is lengthened. What is said after it stays out.
@@ -157,7 +159,7 @@ def cut_and_reframe(
         print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
         # Habillage
-        nodes += dressing.colour(exposure, sharpen, video_filter)
+        nodes += [*dressing.colour(exposure, sharpen, video_filter), *extras.colors(color)]
         clip = Montage(str(v_path.resolve()), start_time, duration, tuple(nodes), encoder=encoder, fps=meta.get("fps"),
                        words=words, language=language)
         opened = dressing.opening(intro, clip, mode, flash_file)
@@ -186,6 +188,7 @@ def cut_and_reframe(
         nodes += sound.accents(
             visible, words, start_time, duration, intro=intro if opened else "none", intro_sound=intro_sound, text_sfx=text_sfx,
             title=bool(titled), podcast=podcast_sfx and intro == "none" and text_sfx == "none", edit_plan=edit_plan)
+        nodes += extras.sfx(sfx, words, start_time, duration)
 
         campaign = edit_plan and edit_plan.get("montage_version")
         analysed = longer or edit_plan or editorial_plan or scanned or strategy not in framing.FIXED

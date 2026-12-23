@@ -19,6 +19,8 @@ CODES = {
     "missing_file": "A logo, a font, a sound or another file used by the clip is absent.",
     "render_failed": "The clip could not be written. The message says why. Nothing was replaced.",
     "internal_error": "Shorty has a defect here. The message helps to report it.",
+    "unknown_sound": "The library has no sound with this name. `allowed` gives close ones, the command sounds lists them all.",
+    "unreadable_file": "A file exists but cannot be used. The message says why.",
     "not_prepared": "The effect needs files that only the renderer writes.",
 }
 

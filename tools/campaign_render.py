@@ -23,6 +23,18 @@ class CampaignBatch:
     explicit_title_duration: bool
     podcast: bool
 
+    def _extras(self, clip, project):
+        """Sounds and colours of the plan. The colour of the campaign serves the clips that have none."""
+        color = clip.get("color")
+        if color is None and self.profile.get("color") is not None:
+            from tools.decide.extras import read_color
+
+            color = read_color(self.profile["color"], *filter(None, [Path(self.profile.get("_file_path") or "").parent]))
+        found = {**({"sfx": clip["sfx"]} if clip.get("sfx") else {}), **({"color": color} if color else {})}
+        if found and (project or "duo_revision" in clip):
+            raise ValueError("« sfx » et « color » ne sont pas pris en charge par --save-project ni par une révision duo.")
+        return found
+
     def resolve(self, clip, title, *, directory=None, destination=None):
         """Cheap first pass, including only approved decisions and effective defaults."""
         layout, flags, profile = self.layout, self.flags, self.profile
@@ -53,6 +65,7 @@ class CampaignBatch:
             title_keywords=clip.get("keywords") or clip.get("title_keywords") or flags.get("title_keywords"),
             **clip_fx.resolve_options(flags, clip),
         )
+        options.update(self._extras(clip, project=destination is None))
         plan = RenderPlan(
             video=self.video, transcript=self.transcript, start=start, end=end, approved_bounds=(start, end),
             hook_title=title if layout["enable_title"] else None,

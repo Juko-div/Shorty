@@ -5,8 +5,8 @@ SOURCE_AUDIO_FILTER = "aresample=async=1:first_pts=0"
 
 
 def escaped(path):
-    """Write a path inside a filter argument."""
-    return str(path).replace("\\", "/").replace(":", r"\:")
+    """Write a path inside a filter argument, between quotes."""
+    return str(path).replace("\\", "/").replace(":", r"\:").replace("'", r"'\\\''")
 
 
 class Graph:

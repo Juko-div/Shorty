@@ -15,6 +15,7 @@ ACTIONS = {
     "story": ["script", "project"],
     "capabilities": [],
     "effects": [],
+    "sounds": [],
     "create": ["project"],
     "open": ["project"],
     "validate": ["project"],
@@ -41,6 +42,8 @@ HELP = {
     "capabilities": "Discover the local Shorty project contract and available actions.",
     "effects": "List the effects of a clip montage with their settings, permitted values and defaults, and how to anchor "
                "a time to a word. Optional name limits the answer to one effect.",
+    "sounds": "List the sounds that the effect audio.sfx can play on a word: name, use, duration, and seconds heard before "
+              "the word. Optional search looks in names and uses, such as bell or punchline.",
     "create": "Create an empty project JSON at a new path. Dimensions are even pixels.",
     "open": "Read a full editable project and its current revision. Prefer review for a small excerpt.",
     "validate": "Check schema, sources, intervals, stream availability and brief duration locally.",
@@ -148,6 +151,16 @@ def _effects(args):
     return _reply(data, failed)
 
 
+def _sounds(args):
+    from tools.commands.system import sounds_catalogue
+
+    try:
+        validate_fields(args, [], {"search": "string"})
+        return _reply(sounds_catalogue(args.get("search")), False)
+    except ValueError as error:
+        return _reply({"error": str(error)}, True)
+
+
 def _reply(data, failed):
     return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}], "isError": failed}
 
@@ -220,6 +233,7 @@ def tools_list():
             ["offset"] if name == "inspect" else
             ["offset", "limit", "lang"] if name == "bleep" else
             ["name"] if name == "effects" else
+            ["search"] if name == "sounds" else
             ["dry_run"] if name in ("set-text", "edit") else
             ["mode"]
             if name == "review"
@@ -275,6 +289,8 @@ def call(name, args):
         raise ValueError("Unknown tool")
     if name == "effects":
         return _effects(args)
+    if name == "sounds":
+        return _sounds(args)
     if name in ("inspect", "set-text", "edit", "bleep") or name in PROJECT_EDIT_TOOLS:
         try:
             if name in PROJECT_EDIT_TOOLS:

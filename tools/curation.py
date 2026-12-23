@@ -691,6 +691,13 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
             raise ValueError("Aucun mot dans le passage approuvé")
         if included and (included[0]["start"] < start - 0.01 or included[-1]["end"] > end + 0.01):
             raise ValueError("Mot tronqué par les bornes approuvées")
+        if clip.get("sfx") is not None or clip.get("color") is not None:
+            from tools.decide.extras import read_color, read_sfx
+
+            if clip.get("sfx") is not None:
+                read_sfx(clip["sfx"], start, end, words)
+            if clip.get("color") is not None:
+                clip["color"] = read_color(clip["color"], path.parent)
         if clip.get("edit_plan"):
             from tools.edit_plan import load_edit_plan
 

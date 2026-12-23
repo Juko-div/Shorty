@@ -141,7 +141,7 @@ _IDENTITY_OPTIONS = frozenset({
     "title_duration", "watermark_path", "watermark_config", "guest_name", "bleep", "bleep_sound",
     "money_sfx", "podcast_sfx", "intro", "intro_sound", "text_sfx", "encoder", "exposure", "sharpen",
     "video_filter", "square_bg", "end_cta", "title_font", "loudnorm", "title_keywords",
-    "transcript_sha256", "preparation", "render_library_sha256",
+    "transcript_sha256", "preparation", "render_library_sha256", "sfx", "color",
 })
 
 
@@ -210,6 +210,10 @@ def build_clip_identity(
         if filename and Path(filename).is_file():
             assets_hashes[name] = get_cached_file_digest(filename)
 
+    lut = (render_params.get("color") or {}).get("lut")
+    if lut:
+        assets_hashes["color_lut"] = get_cached_file_digest(lut)
+
     # Paramètres de rendu normalisés
     sanitized_params = {
         "mode": render_params.get("mode"),
@@ -242,6 +246,8 @@ def build_clip_identity(
         "preparation": render_params.get("preparation"),
         "render_library_sha256": render_params.get("render_library_sha256"),
         "canvas_size": [CANVAS_WIDTH, CANVAS_HEIGHT],
+        # Absents quand ils ne servent pas : l'identité des clips existants ne change pas.
+        **{key: render_params[key] for key in ("sfx", "color") if render_params.get(key)},
     }
 
     identity_core = {
