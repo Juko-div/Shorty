@@ -10,27 +10,21 @@ from uuid import uuid4
 from pathlib import Path
 from typing import Optional, List
 
-from tools.ffmpeg import run_ffmpeg, get_video_metadata, get_optimal_encoder
+from tools.decide import sound
+from tools.engine.graph import Graph
+from tools.ffmpeg import encode, get_video_metadata, get_optimal_encoder
 from tools.reframer import get_smart_reframing_filter
 from tools.title import create_title_overlay
-from tools.engine.render_plan import audio_fades, effective_title
+from tools.engine.render_plan import effective_title
 from tools.ffmpeg import SOURCE_AUDIO_FILTER
 from tools.subtitles import generate_subtitles_ass
 from tools.editorial_plan import EDITORIAL_STYLES, KINETIC_STYLES, MOTION_STYLES
 from tools.boundary import load_all_words, snap_short_boundaries
-from tools.bleeper import (
-    find_profanities_in_words,
-    build_bleep_intervals,
-    build_audio_bleep_filter,
-    resolve_bleep_sound,
-    is_profanity,
-    mask_profane_word
-)
-from tools.money_sfx import (
-    find_money_occurrences,
-    build_money_sfx_filter
-)
+from tools.bleeper import is_profanity, mask_profane_word
 from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR, CANVAS_WIDTH, CANVAS_HEIGHT, SUBTITLE_TEMPLATES
+
+
+SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
 
 
 def _compose_ass(input_stream: str, output_label: str, ass_filters: list[str], caption_enable: str) -> str:
@@ -248,17 +242,22 @@ def cut_and_reframe(
 
     # Réinitialisation stricte des timestamps (PTS) pour synchronisation parfaite vidéo / sous-titres / audio
     # Indispensable sur les formats MPEG-TS / streams où FFmpeg conserve le décalage de demuxing (>1.5s)
-    filter_chain = f"[0:v]setpts=PTS-STARTPTS[v_pts];" + base_filter.replace("[0:v]", "[v_pts]").replace("[v]", "[base]")
-    last_stream = "[base]"
-    ffmpeg_inputs = ["-i", str(v_path.resolve())]
+    graph = Graph(str(v_path.resolve()))
     if edit_plan:
         from tools.edit_plan import compile_edit_plan
 
-        filter_chain, last_stream, edit_inputs = compile_edit_plan(
+        shots, last_stream, edit_inputs = compile_edit_plan(
             edit_plan, base_filter, width, height, meta.get("fps"), mode,
             reserve_title=bool(enable_title and hook_title),
         )
-        ffmpeg_inputs.extend(edit_inputs)
+        at = [i for i, item in enumerate(edit_inputs) if item == "-i"]
+        for first, last in zip([0, *(i + 2 for i in at)], at):
+            graph.input(*edit_inputs[first:last + 2])
+        graph.add(shots)
+        graph.video = last_stream
+    else:
+        graph.add(base_filter.replace("[0:v]", graph.source()).replace("[v]", "[base]"))
+        graph.video = "[base]"
 
     # 1b. Étalonnage & Filtres Vidéo (Exposition, Netteté, Filtres personnalisés)
     video_filters = []
@@ -272,25 +271,38 @@ def cut_and_reframe(
 
     if video_filters:
         combined_vf = ",".join(video_filters)
-        filter_chain += f";{last_stream}{combined_vf}[graded]"
-        last_stream = "[graded]"
+        graph.image(combined_vf)
         print(f"[Shorty Cutter] 🎨 Étalonnage vidéo actif : {combined_vf}")
 
-    from tools.clip_fx import FLASH_DURATION, accents, flash_geometry, make_flash, pixel_filter
+    from tools.clip_fx import FLASH_DURATION, flash_geometry, make_flash, pixel_filter
+
+    flash_path = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba") if intro == "flash" else None
 
     if intro == "pixel":
-        filter_chain += f";{last_stream}{pixel_filter()}[opened]"
-        last_stream = "[opened]"
+        graph.picture(f"{graph.video}{pixel_filter()}", "opened")
     elif intro == "flash":
-        opening = (ffmpeg_inputs.copy(), filter_chain, last_stream)
-        filter_chain += f";{last_stream}null[opened]"
-        last_stream = "[opened]"
+        frame_w, frame_h = 1080, 1080 if mode.lower() in SQUARE_MODES else CANVAS_HEIGHT
+        try:
+            geometry = flash_geometry(frame_w, frame_h, meta.get("fps"))
+            visible = make_flash(flash_path, graph.inputs, graph.text, graph.video, start_time, duration, geometry)
+        except Exception as error:
+            print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
+            visible = False
+        if visible:
+            white = graph.input("-f", "rawvideo", "-pixel_format", "rgba", "-video_size", f"{geometry[0]}x{geometry[1]}",
+                                "-framerate", str(geometry[2]), "-i", str(flash_path))
+            under = graph.video
+            graph.picture(
+                f"[{white}:v]scale={frame_w}:{frame_h}:flags=bilinear,format=yuva420p[white];"
+                f"{under}[white]overlay=eof_action=pass:repeatlast=0:enable='lt(t,{FLASH_DURATION})'", "opened")
+        else:
+            print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
+            intro = "none"
 
     # 2. Titre d'accroche (Hook Headline Overlay)
     overlay_png_path = None
-    input_index = ffmpeg_inputs.count("-i")
 
-    is_square = mode.lower() in ["square", "1:1", "square_blur", "square_black", "square_blackbars"]
+    is_square = mode.lower() in SQUARE_MODES
     canvas_w = 1080
     canvas_h = 1080 if is_square else CANVAS_HEIGHT
 
@@ -315,18 +327,17 @@ def cut_and_reframe(
             with_box=False if is_square else None,
             font_path=resolved_title_font
         )
-        ffmpeg_inputs.extend(["-loop", "1", "-i", str(overlay_png_path.resolve())])
+        title = graph.input("-loop", "1", "-i", str(overlay_png_path.resolve()))
         if title_duration and title_duration > 0:
-            filter_chain += f";{last_stream}[{input_index}:v]overlay=0:0:enable='between(t,0,{title_duration:.2f})':shortest=1[with_title]"
+            graph.picture(f"{graph.video}[{title}:v]overlay=0:0:enable='between(t,0,{title_duration:.2f})':shortest=1",
+                          "with_title")
         else:
-            filter_chain += f";{last_stream}[{input_index}:v]overlay=0:0:shortest=1[with_title]"
-        last_stream = "[with_title]"
-        input_index += 1
+            graph.picture(f"{graph.video}[{title}:v]overlay=0:0:shortest=1", "with_title")
 
     # 2b. Watermark / Logo de marque (Sponsor, Whop, LADbible, etc.)
     if watermark_path and os.path.exists(str(watermark_path)):
         wm_path = Path(watermark_path).resolve()
-        ffmpeg_inputs.extend(["-loop", "1", "-i", str(wm_path)])
+        logo = graph.input("-loop", "1", "-i", str(wm_path))
         
         wm_cfg = watermark_config or {}
         scale_w = wm_cfg.get("scale_width", 200)
@@ -345,9 +356,8 @@ def cut_and_reframe(
         else:
             ov_pos = f"{margin_x}:H-h-{margin_y}"
 
-        filter_chain += f";[{input_index}:v]scale={scale_w}:-1[wm];{last_stream}[wm]overlay={ov_pos}:shortest=1[with_wm]"
-        last_stream = "[with_wm]"
-        input_index += 1
+        under = graph.video
+        graph.picture(f"[{logo}:v]scale={scale_w}:-1[wm];{under}[wm]overlay={ov_pos}:shortest=1", "with_wm")
 
     # 2c. Carton / Overlay CTA de fin de campagne (ex: "Full Show on YouTube @...")
     if end_cta:
@@ -366,15 +376,14 @@ def cut_and_reframe(
                 cta_ov = f"(W-w)/2:{cta_margin_y}"
             else:
                 cta_ov = f"(W-w)/2:H-h-{cta_margin_y}"
-            ffmpeg_inputs.extend(["-loop", "1", "-i", str(cta_path)])
+            card = graph.input("-loop", "1", "-i", str(cta_path))
             crop = cta_cfg.get("vertical_crop")
             crop_filter = f"crop=iw:ih*{crop[1]}:0:ih*{crop[0]}," if crop else ""
-            filter_chain += (
-                f";[{input_index}:v]{crop_filter}scale={cta_scale_w}:-1[cta];"
-                f"{last_stream}[cta]overlay={cta_ov}:enable='gte(t,{cta_start:.2f})':shortest=1[with_cta]"
+            under = graph.video
+            graph.picture(
+                f"[{card}:v]{crop_filter}scale={cta_scale_w}:-1[cta];"
+                f"{under}[cta]overlay={cta_ov}:enable='gte(t,{cta_start:.2f})':shortest=1", "with_cta"
             )
-            last_stream = "[with_cta]"
-            input_index += 1
             print(f"[Shorty Cutter] 📣 End CTA actif : {cta_path.name} (de {cta_start:.2f}s à {duration:.2f}s)")
 
     # 3. Sous-titres dynamiques (ASS, Éditoriaux, Kinetic ou Motion B-Roll)
@@ -433,120 +442,31 @@ def cut_and_reframe(
 
         if is_diff_mode:
             if ass_layers:
-                filter_chain += ";" + _compose_ass(last_stream, "montage_text", ass_layers, caption_enable)
-                last_stream = "[montage_text]"
-            filter_chain += (
-                f";color=c=black:s={canvas_w}x{canvas_h}:r=30:d={duration:.3f},{ass_filter},format=gbrp[subs];"
-                f"{last_stream}format=gbrp[vid];"
+                graph.add(_compose_ass(graph.video, "montage_text", ass_layers, caption_enable))
+                graph.video = "[montage_text]"
+            graph.add(
+                f"color=c=black:s={canvas_w}x{canvas_h}:r=30:d={duration:.3f},{ass_filter},format=gbrp[subs];"
+                f"{graph.video}format=gbrp[vid];"
                 f"[vid][subs]blend=all_mode=difference{caption_enable},format=yuv420p[v]"
             )
         else:
             ass_layers.append(ass_filter)
-            filter_chain += ";" + _compose_ass(last_stream, "with_captions", ass_layers, caption_enable)
-            filter_chain += ";[with_captions]format=yuv420p[v]"
+            graph.add(_compose_ass(graph.video, "with_captions", ass_layers, caption_enable))
+            graph.add("[with_captions]format=yuv420p[v]")
     else:
-        filter_chain += f";{last_stream}format=yuv420p[v]"
+        graph.add(f"{graph.video}format=yuv420p[v]")
 
-    # 3b. Normalisation stricte des timestamps audio (zéro décalage avec la vidéo)
-    filter_chain += f";[0:a]{SOURCE_AUDIO_FILTER}[a_clean]"
-    audio_map = "[a_clean]"
-    last_audio_stream = "[a_clean]"
-    if bleep and transcript_path and os.path.exists(str(transcript_path)):
-        all_words = load_all_words(transcript_path)
-        t_lang = None
-        try:
-            import json
-            with open(transcript_path, "r", encoding="utf-8") as f:
-                t_lang = json.load(f).get("language")
-        except Exception:
-            pass
-        profanities = find_profanities_in_words(all_words, clip_start=start_time, clip_end=end_time, lang=t_lang)
-        if profanities:
-            bleep_intervals = build_bleep_intervals(profanities, clip_duration=duration)
-            bleep_res = build_audio_bleep_filter(bleep_intervals, clip_duration=duration, sound_type=bleep_sound, input_stream=last_audio_stream)
-            if bleep_res:
-                audio_chain, audio_label = bleep_res
-                filter_chain += f";{audio_chain}"
-                audio_map = audio_label
-                last_audio_stream = audio_label
-                masked_summary = ", ".join(p["masked_word"] for p in profanities)
-                sound_info = resolve_bleep_sound(bleep_sound)
-                sfx_desc = f"{sound_info['name']} {sound_info['emoji']}"
-                print(f"[Shorty Cutter] 🔇 Bleeping actif : {len(bleep_intervals)} {sfx_desc} inséré(s) sur {len(profanities)} juron(s) ({masked_summary}).")
-        else:
-            print("[Shorty Cutter] 🔇 Bleeping actif : Aucun juron détecté dans cet extrait.")
+    # 4. Son
+    graph.sound(f"[0:a]{SOURCE_AUDIO_FILTER}", "a_clean")
+    spoken, language = [], None
+    if transcript_path and os.path.exists(str(transcript_path)):
+        import json
 
-    # 3c. Accentuation sonore des montants d'argent (Cha-Ching ! 🎰💰)
-    if money_sfx and transcript_path and os.path.exists(str(transcript_path)):
-        all_words = load_all_words(transcript_path)
-        money_matches = find_money_occurrences(all_words, clip_start=start_time, clip_end=end_time)
-        if money_matches:
-            money_res = build_money_sfx_filter(money_matches, clip_duration=duration, input_stream=last_audio_stream)
-            if money_res:
-                m_chain, m_label = money_res
-                filter_chain += f";{m_chain}"
-                audio_map = m_label
-                last_audio_stream = m_label
-                m_summary = ", ".join(m["clean"] for m in money_matches)
-                print(f"[Shorty Cutter] 🎰 Sound Design Argent : {len(money_matches)} Cha-Ching 💰 inséré(s) sur les montants ({m_summary}).")
-        else:
-            print("[Shorty Cutter] 🎰 Sound Design Argent : Aucun montant détecté dans cet extrait.")
-
-    # 3d. Normalisation audio Broadcast (-14 LUFS, idéal TikTok/Reels/Shorts Content Rewards)
-    if loudnorm:
-        filter_chain += f";{last_audio_stream}highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]"
-        audio_map = "[a_norm]"
-        last_audio_stream = "[a_norm]"
-
-    # 3e. Micro-fondus audio transparents en entrée/sortie (supprime 100 % des clics/pops aux coupes)
-    fade_in_d, fade_out_d = audio_fades(duration)
-    if fade_in_d:
-        fade_out_st = max(0.0, duration - fade_out_d)
-        filter_chain += (
-            f";{last_audio_stream}afade=t=in:st=0:d={fade_in_d:.3f},"
-            f"afade=t=out:st={fade_out_st:.3f}:d={fade_out_d:.3f}[a_final]"
-        )
-        audio_map = "[a_final]"
-        last_audio_stream = "[a_final]"
-
-    # 4. Détection de l'encodeur optimal
-    # Pour un fichier intermédiaire destiné au moteur Pillow (editorial/kinetic/motion),
-    # utiliser un encodage quasi sans perte (CRF 14 ultrafast) évite la double compression lossy.
-    if is_editorial_mode or is_kinetic_mode or is_motion_mode:
-        encoder_name, encoder_flags = "libx264", ["-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p"]
-    else:
-        encoder_name, encoder_flags = get_optimal_encoder(encoder)
-    print(f"[Shorty Cutter] ⚡ Encodeur sélectionné : {encoder_name}")
-
-    def _build_ffmpeg_cmd(enc_name: str, enc_flags: list) -> list:
-        cmd = [
-            "-y",
-            "-ss", f"{start_time:.3f}",
-            "-t", f"{duration:.3f}"
-        ]
-        cmd.extend(ffmpeg_inputs)
-        if edit_plan:
-            cmd.extend(["-filter_complex_threads", "2"])
-        cmd.extend([
-            "-filter_complex", filter_chain,
-            "-map", "[v]",
-            "-map", audio_map,
-            "-t", f"{duration:.3f}",
-            "-c:v", enc_name
-        ])
-        cmd.extend(enc_flags)
-        if edit_plan and enc_name == "libx264":
-            cmd.extend(["-threads:v", "3"])
-        if edit_plan and edit_plan.get("montage_version") and meta.get("fps"):
-            cmd.extend(["-r", str(meta["fps"])])
-        cmd.extend([
-            "-c:a", "aac",
-            "-b:a", "192k",
-            "-movflags", "+faststart",
-            "-shortest",
-            str(intermediate_output.resolve())
-        ])
-        return cmd
+        spoken = load_all_words(transcript_path)
+        language = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("language")
+    for effect in sound.voice(spoken, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
+                              money_sfx=money_sfx, loudnorm=loudnorm):
+        effect.compile(graph)
 
     def _prepare_clip_words() -> tuple[list, Optional[str]]:
         t_lang_local = None
@@ -573,28 +493,7 @@ def cut_and_reframe(
                 })
         return prepared, t_lang_local
 
-    flash_path = temp_part_path.with_suffix(".rgba") if intro == "flash" else None
     try:
-        if flash_path:
-            try:
-                geometry = flash_geometry(canvas_w, canvas_h, meta.get("fps"))
-                mask_w, mask_h, mask_fps = geometry
-                visible = make_flash(flash_path, *opening, start_time, duration, geometry)
-            except Exception as error:
-                print(f"[Shorty] Masque indisponible ({type(error).__name__}).")
-                visible = False
-            if visible:
-                idx = ffmpeg_inputs.count("-i")
-                ffmpeg_inputs.extend(["-f", "rawvideo", "-pixel_format", "rgba", "-video_size",
-                                      f"{mask_w}x{mask_h}", "-framerate", str(mask_fps), "-i", str(flash_path)])
-                filter_chain = filter_chain.replace(
-                    f";{opening[2]}null[opened]",
-                    f";[{idx}:v]scale={canvas_w}:{canvas_h}:flags=bilinear,format=yuva420p[white];"
-                    f"{opening[2]}[white]overlay=eof_action=pass:repeatlast=0:enable='lt(t,{FLASH_DURATION})'[opened]",
-                )
-            else:
-                print("[Shorty] Flash et déclencheur ignorés, silhouette non confirmée.")
-                intro = "none"
         renderer = None
         plan = None
         if is_editorial_mode or is_kinetic_mode or is_motion_mode:
@@ -630,49 +529,35 @@ def cut_and_reframe(
                     plan = MotionPlanner().plan_from_words(clip_words)
                 renderer = MotionSubtitleRenderer(layout_mode=mode, fps=meta.get("fps") or 30)
 
-        if flash_path or intro != "none" or text_sfx != "none":
+        starts = []
+        if flash_path or podcast_sfx or intro != "none" or text_sfx != "none":
             from tools.podcast_sfx import ass_cue_starts
 
             starts = [t for path in caption_files for t in ass_cue_starts(path)]
             if plan:
                 starts.extend(float(scene["start"]) for scene in plan.get("scenes", []))
             starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
-            if overlay_png_path:
-                starts.append(0.0)
-            inputs, effects, audio_map = accents(
-                intro, intro_sound, text_sfx, starts, duration, ffmpeg_inputs.count("-i"), last_audio_stream
-            )
-            if effects:
-                ffmpeg_inputs.extend(inputs)
-                filter_chain += f";{effects}"
-        elif podcast_sfx:
-            from tools.podcast_sfx import ass_cue_starts, build_podcast_sfx, has_conversation
+        for effect in sound.accents(
+            starts, duration, intro=intro, intro_sound=intro_sound, text_sfx=text_sfx, title=bool(overlay_png_path),
+            podcast=podcast_sfx and not flash_path and intro == "none" and text_sfx == "none", edit_plan=edit_plan,
+        ):
+            effect.compile(graph)
 
-            if has_conversation(edit_plan):
-                print("[Shorty] Effets audio ignorés sur ce passage à plusieurs voix.")
-            else:
-                starts = [time for path in caption_files for time in ass_cue_starts(path)]
-                if plan:
-                    starts.extend(float(scene["start"]) for scene in plan.get("scenes", []))
-                starts = [t for t in starts if not any(a <= t < b for a, b in source_caption_intervals)]
-                inputs, effects, audio_map, (shutter, keyboard) = build_podcast_sfx(
-                    starts, duration, ffmpeg_inputs.count("-i"), last_audio_stream
-                )
-                ffmpeg_inputs.extend(inputs)
-                filter_chain += f";{effects}"
-                marks = ", ".join(f"{t:.2f} s" for t in keyboard) if keyboard else "aucune apparition éligible"
-                print(f"[Shorty] Effets audio : déclencheur à {shutter:.2f} s, clavier à {marks}.")
-
-        args = _build_ffmpeg_cmd(encoder_name, encoder_flags)
-        try:
-            run_ffmpeg(args)
-        except RuntimeError as e:
-            if encoder_name != "libx264":
-                print(f"[Shorty Cutter] ⚠️ Conflit matériel '{encoder_name}'. Bascule automatique de secours sur 'libx264' (CPU)...")
-                fallback_args = _build_ffmpeg_cmd("libx264", ["-preset", "veryfast", "-crf", "20"])
-                run_ffmpeg(fallback_args)
-            else:
-                raise
+        before = ["-y", "-ss", f"{start_time:.3f}", "-t", f"{duration:.3f}", *graph.inputs]
+        if edit_plan:
+            before += ["-filter_complex_threads", "2"]
+        before += ["-filter_complex", graph.text, "-map", "[v]", "-map", graph.audio, "-t", f"{duration:.3f}"]
+        after = ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(intermediate_output.resolve())]
+        if edit_plan and edit_plan.get("montage_version") and meta.get("fps"):
+            after = ["-r", str(meta["fps"]), *after]
+        if temp_base_path:
+            # Presque sans perte : les sous-titres dessinés demandent un second encodage.
+            selected = ("libx264", ["-preset", "ultrafast", "-crf", "14", "-pix_fmt", "yuv420p"])
+        else:
+            selected = get_optimal_encoder(encoder)
+        print(f"[Shorty Cutter] ⚡ Encodeur sélectionné : {selected[0]}")
+        encode(before, selected, after, spare=["-preset", "veryfast", "-crf", "20"],
+               cpu_threads=3 if edit_plan else None)
 
         if renderer is not None:
             print(f"[Shorty Cutter] Incrustation des sous-titres ({sub_template})", flush=True)

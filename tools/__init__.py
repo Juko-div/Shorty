@@ -35,7 +35,6 @@ _LAZY_EXPORTS = {
     "mask_profane_word": ("tools.bleeper", "mask_profane_word"),
     "find_profanities_in_words": ("tools.bleeper", "find_profanities_in_words"),
     "build_bleep_intervals": ("tools.bleeper", "build_bleep_intervals"),
-    "build_audio_bleep_filter": ("tools.bleeper", "build_audio_bleep_filter"),
     "audit_transcript_profanities": ("tools.bleeper", "audit_transcript_profanities"),
     "load_formats_spec": ("tools.layout_specs", "load_formats_spec"),
     "get_format_spec": ("tools.layout_specs", "get_format_spec"),

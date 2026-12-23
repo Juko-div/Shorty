@@ -524,98 +524,23 @@ def get_or_create_elastic_duck(
         return src_path
 
 
-def build_audio_bleep_filter(
-    bleep_intervals: List[Tuple[float, float]],
-    clip_duration: float,
-    sound_type: str = "duck",
-    beep_freq: int = 1000,
-    beep_volume: float = 0.80,
-    duck_volume: float = 1.0,
-    sfx_volume: Optional[float] = None,
-    input_stream: str = "[0:a]",
-    duck_asset_path: Optional[Path] = None,
-    custom_asset_path: Optional[Path] = None
-) -> Optional[Tuple[str, str]]:
+def bleep_files(intervals: List[Tuple[float, float]], sound_type: str = "duck") -> List[Path]:
     """
-    Génère la chaîne de filtres audio FFmpeg pour couper la voix et insérer le son de censure.
-    Supporte de manière modulaire & extensible :
-      - 'duck' (par défaut) : couinement de petit canard avec étirement spectral continu élastique.
-      - 'coin' / 'cling' / 'cash' / 'money' : tintement de pièces d'or métalliques ('cling !').
-      - 'bell' / 'ding' : clochette cristalline de comptoir d'hôtel ('ding !').
-      - 'sine' ou 'standard' : bip sinusoïdal classique 1000Hz.
-    Retourne un tuple (filter_string, output_label) ou None si aucun intervalle.
+    Fichier à jouer sur chaque intervalle censuré. Liste vide pour le bip de 1000 Hz, aussi utilisé
+    si le fichier manque. Le canard est étiré à la durée du mot. Voir l'effet « audio.bleep ».
     """
-    if not bleep_intervals:
-        return None
-
-    # Construction de la condition temporelle globale FFmpeg
-    cond_parts = [f"between(t,{s:.3f},{e:.3f})" for s, e in bleep_intervals]
-    enable_expr = "+".join(cond_parts)
-    dur = max(0.5, clip_duration)
-    effective_vol = sfx_volume if sfx_volume is not None else duck_volume
-
-    sound_info = resolve_bleep_sound(sound_type)
-    sound_kind = sound_info.get("type", "wav")
-
-    # 1. Mode onde sinusoïdale 1000Hz (bip classique broadcast)
-    if sound_kind == "synth_sine":
-        effective_gain = beep_volume * 8.0
-        audio_filter = (
-            f"{input_stream}volume=enable='{enable_expr}':volume=0[a_muted];"
-            f"sine=frequency={beep_freq}:sample_rate=48000:duration={dur:.2f},"
-            f"volume='if({enable_expr},{effective_gain:.2f},0)':eval=frame[a_beep];"
-            f"[a_muted][a_beep]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
-        )
-        return audio_filter, "[aout]"
-
-    # 2. Résolution du fichier WAV
-    actual_path = custom_asset_path or duck_asset_path
-    if not actual_path:
-        if "generator" in sound_info:
-            target_asset = AUDIO_ASSETS_DIR / sound_info["asset_filename"]
-            actual_path = sound_info["generator"](target_asset)
-        else:
-            actual_path = AUDIO_ASSETS_DIR / sound_info.get("asset_filename", "rubber_duck.wav")
-
-    if not actual_path.exists():
-        # Fallback de secours sur sine si l'asset WAV est introuvable
-        return build_audio_bleep_filter(
-            bleep_intervals, clip_duration, sound_type="sine",
-            beep_freq=beep_freq, beep_volume=beep_volume, input_stream=input_stream
-        )
-
-    n = len(bleep_intervals)
-    sfx_parts = []
-    delayed_labels = []
-
-    for i, (s, e) in enumerate(bleep_intervals):
-        interval_dur = max(0.1, e - s)
-        if sound_info.get("id") == "duck":
-            adapted_sfx = get_or_create_elastic_duck(interval_dur, base_wav_path=actual_path)
-        else:
-            adapted_sfx = actual_path
-
-        escaped_path = str(adapted_sfx.resolve()).replace("\\", "/").replace(":", r"\:")
-        ms = max(0, int(round(s * 1000)))
-
-        sfx_parts.append(f"amovie='{escaped_path}',volume={effective_vol:.2f},adelay=delays={ms}|{ms}[dd{i}]")
-        delayed_labels.append(f"[dd{i}]")
-
-    # Nom de stream adapté pour rétro-compatibilité avec les tests
-    label_prefix = "a_ducks" if sound_info.get("id") == "duck" else "a_sfx"
-    if n == 1:
-        sfx_chain = sfx_parts[0].replace("[dd0]", f"[{label_prefix}]")
+    sound = resolve_bleep_sound(sound_type)
+    if sound.get("type", "wav") == "synth_sine":
+        return []
+    if "generator" in sound:
+        path = sound["generator"](AUDIO_ASSETS_DIR / sound["asset_filename"])
     else:
-        all_delayed = "".join(delayed_labels)
-        mix_part = f"{all_delayed}amix=inputs={n}:dropout_transition=0:normalize=0[{label_prefix}]"
-        sfx_chain = ";".join(sfx_parts) + ";" + mix_part
-
-    audio_filter = (
-        f"{input_stream}volume=enable='{enable_expr}':volume=0[a_muted];"
-        f"{sfx_chain};"
-        f"[a_muted][{label_prefix}]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
-    )
-    return audio_filter, "[aout]"
+        path = AUDIO_ASSETS_DIR / sound.get("asset_filename", "rubber_duck.wav")
+    if not path.exists():
+        return []
+    if sound.get("id") != "duck":
+        return [path.resolve()] * len(intervals)
+    return [get_or_create_elastic_duck(max(0.1, end - start), base_wav_path=path).resolve() for start, end in intervals]
 
 
 def audit_transcript_profanities(transcript_data: Dict[str, Any]) -> Dict[str, Any]:

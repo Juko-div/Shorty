@@ -7,11 +7,11 @@ détection d'exécutable et extraction ultra-rapide des métadonnées vidéo.
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
 
-# Keep missing audio samples on the video timeline instead of collapsing PTS gaps.
-SOURCE_AUDIO_FILTER = "aresample=async=1:first_pts=0"
+from tools.engine.graph import SOURCE_AUDIO_FILTER  # noqa: F401  Partagé avec la transcription.
 
 _CACHED_FFMPEG_EXE: Optional[str] = None
 _CACHED_ENCODER_INFO: Optional[Tuple[str, list]] = None
@@ -115,13 +115,65 @@ def run_ffmpeg(args: list, show_progress: bool = False) -> Tuple[str, str]:
     )
 
     stdout, stderr = process.communicate()
+    _check(process.returncode, stderr)
+    return stdout, stderr
 
-    if process.returncode != 0:
+
+def _check(code: int, stderr: str) -> None:
+    if code != 0:
         lines = stderr.strip().splitlines()
         summary = "\n".join(lines[-15:]) if len(lines) > 15 else stderr
-        raise RuntimeError(f"Échec de FFmpeg (code {process.returncode}) :\n{summary}")
+        raise RuntimeError(f"Échec de FFmpeg (code {code}) :\n{summary}")
 
-    return stdout, stderr
+
+def _run_with_pictures(args: list, pictures) -> None:
+    """Envoie des images brutes à FFmpeg pendant qu'il encode."""
+    process = subprocess.Popen([get_ffmpeg_exe(), *map(str, args)], stdin=subprocess.PIPE,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    errors = []
+    reader = threading.Thread(target=lambda: errors.append(process.stderr.read()), daemon=True)
+    reader.start()
+    try:
+        try:
+            for picture in pictures:
+                process.stdin.write(picture)
+            process.stdin.close()
+        except OSError:
+            pass  # FFmpeg s'est arrêté. Son code et son message disent pourquoi.
+        process.wait()
+    finally:
+        if process.poll() is None:  # Le dessin d'une image a échoué.
+            process.kill()
+            process.wait()
+        reader.join(timeout=2.0)
+        process.stderr.close()
+    _check(process.returncode, b"".join(errors).decode("utf-8", errors="replace"))
+
+
+def encode(before: list, encoder: Tuple[str, list], after: list, *, spare: Optional[list] = None,
+           pictures=None, cpu_threads: Optional[int] = None) -> None:
+    """
+    Seul lancement d'encodage du rendu de production.
+    Si l'encodeur matériel échoue, recommence avec libx264 et les réglages de secours.
+    `pictures` est appelé à chaque essai et fournit les images brutes de l'entrée standard.
+    """
+    attempts = [encoder]
+    if spare and encoder[0] != "libx264":
+        attempts.append(("libx264", spare))
+    for name, flags in attempts:
+        threads = ["-threads:v", str(cpu_threads)] if cpu_threads and name == "libx264" else []
+        args = [*before, "-c:v", name, *flags, *threads, *after]
+        try:
+            if pictures:
+                _run_with_pictures(args, pictures())
+            else:
+                run_ffmpeg(args)
+            return
+        except RuntimeError:
+            if (name, flags) == attempts[-1]:
+                raise
+            print(f"[Shorty] Encodeur '{name}' en échec. Nouvel essai avec libx264 (CPU).")
+
 
 _VIDEO_METADATA_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 

@@ -433,10 +433,10 @@ def trace(case, inputs):
         maps[frame.shape[0] // 3:, :, 0] = 1
         return maps
 
-    real = subprocess.Popen
+    real, executable = subprocess.Popen, ffmpeg.get_ffmpeg_exe()
 
     def launch(command, *args, **kwargs):
-        if str(command[0]) != ffmpeg.get_ffmpeg_exe():
+        if str(command[0]) != executable:
             return real(command, *args, **kwargs)  # Python asks Windows for its version this way.
         return FakeProcess(found, command, **kwargs)
 

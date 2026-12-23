@@ -4,7 +4,7 @@ import argparse
 import subprocess
 from functools import lru_cache
 
-from tools.podcast_sfx import ASSET_DIR, mix_accents
+from tools.podcast_sfx import ASSET_DIR, cue
 
 INTROS = ("none", "flash", "pixel")
 
@@ -256,17 +256,15 @@ def make_flash(path, inputs, graph, stream, start, duration, geometry=(360, 640,
     return written >= max(2, math.ceil(0.12 * fps))
 
 
-def accents(intro, sound, text, starts, duration, index, voice):
-    cues = []
+def cues(intro, sound, text, starts, duration):
+    """Sounds of the opening, then of the first captions. See the effect « audio.accents »."""
+    found = []
     if sound and intro == "flash":
-        cues.append(("Glitch.MP3", "glitch", [0.0], FLASH_DURATION, -15))
+        found.append(cue("Glitch.MP3", [0.0], FLASH_DURATION, -15))
     if sound and intro == "pixel":
-        cues.append(("pixel_resolve.wav", "resolve", [0.0], PIXEL_DURATION, -16))
-    quiet_until = (
-        (PIXEL_DURATION if intro == "pixel" else FLASH_DURATION) if cues else 0
-    )
+        found.append(cue("pixel_resolve.wav", [0.0], PIXEL_DURATION, -16))
+    quiet_until = (PIXEL_DURATION if intro == "pixel" else FLASH_DURATION) if found else 0
     if text != "none":
-        asset = text_asset(text)
         times = []
         for t in sorted(set(starts)):
             if t < quiet_until or t > duration - 0.4:
@@ -276,5 +274,5 @@ def accents(intro, sound, text, starts, duration, index, voice):
             if len(times) == 2:
                 break
         if times:
-            cues.append((asset, "textfx", times, 0.32, -16))
-    return mix_accents(cues, index, voice) if cues else ([], "", voice)
+            found.append(cue(text_asset(text), times, 0.32, -16))
+    return found

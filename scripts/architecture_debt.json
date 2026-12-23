@@ -6,7 +6,6 @@
     "tools/shorty3_story.py"
   ],
   "encoders": [
-    "tools/cutter.py",
     "tools/duo_revision.py",
     "tools/editorial_subtitles.py",
     "tools/ffmpeg.py",
@@ -21,7 +20,7 @@
     "tools/cli.py:_run_batch": 319,
     "tools/cli.py:build_parser": 409,
     "tools/curation_guard.py:validate_curated_plan_strict": 283,
-    "tools/cutter.py:cut_and_reframe": 626,
+    "tools/cutter.py:cut_and_reframe": 517,
     "tools/editorial_subtitles.py:get_frame_elements": 441,
     "tools/editorial_subtitles.py:plan_from_words_deterministic": 266,
     "tools/podcast_studio.py:create_app": 260,

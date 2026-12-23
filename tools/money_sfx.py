@@ -8,7 +8,7 @@ par-dessus la voix sans couper ni altérer la parole des intervenants.
 
 import re
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional
 
 DEFAULT_CHA_CHING_PATH = Path(__file__).resolve().parent.parent / "assets" / "audio" / "cha_ching.wav"
 
@@ -141,50 +141,3 @@ def find_money_occurrences(
                 merged.append(occ)
 
     return merged
-
-
-def build_money_sfx_filter(
-    money_occurrences: List[Dict[str, Any]],
-    clip_duration: float,
-    sfx_path: Optional[Path] = None,
-    volume: float = 0.55,
-    input_stream: str = "[0:a]"
-) -> Optional[Tuple[str, str]]:
-    """
-    Génère un filtre audio FFmpeg mixant le son du Cha-Ching par-dessus la voix existante
-    sans couper ni réduire la voix des intervenants.
-    Retourne (filter_string, output_label) ou None si aucune occurrence.
-    """
-    if not money_occurrences:
-        return None
-
-    actual_sfx = sfx_path or DEFAULT_CHA_CHING_PATH
-    if not actual_sfx.exists():
-        return None
-
-    escaped_sfx = str(actual_sfx.resolve()).replace("\\", "/").replace(":", r"\:")
-    n = len(money_occurrences)
-
-    sfx_parts: List[str] = []
-    delayed_labels: List[str] = []
-
-    for i, occ in enumerate(money_occurrences):
-        ms = max(0, int(round(occ["rel_start"] * 1000)))
-        sfx_parts.append(
-            f"amovie='{escaped_sfx}',volume={volume:.2f},adelay=delays={ms}|{ms}[msfx{i}]"
-        )
-        delayed_labels.append(f"[msfx{i}]")
-
-    if n == 1:
-        sfx_mix = sfx_parts[0].replace("[msfx0]", "[a_money]")
-    else:
-        all_delayed = "".join(delayed_labels)
-        sfx_mix = ";".join(sfx_parts) + f";{all_delayed}amix=inputs={n}:dropout_transition=0:normalize=0[a_money]"
-
-    # Mixage final du SFX avec la piste audio principale sans couper la parole
-    final_filter = (
-        f"{sfx_mix};"
-        f"{input_stream}[a_money]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a_enhanced]"
-    )
-
-    return final_filter, "[a_enhanced]"
