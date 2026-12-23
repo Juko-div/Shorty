@@ -1,6 +1,6 @@
 # Chantier 2 · Protéger le rendu actuel
 
-Validée par l'utilisateur le : **pas encore validée, ne pas commencer**.
+Validée par l'utilisateur le : 23 décembre 2026, dans la conversation (« Okay ça marche »).
 
 ## But
 
@@ -31,4 +31,4 @@ Pouvoir découper le moteur au chantier 3 en sachant tout de suite si l'image ou
 
 ## Résultats
 
-Pas commencé.
+En cours.

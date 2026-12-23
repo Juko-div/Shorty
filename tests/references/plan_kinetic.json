@@ -1,0 +1,151 @@
+{
+ "style": "kinetic_stack",
+ "scenes": [
+  {
+   "type": "kinetic_stack",
+   "start": 0.1,
+   "end": 1.72,
+   "y_center": 1085,
+   "lines": [
+    {
+     "align": "left",
+     "offset_x": -10,
+     "gap_before": 0,
+     "words": [
+      {
+       "text": "Honestly",
+       "start": 0.1,
+       "end": 1.72,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "left",
+     "offset_x": 4,
+     "gap_before": 2,
+     "words": [
+      {
+       "text": "this",
+       "start": 0.55,
+       "end": 1.72,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "left",
+     "offset_x": 16,
+     "gap_before": 2,
+     "words": [
+      {
+       "text": "fucking",
+       "start": 0.8,
+       "end": 1.72,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "center",
+     "offset_x": 12,
+     "gap_before": -14,
+     "words": [
+      {
+       "text": "idea",
+       "start": 1.2,
+       "end": 1.72,
+       "font": "yellowtail",
+       "color": "red",
+       "size": 120,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "kinetic_stack",
+   "start": 1.75,
+   "end": 3.95,
+   "y_center": 1085,
+   "lines": [
+    {
+     "align": "left",
+     "offset_x": -8,
+     "gap_before": 0,
+     "words": [
+      {
+       "text": "made",
+       "start": 1.75,
+       "end": 3.95,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      },
+      {
+       "text": "$5000",
+       "start": 2.05,
+       "end": 3.95,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "left",
+     "offset_x": 6,
+     "gap_before": 2,
+     "words": [
+      {
+       "text": "in",
+       "start": 2.7,
+       "end": 3.95,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 70,
+       "glow": false
+      },
+      {
+       "text": "one",
+       "start": 2.85,
+       "end": 3.95,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "right",
+     "offset_x": 12,
+     "gap_before": -14,
+     "words": [
+      {
+       "text": "week.",
+       "start": 3.1,
+       "end": 3.95,
+       "font": "yellowtail",
+       "color": "orange",
+       "size": 120,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "scenes": [
+  {
+   "type": "zigzag",
+   "start": 0.1,
+   "end": 1.15,
+   "amorce": [],
+   "hero": {
+    "text": "HONESTLY",
+    "start": 0.1,
+    "end": 1.15,
+    "font": "helvetica_bold",
+    "color": "#00998A",
+    "animation": "none"
+   },
+   "resolution": {
+    "font": "times",
+    "color": "white",
+    "animation": "none",
+    "words": [
+     {
+      "text": "this",
+      "start": 0.55,
+      "end": 0.75
+     },
+     {
+      "text": "fucking",
+      "start": 0.8,
+      "end": 1.15
+     }
+    ]
+   }
+  },
+  {
+   "type": "narrative_flow",
+   "start": 1.2,
+   "end": 3.6,
+   "words": [
+    {
+     "text": "idea",
+     "start": 1.2,
+     "end": 1.6,
+     "font": "roboto",
+     "blend_mode": "normal",
+     "animation": "none"
+    },
+    {
+     "text": "made",
+     "start": 1.75,
+     "end": 2.0,
+     "font": "roboto",
+     "blend_mode": "normal",
+     "animation": "none"
+    },
+    {
+     "text": "$5000",
+     "start": 2.05,
+     "end": 2.6,
+     "font": "roboto",
+     "blend_mode": "normal",
+     "animation": "none"
+    },
+    {
+     "text": "in",
+     "start": 2.7,
+     "end": 2.8,
+     "font": "roboto",
+     "blend_mode": "normal",
+     "animation": "none"
+    },
+    {
+     "text": "one",
+     "start": 2.85,
+     "end": 3.05,
+     "font": "roboto",
+     "blend_mode": "normal",
+     "animation": "none"
+    },
+    {
+     "text": "week.",
+     "start": 3.1,
+     "end": 3.6,
+     "font": "relationship",
+     "blend_mode": "difference",
+     "animation": "bottom_rise"
+    }
+   ]
+  }
+ ],
+ "selection_method": "deterministic_fallback",
+ "requires_editorial_review": true,
+ "animation_policy_applied": true
+}

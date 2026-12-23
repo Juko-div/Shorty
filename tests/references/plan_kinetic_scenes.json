@@ -1,0 +1,163 @@
+{
+ "style": "kinetic_stack",
+ "scenes": [
+  {
+   "type": "kinetic_stack",
+   "start": 0.1,
+   "end": 1.47,
+   "y_center": 1085,
+   "lines": [
+    {
+     "align": "left",
+     "offset_x": -10,
+     "gap_before": 0,
+     "words": [
+      {
+       "text": "Look",
+       "start": 0.1,
+       "end": 1.47,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "left",
+     "offset_x": 4,
+     "gap_before": 2,
+     "words": [
+      {
+       "text": "at",
+       "start": 0.375,
+       "end": 1.47,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 70,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "left",
+     "offset_x": 16,
+     "gap_before": 2,
+     "words": [
+      {
+       "text": "this",
+       "start": 0.65,
+       "end": 1.47,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "center",
+     "offset_x": 12,
+     "gap_before": -14,
+     "words": [
+      {
+       "text": "idea.",
+       "start": 0.925,
+       "end": 1.47,
+       "font": "yellowtail",
+       "color": "red",
+       "size": 120,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "kinetic_pulse",
+   "start": 1.5,
+   "end": 2.17,
+   "y_center": 1065,
+   "lines": [
+    {
+     "align": "center",
+     "offset_x": 0,
+     "words": [
+      {
+       "text": "Wait.",
+       "start": 1.5,
+       "end": 2.17,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "kinetic_stack",
+   "start": 2.2,
+   "end": 3.27,
+   "y_center": 1085,
+   "lines": [
+    {
+     "align": "left",
+     "offset_x": -10,
+     "gap_before": 0,
+     "words": [
+      {
+       "text": "It",
+       "start": 2.2,
+       "end": 3.27,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 70,
+       "glow": false
+      }
+     ]
+    },
+    {
+     "align": "right",
+     "offset_x": 14,
+     "gap_before": -14,
+     "words": [
+      {
+       "text": "made",
+       "start": 2.55,
+       "end": 3.27,
+       "font": "yellowtail",
+       "color": "red",
+       "size": 120,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "kinetic_pulse",
+   "start": 3.3,
+   "end": 4.1,
+   "y_center": 1065,
+   "lines": [
+    {
+     "align": "center",
+     "offset_x": 0,
+     "words": [
+      {
+       "text": "Money.",
+       "start": 3.3,
+       "end": 4.1,
+       "font": "sans_bold",
+       "color": "white",
+       "size": 82,
+       "glow": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

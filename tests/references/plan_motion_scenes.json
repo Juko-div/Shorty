@@ -1,0 +1,288 @@
+{
+ "style": "motion",
+ "scenes": [
+  {
+   "type": "head_ghost",
+   "align": "left",
+   "start": 0.0,
+   "end": 0.464,
+   "words": [
+    {
+     "text": "say",
+     "start": 0.0,
+     "end": 0.144,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    },
+    {
+     "text": "it",
+     "start": 0.16,
+     "end": 0.304,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    },
+    {
+     "text": "slowly",
+     "start": 0.32,
+     "end": 0.464,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    }
+   ]
+  },
+  {
+   "type": "head_fade_sync",
+   "align": "left",
+   "start": 0.5,
+   "end": 0.964,
+   "words": [
+    {
+     "text": "then",
+     "start": 0.5,
+     "end": 0.644,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    },
+    {
+     "text": "say",
+     "start": 0.66,
+     "end": 0.804,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    },
+    {
+     "text": "it",
+     "start": 0.82,
+     "end": 0.964,
+     "tier": "medium",
+     "color": "white",
+     "anim": "opacity_reveal"
+    }
+   ],
+   "blend_mode": "difference"
+  },
+  {
+   "type": "head_bar_punch",
+   "align": "left",
+   "start": 1.0,
+   "end": 1.464,
+   "loader_bar": true,
+   "words": [
+    {
+     "text": "this",
+     "start": 1.0,
+     "end": 1.144,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "is",
+     "start": 1.16,
+     "end": 1.304,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "huge",
+     "start": 1.32,
+     "end": 1.464,
+     "tier": "giant",
+     "role": "punch",
+     "color": "white",
+     "anim": "slide_down"
+    }
+   ]
+  },
+  {
+   "type": "head_flicker_punch",
+   "align": "left",
+   "start": 1.5,
+   "end": 1.964,
+   "words": [
+    {
+     "text": "look",
+     "start": 1.5,
+     "end": 1.644,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side",
+     "flicker_lead": false
+    },
+    {
+     "text": "at",
+     "start": 1.66,
+     "end": 1.804,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side",
+     "flicker_lead": false
+    },
+    {
+     "text": "that",
+     "start": 1.82,
+     "end": 1.964,
+     "tier": "giant",
+     "role": "punch",
+     "color": "white",
+     "anim": "slide_up",
+     "flicker_lead": true
+    }
+   ]
+  },
+  {
+   "type": "head_bw_focus",
+   "align": "left",
+   "start": 2.0,
+   "end": 2.464,
+   "bw_grade": true,
+   "words": [
+    {
+     "text": "stay",
+     "start": 2.0,
+     "end": 2.144,
+     "tier": "small",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "with",
+     "start": 2.16,
+     "end": 2.304,
+     "tier": "small",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "me",
+     "start": 2.32,
+     "end": 2.464,
+     "tier": "giant",
+     "color": "white",
+     "anim": "slide_up"
+    }
+   ]
+  },
+  {
+   "type": "broll_crimson",
+   "start": 2.5,
+   "end": 2.964,
+   "giant_punct": "!",
+   "punct_style": "right_vertical",
+   "loader_bar": true,
+   "words": [
+    {
+     "text": "never",
+     "start": 2.5,
+     "end": 2.644,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "give",
+     "start": 2.66,
+     "end": 2.804,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "up",
+     "start": 2.82,
+     "end": 2.964,
+     "tier": "giant",
+     "role": "punch",
+     "color": "white",
+     "anim": "slide_up"
+    }
+   ]
+  },
+  {
+   "type": "broll_light",
+   "start": 3.0,
+   "end": 3.464,
+   "giant_punct": "?",
+   "punct_style": "left_tilted",
+   "loader_bar": true,
+   "words": [
+    {
+     "text": "are",
+     "start": 3.0,
+     "end": 3.144,
+     "tier": "small",
+     "role": "setup",
+     "color": "crimson",
+     "anim": "slide_side"
+    },
+    {
+     "text": "you",
+     "start": 3.16,
+     "end": 3.304,
+     "tier": "small",
+     "role": "setup",
+     "color": "crimson",
+     "anim": "slide_side"
+    },
+    {
+     "text": "sure",
+     "start": 3.32,
+     "end": 3.464,
+     "tier": "giant",
+     "role": "punch",
+     "color": "crimson",
+     "anim": "slide_up"
+    }
+   ]
+  },
+  {
+   "type": "broll_emerald",
+   "start": 3.5,
+   "end": 3.964,
+   "giant_punct": "!",
+   "punct_style": "right_vertical",
+   "loader_bar": true,
+   "words": [
+    {
+     "text": "we",
+     "start": 3.5,
+     "end": 3.644,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "can",
+     "start": 3.66,
+     "end": 3.804,
+     "tier": "small",
+     "role": "setup",
+     "color": "white",
+     "anim": "slide_side"
+    },
+    {
+     "text": "win",
+     "start": 3.82,
+     "end": 3.964,
+     "tier": "giant",
+     "role": "punch",
+     "color": "white",
+     "anim": "slide_up"
+    }
+   ]
+  }
+ ]
+}

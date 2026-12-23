@@ -13,6 +13,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Téléchargement par extraits et cache de sources partagé | Idem |
 | Rendre une vidéo depuis un paquet installé hors du dépôt | Il faudrait embarquer polices, styles, sons, modèles et `formats_spec.json`, sans lequel `shorty formats` échoue aussi |
 | Hacher le contenu d'un fichier cité dans `video_filter` | Aujourd'hui, modifier une LUT sans changer son nom ne change pas l'identité du clip. À traiter avec la couleur |
+| Accents du titre | Dans Advercase-Bold, police par défaut, « é » et « À » sont nettement plus maigres que les autres lettres. Vu au chantier 2 |
+| Son des exports de campagne en 96 kHz | La normalisation du volume change la fréquence, le reste sort en 48 kHz. Vu au chantier 2, sur 29 exports locaux |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes
