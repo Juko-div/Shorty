@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from config import SUBTITLE_TEMPLATES
-from tools import clip_fx
+from tools import caption_styles, clip_fx
 from tools.bleeper import bleep_files, is_profanity, mask_profane_word
 from tools.decide.words import said, spoken
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES, EDITORIAL_STYLES, KINETIC_STYLES
@@ -46,6 +46,9 @@ def _prepared(montage, folder, name, files):
             file = folder / f"sub_{name}_{index}.ass"
             files += [file, file.with_name(file.stem + "_montage.ass")]
             nodes += _captions(item, placed, *files[-2:])
+        elif item.type == "captions.animated":
+            files.append(folder / f"sub_{name}_{index}.ass")
+            nodes.append(_animated(item, placed, files[-1]))
         elif item.type == "overlay.title" and item.text:
             files.append(folder / f"title_{name}_{index}.png")
             nodes.append(_with_title(item, files[-1]))
@@ -171,6 +174,15 @@ def _captions(item, montage, file, extra):
     else:
         nodes = [node("captions.ass", files=[*plain, str(file.resolve())], **settings)]
     return nodes
+
+
+def _animated(item, montage, file):
+    """Write the file of an animated style. Return the effect that shows it."""
+    timed = zip(said(montage.words, montage.start, montage.end), _clip_words(montage, item.masked))
+    words = [caption_styles.Word(word["id"], found["word"], found["start"], found["end"], segment=word.get("segment"))
+             for word, found in timed]
+    caption_styles.write(file, item, words, canvas(item.layout), montage.duration)
+    return node("captions.ass", files=[str(file.resolve())], fonts=_fonts(), hidden=item.hidden)
 
 
 def _clip_words(montage, masked):

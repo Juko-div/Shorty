@@ -1,0 +1,37 @@
+import re
+
+from . import capability
+from .captions_ass import HIDDEN
+from .captions_written import LAYOUT
+from ..caption_styles import CaptionStyle
+from ..errors import EngineError
+from ..settings import Flag, Number, Several, Text, WordId
+
+
+class Colour(Text):
+    name = "color"
+
+    def read(self, value):
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", super().read(value)):
+            raise ValueError("expected a colour such as #FFCC00")
+        return value
+
+
+@capability("captions.animated")
+class AnimatedCaptions:
+    """Animated captions, a few words at a time. They come from the words of the montage and follow the cut."""
+    style: CaptionStyle("Name of a style.")
+    layout: LAYOUT = "full"
+    position: Number(0.05, 0.95, help="Height of the middle of the text: 0 is the top, 1 the bottom. By default that of the style.") = None
+    size: Number(0.4, 2.0, help="1 is the size of the style. The text always stays inside the picture.") = 1.0
+    color: Colour("Colour of the text. By default that of the style.") = None
+    accent: Colour("Colour of the words that stand out. By default that of the style.") = None
+    strong: Several(WordId(), help="Words that stand out. By default the style decides.") = ()
+    masked: Flag("Hide swear words behind stars.") = False
+    hidden: HIDDEN = ()
+
+    def arrange(self, clock):  # A cut that removes every strong word keeps the captions.
+        return self
+
+    def compile(self, graph):
+        raise EngineError("not_prepared", "Animated captions need a file: use tools.render")

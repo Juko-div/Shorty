@@ -29,8 +29,8 @@ Mesuré le 23 décembre 2026 sur un extrait de 3 s de la campagne Caylus, un ess
 
 ## Ajouts validés le 24 décembre 2026
 
-1. **Trois niveaux.** Un style prêt à l'emploi ; un style où l'IA dirige chaque mot ; une scène libre que l'IA programme à partir du transcript. Dans les trois cas, les temps sont ancrés aux mots.
-2. **Dessin par Chrome pour les styles avancés**, en HTML et SVG sur fond transparent, sans accès à internet. Les styles simples gardent le système rapide actuel.
+1. **Deux niveaux.** Un style prêt à l'emploi, ou un style où l'IA dirige les mots. Les temps sont ancrés aux mots.
+2. **Même système rapide que les styles simples** pour les nouveaux styles. Le dessin par Chrome, les SVG et les scènes libres sont reportés à la demande de l'utilisateur, le même jour. Voir [Plus tard](../PLUS_TARD.md).
 3. **Style « Escalier » en priorité**, inspiré des vidéos de référence : grands mots en escalier qui passent du flou au net. Une image fixe est montrée à l'utilisateur avant toute animation.
 
 Les formats 16:9, 4:3 et 4:5 feront un petit chantier séparé, juste après celui-ci.

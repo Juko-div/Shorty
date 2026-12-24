@@ -124,7 +124,7 @@ class _Work:
         nodes = tuple(replace(item, corrected=freeze(corrected(item.corrected)))
                       if item.type == "captions.written" and item.corrected else item for item in montage.nodes)
         self.montage = replace(montage, words=corrected(montage.words), nodes=nodes, captions=captions)
-        if not captions and not any(item.type == "captions.written" for item in nodes):
+        if not captions and not any(item.type in ("captions.written", "captions.animated") for item in nodes):
             self.warnings.append("This clip has no captions: the corrected word is not shown.")
         for name, item in named(self.montage).items():
             if item.type == "audio.bleep" and word in words_of(item):

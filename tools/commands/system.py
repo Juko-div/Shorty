@@ -24,6 +24,7 @@ from tools.ffmpeg import (
     test_encoder_support,
     get_video_metadata,
 )
+from tools.engine import caption_styles
 from tools.cleanup import cleanup_temp_files
 from tools.source_files import iter_local_videos
 from tools.layout_specs import get_all_formats
@@ -255,7 +256,8 @@ def cmd_formats(args):
 def cmd_templates(args):
     """Affiche les templates de sous-titres disponibles."""
     if getattr(args, "json", False):
-        print(json.dumps(SUBTITLE_TEMPLATES, indent=2, ensure_ascii=False))
+        animated = {name: {"description": caption_styles.description(name), "style_mode": "animated"} for name in caption_styles.names()}
+        print(json.dumps({**SUBTITLE_TEMPLATES, **animated}, indent=2, ensure_ascii=False))
         return
 
     print("\n" + "=" * 50)
@@ -267,5 +269,7 @@ def cmd_templates(args):
         size = val.get("font_size", 14)
         style = val.get("style_mode", "standard")
         print(f"• {key:<16} : {name:<26} (Police: {font}, Taille: {size}, Mode: {style})")
+    for name in caption_styles.names():
+        print(f"• {name:<16} : {caption_styles.description(name)}")
     print("=" * 50)
     print("Utilisation : python shorty.py render VIDEO -s START -e END --sub-template <nom>\n")

@@ -14,6 +14,8 @@ from tools.boundary import load_all_words, snap_short_boundaries
 from tools.decide import captions, dressing, extras, framing, sound
 from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+from tools.engine import caption_styles
+from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
 from tools.manifest import file_identity, save_montage
@@ -173,12 +175,14 @@ def cut_and_reframe(
         if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
+        elif enable_subtitles and sub_template in caption_styles.names() and has_words:
+            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals))
         elif enable_subtitles and sub_template != "none" and has_words:
             nodes.append(captions.written(
                 words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,
                 until={"from": "end", "offset": end_time - start_time - duration} if longer else None))
         if podcast_sfx or text_sfx != "none":
-            written = [item for item in nodes if item.type == "captions.written"]
+            written = [item for item in nodes if item.type in ("captions.written", "captions.animated")]
             caption_starts = captions.starts(replace(clip, nodes=tuple(written), captions=drawn))
 
         # Son
