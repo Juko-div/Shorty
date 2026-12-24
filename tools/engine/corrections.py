@@ -141,8 +141,9 @@ class _Work:
 
     def _add_effect(self, effect):
         new, montage = read(effect), self.montage
-        if new.type.startswith("frame."):
-            raise EngineError("invalid_edit", "The framing cannot be added. Change it with set-effect", effect=new.type)
+        if new.type.startswith("frame.") and not getattr(new, "during", ()):
+            raise EngineError("invalid_edit", "The framing cannot be added. Change it with set-effect, or add a frame.window "
+                              "with « during » for a moment only", effect=new.type)
         if new.type == "captions.drawn":
             if montage.captions:
                 raise EngineError("invalid_edit", "This clip already has drawn captions", effect=new.type)
@@ -153,7 +154,7 @@ class _Work:
 
     def _remove_effect(self, effect):
         old = self._find(effect)
-        if old.type.startswith("frame."):
+        if old is self.montage.nodes[0]:
             raise EngineError("invalid_edit", "A clip cannot do without its framing", effect=effect)
         self.touched.append(("gone", place(old, self.montage.clock)))
         self._put(old, None)

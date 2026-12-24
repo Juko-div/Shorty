@@ -12,6 +12,7 @@ from tools import window_covers
 from tools.clip_files import prepare
 from tools.decide import extras, framing, windows
 from tools.engine.capabilities import node
+from tools.engine.corrections import correct
 from tools.engine.errors import EngineError
 from tools.engine.windows import WINDOWS
 from tools.layout_specs import resolve_format_id
@@ -90,6 +91,19 @@ class Windows(unittest.TestCase):
         square = replace(clip, nodes=(node("frame.square"), moment))
         with self.assertRaises(EngineError):
             windows.complete(square)
+
+    def test_a_rendered_clip_takes_and_loses_a_moment(self):
+        clip = montage()
+        moment = {"type": "frame.window", "shape": "window_film", "during": [[{"word": "w1"}, {"word": "w3"}]]}
+        more = correct(clip, [{"action": "add-effect", "effect": moment}])
+        self.assertEqual(more.montage.nodes[1].type, "frame.window")
+        self.assertEqual(len(more.moments), 1)
+        less = correct(more.montage, [{"action": "remove-effect", "effect": "frame.window"}]).montage
+        self.assertEqual(less.nodes, clip.nodes)
+        for wrong in ({"action": "add-effect", "effect": {"type": "frame.window", "shape": "window_film"}},
+                      {"action": "remove-effect", "effect": clip.nodes[0].type}):
+            with self.assertRaises(EngineError):
+                correct(clip, [wrong])
 
     def test_captions_follow_the_window_and_the_author_decides_first(self):
         moment = self.choose("window_keyhole")
