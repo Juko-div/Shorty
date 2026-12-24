@@ -6,6 +6,7 @@ la cohérence de chaque format (full, smart, card, blur, split, native_vertical)
 
 import json
 from pathlib import Path
+from tools.engine.windows import WINDOWS
 from typing import Dict, Any, Optional, Tuple, List
 
 FORMATS_SPEC_FILE = Path(__file__).parent.parent / "formats_spec.json"
@@ -23,6 +24,8 @@ def load_formats_spec(force_reload: bool = False) -> Dict[str, Any]:
 
     with open(FORMATS_SPEC_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
+    for name, window in WINDOWS.items():
+        data["formats"][name] = {"id": name, "name": name, "description": window.help, "capabilities": {}, "rules": {}}
 
     _CACHED_FORMATS_SPEC = data
     return data

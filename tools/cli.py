@@ -33,6 +33,7 @@ from config import (
     DEFAULT_WHISPER_BEAM_SIZE,
 )
 from tools.editorial_policy import GENRE_CHOICES
+from tools.engine.windows import WINDOWS
 from tools.ffmpeg import get_ffmpeg_exe, get_optimal_encoder, get_video_metadata, test_encoder_support
 from tools.downloader import download_youtube_video
 from tools.source_files import iter_local_videos
@@ -744,7 +745,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--min-duration", type=float, help="Durée minimale d'un short imposée par le brief ou la commande")
     p_auto.add_argument("--max-duration", type=float, help="Plafond de durée imposé par le brief ou la commande")
     p_auto.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial de la vidéo")
-    p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de recadrage visuel")
+    p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de recadrage visuel")
     p_auto.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan pour le format carré 1:1")
     p_auto.add_argument("--podcast", action="store_true", help="Active le mode podcast si 2 personnes éloignées")
     p_auto.add_argument("--sub-template", default="karaoke", choices=SUB_TEMPLATES, help="Style de sous-titres")
@@ -785,7 +786,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--start", "-s", type=float, required=True, help="Début en secondes")
     p_render.add_argument("--end", "-e", type=float, required=True, help="Fin en secondes")
     p_render.add_argument("--title", "-t", default="", help="Titre d'accroche viral dans la bande noire supérieure")
-    p_render.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
+    p_render.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage")
     p_render.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
     p_render.add_argument("--podcast", action="store_true", help="Bascule en split-screen si 2 personnes éloignées")
     p_render.add_argument("--transcript", default=None, help="Chemin du JSON de transcription")
@@ -828,7 +829,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--transcript", default=None, help="Chemin vers le JSON de transcription")
     p_batch.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")
-    p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage")
+    p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage")
     p_batch.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
     p_batch.add_argument("--podcast", action="store_true", help="Active le mode podcast")
     p_batch.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres")
@@ -1028,7 +1029,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--lang", default=None, help="Langue fixe. Par défaut, transcription multilingue.")
     p_curate.add_argument("--use-yt-subs", action="store_true", help="Autorise l'utilisation d'un fichier .json3 YouTube au lieu de Whisper")
     p_curate.add_argument("--render", action="store_true", help="Enchaîne automatiquement le rendu batch si --plan est validé")
-    p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1"], help="Mode de cadrage si --render (None = défaut campagne)")
+    p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage si --render (None = défaut campagne)")
     p_curate.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré si --render")
     p_curate.add_argument("--podcast", action="store_true", help="Active le mode podcast si --render")
     p_curate.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres si --render")

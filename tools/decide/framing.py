@@ -2,6 +2,8 @@
 from tools import reframer
 from tools.edit_plan import CARD_MODES, CARD_TITLE_MODES
 from tools.engine.capabilities import node
+from tools.engine.windows import WINDOWS
+from tools.decide import windows
 
 BARS_MODES = {"square_black", "square_blackbars"}
 SQUARE_MODES = {"square", "1:1", "square_blur"} | BARS_MODES
@@ -40,6 +42,8 @@ def _duo_size(width, height):
 def choose(source, start, end, width, height, *, mode, is_podcast=False, duo_mode="split", square_bg="blur"):
     """Look at the source when the mode needs it. Return the framing and the name of what was decided."""
     mode = mode.lower()
+    if mode in WINDOWS:
+        return windows.choose(mode, source, start, end, width, height)
     if width / max(1, height) <= 0.65 and mode in ("smart", "1:1", "full", "passthrough", "native"):
         return node("frame.vertical", ready=(width, height) == (1080, 1920)), "native_vertical_passthrough"
     if mode == "stream_split":

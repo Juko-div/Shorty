@@ -5,8 +5,9 @@ A style is one file of this folder. Its first line describes it. It defines:
 - COLOR and ACCENT: #RRGGBB;
 - POSITION: height of the middle of the text, from 0 to 1;
 - GROUP: changes to GROUPING, when needed;
-- draw(scene): yield the Pieces of one group of words.
+- draw(scene): yield the Pieces of one group of words. `lines` places them in centred lines.
 """
+import re
 import struct
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -81,7 +82,11 @@ class Piece:
     end: float
     color: str
     tags: str = ""   # Subtitle tags, for the animation. Times are milliseconds from `start`.
-    layer: int = 0
+    layer: int = 1
+    font: Font = None            # Another font than that of the style.
+    move: tuple = None           # (x, y, milliseconds): comes from there.
+    box: tuple = None            # (width, height, radius): draw this rounded box instead of a text.
+    halo: bool = True            # Soft shadow that keeps the text readable on a light picture.
 
 
 @dataclass(frozen=True)
@@ -134,9 +139,45 @@ def _color(value):
     return f"&H{value[5:7]}{value[3:5]}{value[1:3]}&".upper()
 
 
+def lines(scene, size, most, text=lambda word: word.text, space=0.28):
+    """Place words in centred lines of `most` words. Return (word, text, x, y, size), with the real width last."""
+    rows = [scene.words[index:index + most] for index in range(0, len(scene.words), most)]
+    widest = max(scene.font.width(" ".join(map(text, row)), size) + size * space * len(row) * 0.3 for row in rows)
+    size = min(size, size * scene.room / widest)
+    top, placed = scene.top(len(rows) * size * 1.12), []
+    for number, row in enumerate(rows):
+        wide = [scene.font.width(text(word), size) for word in row]
+        left = (scene.width - sum(wide) - size * space * (len(row) - 1)) / 2
+        for word, width in zip(row, wide):
+            placed.append((word, text(word), left + width / 2, top + size * 1.12 * (number + 0.5), size, width))
+            left += width + size * space
+    return placed
+
+
+def _box(width, height, radius):
+    w, h, r = round(width), round(height), round(min(radius, height / 2, width / 2))
+    return (rf"m {r} 0 l {w - r} 0 b {w} 0 {w} 0 {w} {r} l {w} {h - r} b {w} {h} {w} {h} {w - r} {h} l {r} {h} "
+            rf"b 0 {h} 0 {h} 0 {h - r} l 0 {r} b 0 0 0 0 {r} 0")
+
+
+def _halo(piece):
+    """The same text in black, blurred, under it."""
+    tags = re.sub(r"\\1c&H\w+&|\\blur\d+", "", piece.tags).replace(r"\alpha&H00&", r"\alpha&H58&")
+    start = "" if r"\alpha" in tags else r"\alpha&H58&"
+    return replace(piece, color="#000000", tags=rf"\blur{max(6, round(piece.size * 0.09))}{start}{tags}", layer=piece.layer - 1)
+
+
 def _line(piece, used):
+    used = piece.font or used
     text = piece.text.replace("\\", "＼").replace("{", "｛").replace("}", "｝")
-    tags = rf"\an5\pos({piece.x:.1f},{piece.y:.1f})\fs{piece.size * used.ratio:.1f}\1c{_color(piece.color)}{piece.tags}"
+    place = rf"\pos({piece.x:.1f},{piece.y:.1f})"
+    if piece.move:
+        place = rf"\move({piece.move[0]:.1f},{piece.move[1]:.1f},{piece.x:.1f},{piece.y:.1f},0,{piece.move[2]})"
+    if piece.box:
+        text, kind = _box(*piece.box), r"\p1"
+    else:
+        kind = rf"\fn{used.name}\fs{piece.size * used.ratio:.1f}"
+    tags = rf"\an5{place}{kind}\1c{_color(piece.color)}{piece.tags}"
     return (f"Dialogue: {piece.layer},{format_ass_time(piece.start)},{format_ass_time(piece.end)},Animated,,0,0,0,,"
             f"{{{tags}}}{text}")
 
@@ -146,7 +187,7 @@ def write(file, effect, words, size, duration):
     style = import_module(f"{__name__}.{effect.style}")
     used, (width, height), strong = font(tuple(style.FONT)), size, set(effect.strong)
     words = [replace(word, strong=word.id in strong) for word in words]
-    lines = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}", "WrapStyle: 2",
+    text = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}", "WrapStyle: 2",
              "ScaledBorderAndShadow: yes", "Kerning: yes", "[V4+ Styles]",
              "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic,"
              " Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL,"
@@ -156,5 +197,8 @@ def write(file, effect, words, size, duration):
     for group, start, end in grouped(words, {**GROUPING, **getattr(style, "GROUP", {})}, duration):
         scene = Scene(group, start, end, width, height, effect.position or style.POSITION, effect.size,
                       effect.color or style.COLOR, effect.accent or style.ACCENT, used)
-        lines += [_line(piece, used) for piece in style.draw(scene) if piece.start < piece.end]
-    file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        for piece in style.draw(scene):
+            if piece.start < piece.end:
+                shown = [_halo(piece), piece] if piece.halo and not piece.box else [piece]
+                text += [_line(item, used) for item in shown]
+    file.write_text("\n".join(text) + "\n", encoding="utf-8")

@@ -18,6 +18,7 @@ from tools.engine.montage import Montage
 from tools.money_sfx import DEFAULT_CHA_CHING_PATH
 from tools.subtitles import generate_subtitles_ass
 from tools.title import create_title_overlay
+from tools.window_covers import cover
 
 TEMPLATES = sorted(set(SUBTITLE_TEMPLATES) - COMPOSED_CAPTION_STYLES - {"none"})  # Those of « captions.written ».
 SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
@@ -58,6 +59,8 @@ def _prepared(montage, folder, name, files):
             nodes.append(replace(item, matrix=_matrix(placed.source)))
         elif item.type == "audio.money" and not item.file:
             nodes.append(replace(item, file=str(DEFAULT_CHA_CHING_PATH.resolve())))
+        elif item.type == "frame.window":
+            nodes.append(replace(item, cover=str(cover(item.shape))))
         elif item.type == "frame.card":
             nodes.append(_with_corners(item))
         elif item.type == "frame.shots" and item.base and item.base.type == "frame.card":

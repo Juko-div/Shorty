@@ -15,6 +15,7 @@ from tools.decide import captions, dressing, extras, framing, sound
 from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine import caption_styles
+from tools.engine.windows import WINDOWS
 from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
@@ -176,7 +177,8 @@ def cut_and_reframe(
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template in caption_styles.names() and has_words:
-            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals))
+            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals,
+                              **({"position": WINDOWS[mode].captions, "size": WINDOWS[mode].text} if mode in WINDOWS else {})))
         elif enable_subtitles and sub_template != "none" and has_words:
             nodes.append(captions.written(
                 words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,

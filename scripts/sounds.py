@@ -18,11 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FOLDER = ROOT / "assets" / "audio"
 CATALOGUE = FOLDER / "sounds.json"
+LOCAL = FOLDER / "sounds.local.json"  # Sounds of assets/audio/local, kept out of Git: their licence belongs to a subscription.
 RATE = 48000
 RISING = ("riser", "reverse", "maximize", "open")
 # First match wins. The words are looked for in the name of the file.
 USES = (
-    ("riser|reverse", "builds up, the peak falls on the word"), ("boom|impact|core", "deep boom or hit, on a punchline or a strong word"),
+    ("riser|reverse", "builds up, the peak falls on the word"), ("slam", "door slammed, for a refusal or an end"), ("shutdown", "power goes out, for a loss or a failure"),
+    ("money|cash", "money or a sale"), ("shimmer", "light and warm, for a hopeful idea"), ("boom|impact|core", "deep boom or hit, on a punchline or a strong word"),
     ("shutter|camera|lens", "camera shutter, for a photo or a freeze"), ("typing", "keyboard, under a text that appears"),
     ("mouse_click|^click|/click|select|toggle|switch|tick", "small click, for a detail or a list"),
     ("cha_ching|register|coin", "money or a sale"), ("ding|bell|bong", "bell, for an idea or a right answer"),
@@ -77,9 +79,12 @@ def main():
         if name in found:  # The same name twice, such as a WAV and an MP3 of the same sound.
             name += "_" + path.suffix[1:].lower()
         found[name] = measure(path)
-    lines = ",\n".join(f" {json.dumps(name)}: {json.dumps(item)}" for name, item in sorted(found.items()))
-    CATALOGUE.write_text("{\n" + lines + "\n}\n", encoding="utf-8", newline="\n")
-    print(f"{len(found)} sons enregistrés dans {CATALOGUE.relative_to(ROOT).as_posix()}")
+    for catalogue in (CATALOGUE, LOCAL):
+        kept = {name: item for name, item in sorted(found.items()) if name.startswith("local/") == (catalogue == LOCAL)}
+        if kept or catalogue.is_file():
+            lines = ",\n".join(f" {json.dumps(name)}: {json.dumps(item)}" for name, item in kept.items())
+            catalogue.write_text("{\n" + lines + "\n}\n", encoding="utf-8", newline="\n")
+            print(f"{len(kept)} sons enregistrés dans {catalogue.relative_to(ROOT).as_posix()}")
 
 
 if __name__ == "__main__":

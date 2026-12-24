@@ -13,7 +13,11 @@ AUDIO = Path(__file__).resolve().parents[2] / "assets" / "audio"
 @lru_cache(maxsize=1)
 def sounds():
     """Sounds by name. `hit` is the moment of the file that falls on the word, `level` its loudest part in dB."""
-    return json.loads((AUDIO / "sounds.json").read_text(encoding="utf-8"))
+    found = {}
+    for name in ("sounds.json", "sounds.local.json"):  # The second one lists the sounds that only this computer has.
+        if (AUDIO / name).is_file():
+            found.update(json.loads((AUDIO / name).read_text(encoding="utf-8")))
+    return found
 
 
 def in_rgb(filters, matrix):
