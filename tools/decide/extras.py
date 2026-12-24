@@ -17,7 +17,7 @@ def _kept(item):
 def read_sfx(value, start, end, words=None):
     """Check the sounds of a plan before any analysis. `words` have « start », « end » and « text » or « word »."""
     if not isinstance(value, list):
-        raise ValueError('« sfx » attend une liste, par exemple [{"sound": "vine_boom", "at": 512.3, "word": "aboard"}]')
+        raise ValueError('« sfx » attend une liste, par exemple [{"sound": "cha_ching", "at": 512.3, "word": "aboard"}]')
     value = [_kept(item) if isinstance(item, dict) else item for item in value]
     for item in value:
         if not isinstance(item, dict) or {"sound", "at"} - set(item) or set(item) - {"sound", "at", "word", "volume", "length"}:

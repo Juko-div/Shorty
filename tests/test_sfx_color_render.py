@@ -10,7 +10,7 @@ import av
 import numpy as np
 
 from tests.test_recut_render import FPS, LATER, MONEY, RATE, make_source
-from tests.test_sfx_color import cube
+from tests.test_sfx_color import cube, small_library
 from tools import cutter
 from tools.clip_files import prepare
 from tools.engine.capabilities import node
@@ -42,6 +42,7 @@ def colours(*nodes):
 
 
 class SoundsAndColours(unittest.TestCase):
+    @small_library()
     def test_a_sound_falls_on_its_word_and_stays_there(self):
         with tempfile.TemporaryDirectory() as name, contextlib.redirect_stdout(io.StringIO()):
             folder = Path(name).resolve()

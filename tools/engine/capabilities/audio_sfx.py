@@ -14,7 +14,7 @@ class Sfx:
     The attack of the sound falls on the time, or its peak when it builds up: the file may start before.
     Use one effect for each different sound, and few of them.
     """
-    sound: Sound("Name given by the command sounds, such as vine_boom.")
+    sound: Sound("Name given by the command sounds, such as cha_ching.")
     times: Several(Instant(), least=1, help='Usually [{"word": "w12"}].')
     volume: Number(-30, 6, help="Decibels more or less than usual.") = 0
     length: Number(least=0.05, help="Seconds kept after the time. By default the whole sound.") = None

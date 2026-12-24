@@ -4,7 +4,11 @@ import io
 import json
 import tempfile
 import unittest
+import wave
 from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
 
 from scripts import sounds as script
 from tests.test_campaign_render import batch
@@ -15,6 +19,8 @@ from tools.campaign_render import cutter_args, identity
 from tools.decide import extras
 from tools.engine.capabilities import node
 from tools.engine.corrections import correct, named
+from tools.engine import library
+from tools.engine.capabilities import audio_sfx
 from tools.engine.library import sounds
 
 HEARD = [{"word": word["text"], "start": word["start"], "end": word["end"]} for word in WORDS]
@@ -26,14 +32,46 @@ def cube(path, line="{r} {g} {b}", size=2, rows=None):
     return path
 
 
+@contextlib.contextmanager
+def small_library():
+    """Sounds made for the tests, with a late attack or a rising end. The real library may then change freely."""
+    def write(name, loudness):
+        time = np.arange(len(loudness)) / script.RATE
+        samples = (loudness * np.sin(2 * np.pi * 880 * time) * 32767).astype("<i2")
+        with wave.open(str(folder / f"{name}.wav"), "wb") as file:
+            file.setparams((1, 2, script.RATE, 0, "NONE", ""))
+            file.writeframes(samples.tobytes())
+
+    def struck(wait, seconds, strength=0.6):
+        time = np.arange(round(script.RATE * seconds)) / script.RATE
+        return np.concatenate([np.zeros(round(script.RATE * wait)), strength * np.exp(-6 * time)])
+
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name).resolve()
+        write("vine_boom", struck(0.09, 1.1, 0.9))
+        write("pop", struck(0.045, 0.35))
+        write("bell_ding", struck(0.765, 2.5, 0.4))
+        write("metallic_riser", 0.8 * np.linspace(0, 1, round(script.RATE * 1.7)) ** 3)
+        write("riser_2", 0.4 * np.linspace(0, 1, round(script.RATE * 0.4)) ** 3)
+        with (patch.object(script, "FOLDER", folder), patch.object(library, "AUDIO", folder), patch.object(audio_sfx, "AUDIO", folder)):
+            found = {script.identifier(path): script.measure(path) for path in script.files()}
+            (folder / "sounds.json").write_text(json.dumps(found), encoding="utf-8")
+            sounds.cache_clear()
+            try:
+                yield
+            finally:
+                sounds.cache_clear()
+
+
 class Library(Refusing):
     def test_every_sound_is_listed_and_measured(self):
         self.assertEqual({item["file"] for item in sounds().values()},
                          {path.relative_to(script.FOLDER).as_posix() for path in script.files()})
-        for name in ("bell_ding", "metallic_riser", "kenney/pluck_001"):
+        for name in ("cha_ching", "keyboard_typing", "kenney/pluck_001"):
             with self.subTest(sound=name):
                 self.assertEqual(script.measure(script.FOLDER / sounds()[name]["file"]), sounds()[name])
 
+    @small_library()
     def test_command_and_mcp_give_the_same_list(self):
         from tools.cli import build_parser
 
@@ -47,6 +85,7 @@ class Library(Refusing):
         self.assertEqual(json.loads(mcp_server.call("sounds", {"search": "punchline"})["content"][0]["text"]), found)
         self.assertTrue(mcp_server.call("sounds", {"search": 3})["isError"])
 
+    @small_library()
     def test_refusals(self):
         error = self.refused("unknown_sound", node, "audio.sfx", sound="boom", times=[1])
         self.assertIn("vine_boom", error.details["allowed"])
@@ -63,6 +102,7 @@ class Library(Refusing):
 
 
 class Effects(unittest.TestCase):
+    @small_library()
     def test_a_sound_follows_its_word(self):
         clip = montage(node("audio.sfx", sound="metallic_riser", times=[{"word": "w9"}]))
         hit = sounds()["metallic_riser"]["hit"]
@@ -78,6 +118,7 @@ class Effects(unittest.TestCase):
             gain = float(text.split("volume=")[-1].split("dB")[0])
             self.assertLessEqual(gain + item["peak"], -2.99, name)
 
+    @small_library()
     def test_added_like_any_other_effect(self):
         found = correct(montage(node("audio.loudness"), node("audio.fades")), [
             edit("add-effect", effect={"type": "audio.sfx", "sound": "pop", "times": [{"word": "w3"}]}),
@@ -93,6 +134,7 @@ class Effects(unittest.TestCase):
 
 
 class Plans(unittest.TestCase):
+    @small_library()
     def test_sounds_of_a_plan(self):
         asked = [{"sound": "pop", "at": 1.9, "word": "Fucking"}, {"sound": "pop", "at": 4.5, "word": "shit"},
                  {"sound": "vine_boom", "at": 5.0, "volume": -3}]
@@ -101,6 +143,7 @@ class Plans(unittest.TestCase):
         self.assertEqual((first.sound, first.times), ("pop", ({"word": "w2"}, {"word": "w9"})))
         self.assertEqual((second.volume, second.times), (-3, ({"word": "w10", "offset": 0.25},)))
 
+    @small_library()
     def test_a_sound_is_never_lost_at_the_edge(self):
         late = [{"sound": "pop", "at": 4.2, "word": "shit"}]
         self.assertEqual(extras.read_sfx(late, 1.0, 4.5, HEARD), late)
@@ -108,6 +151,7 @@ class Plans(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pas dit dans le clip"):
                 call()
 
+    @small_library()
     def test_null_means_absent(self):
         self.assertEqual(extras.read_sfx([{"sound": "pop", "at": 2, "word": None, "volume": None}], 1.0, 7.0, HEARD), [{"sound": "pop", "at": 2}])
         self.assertEqual(extras.read_color({"look": "warm", "lut": None}), {"look": "warm"})
@@ -119,8 +163,6 @@ class Plans(unittest.TestCase):
         self.assertEqual([item["code"] for item in found if item["code"] in ("INVALID_SFX", "INVALID_COLOR")], ["INVALID_SFX", "INVALID_COLOR"])
 
     def test_the_table_of_a_campaign_is_found_from_its_run(self):
-        from unittest.mock import patch
-
         from tools.commands import campaign_run
 
         with tempfile.TemporaryDirectory() as name:
@@ -133,6 +175,7 @@ class Plans(unittest.TestCase):
                 campaign_run.run_campaign(args)
             self.assertEqual(json.loads((run / ".campaign-profile.json").read_text(encoding="utf-8"))["color"], {"lut": str(table)})
 
+    @small_library()
     def test_wrong_plans_say_why(self):
         for wrong, reason in (({}, "liste"), ([{"sound": "pop"}], "« at »"), ([{"sound": "pop", "at": 9}], "entre"),
                               ([{"sound": "pop", "at": 2, "speed": 1}], "« at »"), ([{"sound": "bip", "at": 2}], "No sound"),
@@ -143,6 +186,7 @@ class Plans(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 extras.read_color(wrong)
 
+    @small_library()
     def test_colours_and_sounds_count_in_the_identity(self):
         def of(**fields):
             plan = lots.resolve(dict(start=1, end=7, **fields), "Title", directory=".", destination="x.mp4")

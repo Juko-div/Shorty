@@ -289,7 +289,7 @@ def add_parser(subparsers):
             "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, coupe.\n"
             '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
             '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --add \'{"type": "image.color", "look": "warm"}\'\n'
-            '  --add \'{"type": "audio.sfx", "sound": "vine_boom", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
+            '  --add \'{"type": "audio.sfx", "sound": "cha_ching", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
             "Les effets et leurs réglages : shorty.py effects [NOM] --json. Les sons : shorty.py sounds. L'ancien clip n'est jamais modifié.")
     for name, text in (("preview", "Images aux moments touchés, ou extrait avec le son, sans créer de version."),
                        ("edit", f"Rend une nouvelle version corrigée dans le sous-dossier {FOLDER}/.")):

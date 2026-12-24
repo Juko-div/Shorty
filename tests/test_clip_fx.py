@@ -1,5 +1,8 @@
 import argparse
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from tools.clip_fx import add_options, cues, options
 from tools.engine.capabilities import node
@@ -39,7 +42,7 @@ class ClipEffects(unittest.TestCase):
             )
 
     def test_timing_and_assets(self):
-        for text in ("keyboard", "pop", "click", "tick", "kenney/glass_001"):
+        for text in ("keyboard", "pop", "click", "tick", "kenney/pluck_001"):
             inputs, graph, _ = accents(
                 "pixel", True, text, [0, 1, 2, 5, 10], 12
             )
@@ -75,11 +78,14 @@ class ClipEffects(unittest.TestCase):
         self.assertFalse(luminous_mask(matte, 0.60).any())
 
     def test_essentials_pack(self):
-        for name, extension in (("mac_typing", ".wav"), ("camera_burst", ".mp3")):
-            inputs, _, _ = accents(
-                "none", True, "essentials/" + name, [0], 3
-            )
-            self.assertTrue(inputs[-1].endswith(name + extension))
+        with tempfile.TemporaryDirectory() as folder, patch("tools.clip_fx.ASSET_DIR", Path(folder)), patch("tools.podcast_sfx.ASSET_DIR", Path(folder)):
+            Path(folder, "essentials").mkdir()
+            for name, extension in (("mac_typing", ".wav"), ("camera_burst", ".mp3")):
+                Path(folder, "essentials", name + extension).touch()
+                inputs, _, _ = accents(
+                    "none", True, "essentials/" + name, [0], 3
+                )
+                self.assertTrue(inputs[-1].endswith(name + extension))
         with self.assertRaises(argparse.ArgumentTypeError):
             accents("none", True, "essentials/../other", [0], 3)
 

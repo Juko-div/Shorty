@@ -28,7 +28,7 @@ def text_asset(value):
                 if (ASSET_DIR / (value + ext)).is_file():
                     return value + ext
     raise argparse.ArgumentTypeError(
-        "Son inconnu. Choisir none, keyboard, click, pop, tick, kenney/nom_001 ou essentials/mac_typing."
+        "Son inconnu. Choisir none, keyboard, click, pop, tick ou kenney/nom_001."
     )
 
 
@@ -46,7 +46,7 @@ def add_options(parser):
     parser.add_argument(
         "--text-sfx",
         type=text_choice,
-        help="none, keyboard, click, pop, tick, kenney/nom_001 ou essentials/mac_typing",
+        help="none, keyboard, click, pop, tick ou kenney/nom_001",
     )
 
 

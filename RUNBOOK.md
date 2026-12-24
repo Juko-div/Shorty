@@ -188,20 +188,20 @@ Le flash utilise [MODNet](https://huggingface.co/Xenova/modnet/blob/main/onnx/mo
 - `--intro flash` illumine les silhouettes après recadrage pendant 0,6 s avec un halo, des variations irrégulières et de brefs décalages horizontaux, avec Glitch.MP3. Si le masque est incertain ou le modèle indisponible, les deux sont omis. Vérifier les contours, notamment en duo et sur les fonds floutés.
 - `--intro pixel` révèle l’image en neuf paliers sur 0,72 s avec un son de synthèse progressif (pixel_resolve.wav). Éviter si un texte intégré à la source doit se lire immédiatement. Les titres ajoutés par Shorty restent nets.
 - `--no-intro-sound` coupe le bruitage, `--intro none` désactive l’ouverture.
-- `--text-sfx keyboard` accompagne le titre ou les sous-titres ajoutés par Shorty. Deux accents maximum, espacés de quatre secondes minimum. Le son de l’ouverture est prioritaire pendant toute la transition. Alternatives disponibles avec `click`, `pop`, `tick` ou le nom d’un fichier sans extension, par exemple `kenney/glass_001`. Les options actives remplacent le préréglage `--podcast-sfx` pour éviter les doublons.
-- [Essentials SFX Pack](docs/essentials-sfx.md) contient 23 bruitages locaux. Exemple de frappe au clavier avec `--text-sfx essentials/mac_typing`.
-- [Interface Sounds](https://kenney.nl/assets/interface-sounds) de Kenney, [miroir WAV](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49), [licence CC0](assets/audio/kenney/LICENSE.txt). Cette licence ne couvre que ce pack. Le glitch, le clavier et le déclencheur proviennent du stock préexistant.
+- `--text-sfx keyboard` accompagne le titre ou les sous-titres ajoutés par Shorty. Deux accents maximum, espacés de quatre secondes minimum. Le son de l’ouverture est prioritaire pendant toute la transition. Alternatives disponibles avec `click`, `pop`, `tick`. Les options actives remplacent le préréglage `--podcast-sfx` pour éviter les doublons.
+- [Interface Sounds](https://kenney.nl/assets/interface-sounds) de Kenney, [miroir WAV](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49), [licence CC0](assets/audio/kenney/LICENSE.txt). Trois sons de ce pack sont gardés. Cette licence ne couvre qu’eux. Le glitch, le clavier et le déclencheur proviennent du stock préexistant.
 
 #### Son sur un mot et couleur
 
 Rien n'est ajouté sans demande. Quand l'utilisateur ou le brief en demande, écrire dans le clip du plan :
 
 ~~~json
-"sfx": [{"sound": "vine_boom", "at": 512.3, "word": "aboard"}],
+"sfx": [{"sound": "cha_ching", "at": 512.3, "word": "dollars"}],
 "color": {"look": "warm"}
 ~~~
 
-- `shorty.py sounds punchline` cherche un son par nom ou par usage. L'attaque du son tombe sur le mot, même si le fichier commence par un silence ou une montée.
+- La bibliothèque a été vidée à la demande de l’utilisateur. Il reste les sons dont les effets ont besoin. Pour en ajouter, déposer les fichiers dans `assets/audio/` puis lancer `scripts/sounds.py update`.
+- `shorty.py sounds money` cherche un son par nom ou par usage. L'attaque du son tombe sur le mot, même si le fichier commence par un silence ou une montée.
 - `at` est en secondes de la vidéo source, comme `start` et `end`. `word` est facultatif : il vérifie que le bon mot est visé. `volume`, en décibels, et `length`, en secondes, le sont aussi.
 - `color` accepte une ambiance, `natural`, `warm` ou `cinema`, et les réglages `contrast`, `saturation`, `warmth` et `teal_orange`. `lut` applique une table de couleurs `.cube`, cherchée à côté du plan puis depuis le dépôt, dosée par `lut_strength`. Un profil de campagne peut aussi porter `color`, pour les clips qui n'en ont pas.
 - Peu de sons, sur les mots qui comptent. Écouter le résultat avec `clip preview CLIP.mp4 --excerpt DEBUT DUREE`.

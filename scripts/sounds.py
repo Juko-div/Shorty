@@ -36,7 +36,7 @@ USES = (
 
 
 def identifier(path):
-    """Name written in a montage: essentials/ding, vine_boom."""
+    """Name written in a montage: kenney/click_001, cha_ching."""
     name = re.sub(r"\(.*?\)", "", path.relative_to(FOLDER).with_suffix("").as_posix()).lower()
     return re.sub(r"[^a-z0-9/]+", "_", name).strip("_")
 
