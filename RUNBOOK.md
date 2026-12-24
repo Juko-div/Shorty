@@ -171,7 +171,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du 
 - Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` et `render-editorial` servent aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
 - `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
 - Le cadrage automatique suit le visage principal quand il est seul. Si plusieurs personnes participent, ou si aucun visage n’est visible, Shorty centre la composition source dans le format de sortie avec des bandes noires. Les plans approuvés gardent leurs repères. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
-- `window_…` montre la source dans une forme posée sur un fond noir vertical : `window_3x4`, `window_1x1`, `window_4x3`, `window_16x9`, `window_cinema`, `window_ultrawide`, `window_stack2`, `window_stack3`, `window_side`, `window_circle`, `window_film`, `window_keyhole`, `window_arch`, `window_binoculars`. Utiliser un style de sous-titres animé, placé selon le cadre.
+- `window_…` montre la source dans une forme posée sur un fond noir vertical : `window_3x4`, `window_1x1`, `window_4x3`, `window_16x9`, `window_cinema`, `window_ultrawide`, `window_stack2`, `window_stack3`, `window_slices`, `window_side`, `window_circle`, `window_film`, `window_keyhole`, `window_arch`, `window_binoculars`. Utiliser un style de sous-titres animé, placé selon le cadre.
 - `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
 
 #### Sous-titres autour du sujet
@@ -198,13 +198,15 @@ Rien n'est ajouté sans demande. Quand l'utilisateur ou le brief en demande, éc
 
 ~~~json
 "sfx": [{"sound": "cha_ching", "at": 512.3, "word": "dollars"}],
-"color": {"look": "warm"}
+"color": {"look": "warm"},
+"windows": [{"shape": "window_keyhole", "from": 512.3, "until": 514.0}]
 ~~~
 
 - La bibliothèque a été vidée à la demande de l’utilisateur. Il reste les sons dont les effets ont besoin. Pour en ajouter, déposer les fichiers dans `assets/audio/` puis lancer `scripts/sounds.py update`.
 - `shorty.py sounds money` cherche un son par nom ou par usage. L'attaque du son tombe sur le mot, même si le fichier commence par un silence ou une montée.
 - `at` est en secondes de la vidéo source, comme `start` et `end`. `word` est facultatif : il vérifie que le bon mot est visé. `volume`, en décibels, et `length`, en secondes, le sont aussi.
 - `color` accepte une ambiance, `natural`, `warm` ou `cinema`, et les réglages `contrast`, `saturation`, `warmth` et `teal_orange`. `lut` applique une table de couleurs `.cube`, cherchée à côté du plan puis depuis le dépôt, dosée par `lut_strength`. Un profil de campagne peut aussi porter `color`, pour les clips qui n'en ont pas.
+- `windows` change de cadre pendant un moment du clip, puis le cadrage normal revient. Une à trois secondes, sur une bascule de l'histoire : une révélation, un échange, une chute. `from` et `until` se calent sur les mots les plus proches. `window_stack3` demande un moment où les deux personnes sont à l'image, sinon la même tête apparaît trois fois.
 - Peu de sons, sur les mots qui comptent. Écouter le résultat avec `clip preview CLIP.mp4 --excerpt DEBUT DUREE`.
 - Sur un clip déjà rendu, les mêmes effets sont `audio.sfx`, `image.color` et `image.lut`, voir l'étape 7.
 

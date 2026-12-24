@@ -1,10 +1,11 @@
-"""Sounds and colours asked by the plan of a clip: « sfx » and « color ». Nothing is added when they are absent."""
+"""Sounds, colours and windows asked by the plan of a clip: « sfx », « color » and « windows ». Nothing is added when they are absent."""
 from pathlib import Path
 
 from tools.decide.words import nearest, said
 from tools.engine.capabilities import node
 from tools.engine.library import check_lut
 from tools.engine.settings import finite
+from tools.engine.windows import WINDOWS
 
 NEAR = 1.0  # Seconds between the time given by a plan and its word.
 
@@ -59,6 +60,29 @@ def _word(item, words):
     raise ValueError(f"« sfx » : « {item['word']} » n'est pas dit dans le clip vers {item['at']} s. Mots proches : {heard or 'aucun'}")
 
 
+def read_windows(value, start, end):
+    """Check the moments that change the framing."""
+    if not isinstance(value, list):
+        raise ValueError('« windows » attend une liste, par exemple [{"shape": "window_keyhole", "from": 512.3, "until": 514.0}]')
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"shape", "from", "until"}:
+            raise ValueError("« windows » : chaque cadre a « shape », « from » et « until »")
+        if item["shape"] not in WINDOWS:
+            raise ValueError(f"« windows » : cadre inconnu « {item['shape']} ». Connus : {', '.join(WINDOWS)}")
+        if not all(finite(item[key]) for key in ("from", "until")) or not start <= item["from"] < item["until"] <= end:
+            raise ValueError(f"« windows » : « from » puis « until », en secondes de la vidéo source, entre {start} et {end}")
+    return value
+
+
+def windows(items, words, start, duration):
+    """One effect per moment, anchored to the closest words. The people are looked for afterwards."""
+    def moment(seconds):
+        return nearest(words, start, start + duration, round(max(0.0, seconds - start), 3))
+
+    return [node("frame.window", shape=item["shape"], during=[(moment(item["from"]), moment(item["until"]))])
+            for item in items or ()]
+
+
 def read_color(value, *folders):
     """Check the colours of a plan. Return them with the full path of their table."""
     if not isinstance(value, dict) or not value:
@@ -73,9 +97,10 @@ def read_color(value, *folders):
 
 
 def problems(clip, start, end, words, folder):
-    """What is wrong with the sounds and colours of a plan, for the checks made before rendering."""
+    """What is wrong with the sounds, colours and windows of a plan, for the checks made before rendering."""
     found = []
-    for field, read in (("sfx", lambda value: read_sfx(value, start, end, words)), ("color", lambda value: read_color(value, folder))):
+    for field, read in (("sfx", lambda value: read_sfx(value, start, end, words)), ("color", lambda value: read_color(value, folder)),
+                        ("windows", lambda value: read_windows(value, start, end))):
         if clip.get(field) is not None:
             try:
                 read(clip[field])

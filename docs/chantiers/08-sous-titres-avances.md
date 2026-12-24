@@ -35,7 +35,7 @@ Mesuré le 23 décembre 2026 sur un extrait de 3 s de la campagne Caylus, un ess
 
 Les fichiers en 16:9, 4:3 et 4:5 feront un petit chantier séparé, juste après celui-ci.
 
-4. **Quatorze cadres**, demandés par l'utilisateur en cours de chantier d'après une publication de @harrisonniap. L'image passe dans une forme posée sur un fond noir vertical. Un seul effet, `frame.window`, et un seul catalogue, `tools/engine/windows.py`. Les cadres sont dessinés par Shorty, aucun fichier du pack d'origine n'est utilisé. Non vérifiés : campagne avec `framing_focus`, anciens styles de sous-titres dans ces cadres.
+4. **Quinze cadres**, demandés par l'utilisateur en cours de chantier d'après une publication de @harrisonniap. L'image passe dans une forme posée sur un fond noir vertical. Un seul effet, `frame.window`, et un seul catalogue, `tools/engine/windows.py`. Les cadres sont dessinés par Shorty, aucun fichier du pack d'origine n'est utilisé. Un cadre dure tout le clip, ou seulement des moments ancrés aux mots : champ `windows` du plan, ou `frame.window` avec `clip edit`. Les sous-titres suivent le cadre, et l'auteur peut imposer la hauteur, la taille, `line` et `words`. Non vérifiés : campagne avec `framing_focus`, anciens styles de sous-titres dans ces cadres.
 
 ## Styles proposés
 

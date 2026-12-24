@@ -12,7 +12,7 @@ RISE = r"\alpha&HFF&\t(0,110,\alpha&H00&)"
 def draw(scene):
     rows = []
     for word in scene.words:  # The strong word has its own line.
-        full = rows and (word.strong or rows[-1][-1].strong or len(rows[-1]) == 3
+        full = rows and (word.strong or rows[-1][-1].strong or len(rows[-1]) == scene.across(3)
                          or sum(len(item.text) + 1 for item in rows[-1]) + len(word.text) > 13)
         if not rows or full:
             rows.append([])

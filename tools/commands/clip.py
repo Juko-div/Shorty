@@ -1,4 +1,5 @@
 """Lire, vérifier et corriger un clip déjà rendu. Les mêmes actions servent la CLI et le serveur MCP."""
+from dataclasses import replace
 import hashlib
 import json
 import re
@@ -14,6 +15,7 @@ from filelock import FileLock
 
 from config import DEFAULT_TEMP_DIR
 from tools.decide.widen import widen
+from tools.decide.windows import complete
 from tools.engine.capabilities import files_of
 from tools.engine.corrections import correct, named, settings_of
 from tools.engine.errors import EngineError
@@ -116,7 +118,8 @@ def _corrected(montage, choices, edits):
         wider, kept[0], warnings = widen(before, start, end, kept[0])
         return wider, warnings
 
-    return correct(montage, edits, longer), kept[0]
+    result = correct(montage, edits, longer)
+    return replace(result, montage=complete(result.montage)), kept[0]
 
 
 def _notes(result, more=()):

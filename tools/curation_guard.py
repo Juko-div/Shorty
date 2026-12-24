@@ -50,8 +50,8 @@ WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
 
 
 def _diagnose_extras(clip, clip_index, words, folder):
-    """Sons et couleur demandés par le plan."""
-    if clip.get("sfx") is None and clip.get("color") is None:
+    """Sons, couleur et cadres demandés par le plan."""
+    if all(clip.get(field) is None for field in ("sfx", "color", "windows")):
         return []
     from tools.decide.extras import problems
 

@@ -21,6 +21,7 @@ from tools.subtitles import format_ass_time
 
 FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 GROUPING = {"words": 4, "letters": 24, "pause": 0.5, "hold": 0.4}
+IN_WINDOW = {"words": 6, "line": 3}  # Shorter lines keep the text inside the shape.
 SIDE = 0.07  # Part of the width kept free on each side.
 
 
@@ -102,10 +103,13 @@ class Scene:
     color: str
     accent: str
     font: Font
+    line: int = None             # Most words on one line, chosen by the author.
+    limit: int = None            # Most words on one line in a window. It only shortens the lines of a style.
+    room: float = None           # Width that the text can take.
 
-    @property
-    def room(self):
-        return self.width * (1 - 2 * SIDE)
+    def across(self, usual=100):
+        """Most words on one line, for a style that usually writes `usual` of them."""
+        return self.line or min(usual, self.limit or usual)
 
     def fitted(self, text, size):
         """The size, reduced when the text would leave the picture."""
@@ -117,22 +121,28 @@ class Scene:
         return max(margin, min(self.position * self.height - height / 2, self.height - margin - height))
 
 
-def grouped(words, rules, duration):
-    """Words said together. A group stays until the next one, or a little after its last word."""
+def grouped(words, rules, duration, areas=()):
+    """Words said together. A group stays until the next one, or a little after its last word. It never crosses a new framing."""
     found = []
     for word in words:
         last = found[-1] if found else None
         full = last and not (word.strong and last[-1].strong) and (  # Strong words that follow each other stay together.
-            len(last) >= rules["words"] or sum(len(item.text) + 1 for item in last) + len(word.text) > rules["letters"])
-        if (last is None or full or word.segment != last[-1].segment or word.start - last[-1].end > rules["pause"]
+            len(last) >= (rules["in_window"] if _area(areas, word.start) else rules["words"]) or sum(len(item.text) + 1 for item in last) + len(word.text) > rules["letters"])
+        if (last is None or full or word.segment != last[-1].segment or _area(areas, word.start) != _area(areas, last[-1].start) or word.start - last[-1].end > rules["pause"]
                 or last[-1].text[-1:] in ".!?…"):
             found.append([])
         found[-1].append(word)
     for index, group in enumerate(found):
         following = found[index + 1][0].start if index + 1 < len(found) else duration
-        end = min(duration, following, group[-1].end + rules["hold"])
+        limits = [edge for area in areas for edge in area[:2] if edge > group[-1].start]
+        end = min(duration, following, group[-1].end + rules["hold"], *limits)
         if group[0].start < end:
             yield tuple(group), group[0].start, end
+
+
+def _area(areas, time):
+    """The last window shown at this moment, as (start, end, window)."""
+    return next((area for area in reversed(areas) if area[0] <= time + 0.001 < area[1]), None)
 
 
 def _color(value):
@@ -141,6 +151,7 @@ def _color(value):
 
 def lines(scene, size, most, text=lambda word: word.text, space=0.28):
     """Place words in centred lines of `most` words. Return (word, text, x, y, size), with the real width last."""
+    most = scene.across(most)
     rows = [scene.words[index:index + most] for index in range(0, len(scene.words), most)]
     widest = max(scene.font.width(" ".join(map(text, row)), size) + size * space * len(row) * 0.3 for row in rows)
     size = min(size, size * scene.room / widest)
@@ -182,8 +193,8 @@ def _line(piece, used):
             f"{{{tags}}}{text}")
 
 
-def write(file, effect, words, size, duration):
-    """Write the subtitle file of an animated style."""
+def write(file, effect, words, size, duration, areas=()):
+    """Write the subtitle file of an animated style. `areas` are the windows of the clip: the text follows them."""
     style = import_module(f"{__name__}.{effect.style}")
     used, (width, height), strong = font(tuple(style.FONT)), size, set(effect.strong)
     words = [replace(word, strong=word.id in strong) for word in words]
@@ -194,9 +205,15 @@ def write(file, effect, words, size, duration):
              " MarginR, MarginV, Encoding",
              f"Style: Animated,{used.name},100,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1",
              "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
-    for group, start, end in grouped(words, {**GROUPING, **getattr(style, "GROUP", {})}, duration):
-        scene = Scene(group, start, end, width, height, effect.position or style.POSITION, effect.size,
-                      effect.color or style.COLOR, effect.accent or style.ACCENT, used)
+    rules = {**GROUPING, **getattr(style, "GROUP", {})}
+    rules["words"] = effect.words or rules["words"]
+    rules["in_window"] = effect.words or min(rules["words"], IN_WINDOW["words"])
+    for group, start, end in grouped(words, rules, duration, areas):
+        area = _area(areas, group[0].start)
+        window, room = area and area[2], width * (1 - 2 * SIDE)
+        scene = Scene(group, start, end, width, height, effect.position or (window.captions if window else style.POSITION),
+                      effect.size, effect.color or style.COLOR, effect.accent or style.ACCENT, used,
+                      effect.line, IN_WINDOW["line"] if window else None, min(room, window.room) if window else room)
         for piece in style.draw(scene):
             if piece.start < piece.end:
                 shown = [_halo(piece), piece] if piece.halo and not piece.box else [piece]

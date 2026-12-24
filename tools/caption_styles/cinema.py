@@ -13,7 +13,7 @@ def draw(scene):
     size, space = scene.width * 0.105 * scene.scale, 0.24
     for word in scene.words:
         wide = fonts[word.strong].width(word.text, size)
-        if not rows or sum(item[1] for item in rows[-1]) + wide + size * space * len(rows[-1]) > scene.room * 0.86:
+        if not rows or len(rows[-1]) == scene.across() or sum(item[1] for item in rows[-1]) + wide + size * space * len(rows[-1]) > scene.room * 0.86:
             rows.append([])
         rows[-1].append((word, wide))
     longest = max(sum(item[1] for item in row) + size * space * (len(row) - 1) for row in rows)

@@ -58,6 +58,12 @@ class Graph:
             self.picture("[0:v]setpts=PTS-STARTPTS", "v_pts")
         return self.video
 
+    def original(self):
+        """Picture of the source before any framing, with the same clock."""
+        result = self.label("original")
+        self.add(f"[0:v]setpts=PTS-STARTPTS{result}")
+        return result
+
     def add(self, filters):
         """Add picture filters that already name their streams."""
         self._picture.append(filters)

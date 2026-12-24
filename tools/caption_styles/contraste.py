@@ -11,7 +11,7 @@ SLIDE = r"\alpha&HFF&\t(0,160,\alpha&H00&)"
 def draw(scene):
     rows = []
     for word in scene.words:
-        if not rows or word.strong != rows[-1][-1].strong or (not word.strong and len(rows[-1]) == 3):
+        if not rows or word.strong != rows[-1][-1].strong or (not word.strong and len(rows[-1]) == scene.across(3)):
             rows.append([])
         rows[-1].append(word)
     placed = []

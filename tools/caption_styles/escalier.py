@@ -26,11 +26,14 @@ def draw(scene):
 
 def _steps(scene):
     """One row for the strong words that follow each other, one for the ordinary words between them."""
-    rows, kinds = [], [strong for strong, _ in groupby(scene.words, key=lambda word: word.strong)]
-    asked = STEP * scene.width * scene.scale * sum(LARGE if strong else SMALL for strong in kinds)
-    scale = scene.scale * min(1.0, scene.height * TALLEST / asked)
+    rows, lines = [], []
     for strong, words in groupby(scene.words, key=lambda word: word.strong):
         words = list(words)
+        most = scene.across(len(words))
+        lines += [(strong, words[index:index + most]) for index in range(0, len(words), most)]
+    asked = STEP * scene.width * scene.scale * sum(LARGE if strong else SMALL for strong, _ in lines)
+    scale = scene.scale * min(1.0, scene.height * TALLEST / asked)
+    for strong, words in lines:
         size = scene.fitted(" ".join(word.text for word in words), scene.width * scale * (LARGE if strong else SMALL))
         wide = [scene.font.width(word.text, size) for word in words]
         rows.append((words, size, wide, sum(wide) + size * SPACE * (len(words) - 1)))

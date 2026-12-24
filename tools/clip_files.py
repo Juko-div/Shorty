@@ -15,6 +15,7 @@ from tools.editorial_plan import COMPOSED_CAPTION_STYLES, EDITORIAL_STYLES, KINE
 from tools.engine.capabilities import node, thaw
 from tools.engine.errors import EngineError
 from tools.engine.montage import Montage
+from tools.engine.windows import WINDOWS
 from tools.money_sfx import DEFAULT_CHA_CHING_PATH
 from tools.subtitles import generate_subtitles_ass
 from tools.title import create_title_overlay
@@ -184,7 +185,9 @@ def _animated(item, montage, file):
     timed = zip(said(montage.words, montage.start, montage.end), _clip_words(montage, item.masked))
     words = [caption_styles.Word(word["id"], found["word"], found["start"], found["end"], segment=word.get("segment"))
              for word, found in timed]
-    caption_styles.write(file, item, words, canvas(item.layout), montage.duration)
+    areas = [(start, end, WINDOWS[frame.shape]) for frame in montage.nodes if frame.type == "frame.window"
+             for start, end in frame.during or ((0.0, montage.duration),)]
+    caption_styles.write(file, item, words, canvas(item.layout), montage.duration, areas)
     return node("captions.ass", files=[str(file.resolve())], fonts=_fonts(), hidden=item.hidden)
 
 

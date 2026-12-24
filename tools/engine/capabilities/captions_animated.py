@@ -22,8 +22,10 @@ class AnimatedCaptions:
     """Animated captions, a few words at a time. They come from the words of the montage and follow the cut."""
     style: CaptionStyle("Name of a style.")
     layout: LAYOUT = "full"
-    position: Number(0.05, 0.95, help="Height of the middle of the text: 0 is the top, 1 the bottom. By default that of the style.") = None
+    position: Number(0.05, 0.95, help="Height of the middle of the text: 0 is the top, 1 the bottom. By default that of the window, or of the style.") = None
     size: Number(0.4, 2.0, help="1 is the size of the style. The text always stays inside the picture.") = 1.0
+    line: Number(1, 8, whole=True, help="Most words on one line. By default that of the style, never more than 3 in a window.") = None
+    words: Number(1, 12, whole=True, help="Most words shown together. By default that of the style, never more than 6 in a window.") = None
     color: Colour("Colour of the text. By default that of the style.") = None
     accent: Colour("Colour of the words that stand out. By default that of the style.") = None
     strong: Several(WordId(), help="Words that stand out. By default the style decides.") = ()

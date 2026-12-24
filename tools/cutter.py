@@ -15,7 +15,7 @@ from tools.decide import captions, dressing, extras, framing, sound
 from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine import caption_styles
-from tools.engine.windows import WINDOWS
+from tools.decide.windows import complete
 from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
@@ -66,6 +66,7 @@ def cut_and_reframe(
     preserve_illustrations: bool = False,
     sfx: Optional[list] = None,
     color: Optional[dict] = None,
+    windows: Optional[list] = None,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -145,7 +146,7 @@ def cut_and_reframe(
     flash_file = final_output.with_name(f".{final_output.stem}.{render_id}.part.rgba")
     has_words = bool(transcript_path) and Path(transcript_path).is_file()
     words, language, longer = (), None, end_time - start_time < duration
-    listened = has_words and (bleep or money_sfx or sfx or (enable_subtitles and sub_template != "none"))
+    listened = has_words and (bleep or money_sfx or sfx or windows or (enable_subtitles and sub_template != "none"))
     if listened:
         words, language = heard(transcript_path, start_time, end_time)
         if longer:  # A very short cut is lengthened. What is said after it stays out.
@@ -162,7 +163,7 @@ def cut_and_reframe(
         print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
         # Habillage
-        nodes += [*dressing.colour(exposure, sharpen, video_filter), *extras.colors(color)]
+        nodes += [*extras.windows(windows, words, start_time, duration), *dressing.colour(exposure, sharpen, video_filter), *extras.colors(color)]
         clip = Montage(str(v_path.resolve()), start_time, duration, tuple(nodes), encoder=encoder, fps=meta.get("fps"),
                        words=words, language=language)
         opened = dressing.opening(intro, clip, mode, flash_file)
@@ -177,8 +178,7 @@ def cut_and_reframe(
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template in caption_styles.names() and has_words:
-            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals,
-                              **({"position": WINDOWS[mode].captions, "size": WINDOWS[mode].text} if mode in WINDOWS else {})))
+            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals))
         elif enable_subtitles and sub_template != "none" and has_words:
             nodes.append(captions.written(
                 words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,
@@ -199,10 +199,10 @@ def cut_and_reframe(
         campaign = edit_plan and edit_plan.get("montage_version")
         analysed = longer or edit_plan or editorial_plan or scanned or strategy not in framing.FIXED
         margin = 0.0 if analysed else MARGIN if listened else float("inf")
-        montage = replace(
+        montage = complete(replace(
             clip, nodes=tuple(nodes), captions=drawn, output_fps=meta.get("fps") if campaign else None,
             planned=bool(edit_plan), known=(max(0.0, min(start_time, start_time - margin)),
-                                            max(start_time + duration, min(end_time + margin, meta.get("duration") or 0))))
+                                            max(start_time + duration, min(end_time + margin, meta.get("duration") or 0)))))
         render(montage, final_output, DEFAULT_TEMP_DIR, keep_intermediates)
     finally:
         flash_file.unlink(missing_ok=True)
