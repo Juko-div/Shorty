@@ -18,8 +18,11 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 9 | Étalonnage avancé et LUT | À écrire dans sa fiche | À faire |
 | 10 | SFX : trouver, placer et fondre les sons | L'utilisateur valide à l'écoute | À faire |
 | 11 | B-roll et motion graphics | À écrire dans sa fiche | À faire |
+| 13 | [L'application Shorty](chantiers/13-application.md) | Une vraie campagne faite depuis l'application | À faire |
 
 Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md).
+
+Chantier 13 : fiche validée le 24 décembre 2026. Son essai (étape 0) se fait sur la branche `c13-application`, pendant la pause du chantier 8. Sa place dans l'ordre se décide après l'essai.
 
 ## Où trouver le reste
 
