@@ -1,8 +1,8 @@
 """Phrase courte en capitales. Le mot prononcé grossit avec un léger rebond et change de couleur."""
-from . import Piece, lines
+from . import CREAM, Piece, lines
 
 FONT = ("Montserrat-Black.ttf",)
-COLOR, ACCENT = "#FFFFFF", "#FFD60A"
+COLOR, ACCENT = CREAM, "#FFD60A"
 POSITION = 0.68
 GROUP = {"words": 4, "letters": 22, "pause": 0.4, "hold": 0.3}
 

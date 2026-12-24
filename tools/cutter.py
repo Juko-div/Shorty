@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Optional, List
 
 from tools.boundary import load_all_words, snap_short_boundaries
-from tools.decide import captions, dressing, extras, framing, sound
+from tools.decide import captions, dressing, extras, framing, sound, sound_design
 from tools.decide.words import MARGIN, heard
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine import caption_styles
-from tools.decide.windows import complete
+from tools.decide.picture import complete
 from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
@@ -64,9 +64,10 @@ def cut_and_reframe(
     text_sfx: str = "none",
     framing_focus: Optional[str] = None,
     preserve_illustrations: bool = False,
-    sfx: Optional[list] = None,
+    sfx: Optional[list | str] = None,
     color: Optional[dict] = None,
     windows: Optional[list] = None,
+    caption_choices: Optional[dict] = None,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -74,6 +75,8 @@ def cut_and_reframe(
     """
     if podcast_sfx and not is_podcast:
         raise ValueError("Les effets audio podcast nécessitent le mode podcast.")
+    if caption_choices and sub_template not in caption_styles.names():
+        raise ValueError(f"« captions » règle les styles animés : {', '.join(caption_styles.names())}. « {sub_template} » n'en est pas un.")
     v_path = Path(video_path)
     if editorial_plan is not None:
         from tools.editorial_plan import validate_caption_plan
@@ -178,7 +181,8 @@ def cut_and_reframe(
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template in caption_styles.names() and has_words:
-            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals))
+            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals,
+                              **extras.captions(caption_choices, words, start_time, duration)))
         elif enable_subtitles and sub_template != "none" and has_words:
             nodes.append(captions.written(
                 words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,
@@ -194,7 +198,12 @@ def cut_and_reframe(
         nodes += sound.accents(
             visible, words, start_time, duration, intro=intro if opened else "none", intro_sound=intro_sound, text_sfx=text_sfx,
             title=bool(titled), podcast=podcast_sfx and intro == "none" and text_sfx == "none", edit_plan=edit_plan)
-        nodes += extras.sfx(sfx, words, start_time, duration)
+        if sfx == "auto":
+            picture = replace(clip, nodes=tuple(nodes))
+            strong = {name for item in nodes if item.type == "captions.animated" for name in item.strong}
+            nodes += sound_design.design(words, strong, sound_design.shots(picture, sound_design.cuts(picture)), start_time, duration)
+        else:
+            nodes += extras.sfx(sfx, words, start_time, duration)
 
         campaign = edit_plan and edit_plan.get("montage_version")
         analysed = longer or edit_plan or editorial_plan or scanned or strategy not in framing.FIXED

@@ -192,23 +192,27 @@ Le flash utilise [MODNet](https://huggingface.co/Xenova/modnet/blob/main/onnx/mo
 - `--text-sfx keyboard` accompagne le titre ou les sous-titres ajoutés par Shorty. Deux accents maximum, espacés de quatre secondes minimum. Le son de l’ouverture est prioritaire pendant toute la transition. Alternatives disponibles avec `click`, `pop`, `tick`. Les options actives remplacent le préréglage `--podcast-sfx` pour éviter les doublons.
 - [Interface Sounds](https://kenney.nl/assets/interface-sounds) de Kenney, [miroir WAV](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49), [licence CC0](assets/audio/kenney/LICENSE.txt). Trois sons de ce pack sont gardés. Cette licence ne couvre qu’eux. Le glitch, le clavier et le déclencheur proviennent du stock préexistant.
 
-#### Son sur un mot et couleur
+#### Sous-titres animés, sons, couleur et cadres
 
-Rien n'est ajouté sans demande. Quand l'utilisateur ou le brief en demande, écrire dans le clip du plan :
+Pour choisir quoi mettre et où, suivre le skill `.agents/skills/shorty-habillage`. Rien n'est ajouté sans demande. Quand l'utilisateur ou le brief en demande, écrire dans le clip du plan :
 
 ~~~json
 "sfx": [{"sound": "cha_ching", "at": 512.3, "word": "dollars"}],
 "color": {"look": "warm"},
-"windows": [{"shape": "window_keyhole", "from": 512.3, "until": 514.0}]
+"windows": [{"shape": "window_keyhole", "from": 512.3, "until": 514.0}],
+"captions": {"size": 1.1, "strong": [{"at": 512.3, "word": "dollars"}]}
 ~~~
 
+- `captions` règle un style animé : `position`, `size`, `line`, `words`, `color`, `accent` et `strong`, les mots mis en valeur. `shorty.py effects captions.animated` liste les styles. Sans `position`, Shorty repère la personne dans l'image cadrée et garde le texte hors du visage, ou de toute la personne selon le style.
+- `"sfx": "auto"` laisse Shorty placer les sons : ouverture, clics sur les premiers mots, changements de plan, mots forts. Chaque son devient un effet ordinaire, à corriger avec `clip edit`.
+- Dans `color`, `"tone": "auto"` mesure l'image, adoucit les blancs et assombrit un peu pour que le texte crème ressorte. Une image déjà sombre ne change pas. Pour l'imposer : `"tone": {"darken": 0.2, "lights": 0.8}`.
 - La bibliothèque a été vidée à la demande de l’utilisateur. Il reste les sons dont les effets ont besoin. Pour en ajouter, déposer les fichiers dans `assets/audio/` puis lancer `scripts/sounds.py update`.
 - `shorty.py sounds money` cherche un son par nom ou par usage. L'attaque du son tombe sur le mot, même si le fichier commence par un silence ou une montée.
 - `at` est en secondes de la vidéo source, comme `start` et `end`. `word` est facultatif : il vérifie que le bon mot est visé. `volume`, en décibels, et `length`, en secondes, le sont aussi.
 - `color` accepte une ambiance, `natural`, `warm` ou `cinema`, et les réglages `contrast`, `saturation`, `warmth` et `teal_orange`. `lut` applique une table de couleurs `.cube`, cherchée à côté du plan puis depuis le dépôt, dosée par `lut_strength`. Un profil de campagne peut aussi porter `color`, pour les clips qui n'en ont pas.
 - `windows` change de cadre pendant un moment du clip, puis le cadrage normal revient. Une à trois secondes, sur une bascule de l'histoire : une révélation, un échange, une chute. `from` et `until` se calent sur les mots les plus proches. `window_stack3` demande un moment où les deux personnes sont à l'image, sinon la même tête apparaît trois fois.
 - Peu de sons, sur les mots qui comptent. Écouter le résultat avec `clip preview CLIP.mp4 --excerpt DEBUT DUREE`.
-- Sur un clip déjà rendu, les mêmes effets sont `audio.sfx`, `image.color` et `image.lut`, voir l'étape 7.
+- Sur un clip déjà rendu, les mêmes effets sont `audio.sfx`, `image.color`, `image.lut` et `image.tone`, voir l'étape 7.
 
 ### 6. Auditer, reprendre et livrer
 

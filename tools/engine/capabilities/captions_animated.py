@@ -5,7 +5,7 @@ from .captions_ass import HIDDEN
 from .captions_written import LAYOUT
 from ..caption_styles import CaptionStyle
 from ..errors import EngineError
-from ..settings import Flag, Number, Several, Text, WordId
+from ..settings import Flag, Number, Prepared, Several, Text, WordId
 
 
 class Colour(Text):
@@ -22,7 +22,7 @@ class AnimatedCaptions:
     """Animated captions, a few words at a time. They come from the words of the montage and follow the cut."""
     style: CaptionStyle("Name of a style.")
     layout: LAYOUT = "full"
-    position: Number(0.05, 0.95, help="Height of the middle of the text: 0 is the top, 1 the bottom. By default that of the window, or of the style.") = None
+    position: Number(0.05, 0.95, help="Height of the middle of the text: 0 is the top, 1 the bottom. Leave it out: Shorty keeps the text off the person or the face.") = None
     size: Number(0.4, 2.0, help="1 is the size of the style. The text always stays inside the picture.") = 1.0
     line: Number(1, 8, whole=True, help="Most words on one line. By default that of the style, never more than 3 in a window.") = None
     words: Number(1, 12, whole=True, help="Most words shown together. By default that of the style, never more than 6 in a window.") = None
@@ -31,6 +31,8 @@ class AnimatedCaptions:
     strong: Several(WordId(), help="Words that stand out. By default the style decides.") = ()
     masked: Flag("Hide swear words behind stars.") = False
     hidden: HIDDEN = ()
+    subject: Prepared("Where the person stands, in seconds of the source.") = ()
+    framed: Prepared("The framing seen when `subject` was measured.") = None
 
     def arrange(self, clock):  # A cut that removes every strong word keeps the captions.
         return self

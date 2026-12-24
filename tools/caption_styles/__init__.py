@@ -3,9 +3,11 @@
 A style is one file of this folder. Its first line describes it. It defines:
 - FONT: font files of assets/fonts, by order of preference;
 - COLOR and ACCENT: #RRGGBB;
-- POSITION: height of the middle of the text, from 0 to 1;
+- POSITION: usual height of the middle of the text, from 0 to 1. `position(words)` when it depends on them;
+- AVOID: what the text never covers, "face" by default or "person". The whole block moves when needed;
 - GROUP: changes to GROUPING, when needed;
 - draw(scene): yield the Pieces of one group of words. `lines` places them in centred lines.
+  Everything is placed around scene.centre, inside scene.room, at the height given by scene.top.
 """
 import re
 import struct
@@ -16,6 +18,7 @@ from pathlib import Path
 
 from PIL import ImageFont
 
+from tools.caption_placement import Seen, clear
 from tools.engine.errors import EngineError
 from tools.subtitles import format_ass_time
 
@@ -23,6 +26,7 @@ FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 GROUPING = {"words": 4, "letters": 24, "pause": 0.5, "hold": 0.4}
 IN_WINDOW = {"words": 6, "line": 3}  # Shorter lines keep the text inside the shape.
 SIDE = 0.07  # Part of the width kept free on each side.
+CREAM, RED = "#EDDFD0", "#B32016"  # Measured on the reference clips. Pure white is too hard.
 
 
 class Font:
@@ -106,6 +110,9 @@ class Scene:
     line: int = None             # Most words on one line, chosen by the author.
     limit: int = None            # Most words on one line in a window. It only shortens the lines of a style.
     room: float = None           # Width that the text can take.
+    centre: float = None         # Middle of that width, in pixels.
+    number: int = 0              # Rank of the group in the clip, to vary the moves.
+    beside: tuple = None         # (left, right, middle, chin): free width on each side of the head, and its heights.
 
     def across(self, usual=100):
         """Most words on one line, for a style that usually writes `usual` of them."""
@@ -158,7 +165,7 @@ def lines(scene, size, most, text=lambda word: word.text, space=0.28):
     top, placed = scene.top(len(rows) * size * 1.12), []
     for number, row in enumerate(rows):
         wide = [scene.font.width(text(word), size) for word in row]
-        left = (scene.width - sum(wide) - size * space * (len(row) - 1)) / 2
+        left = scene.centre - (sum(wide) + size * space * (len(row) - 1)) / 2
         for word, width in zip(row, wide):
             placed.append((word, text(word), left + width / 2, top + size * 1.12 * (number + 0.5), size, width))
             left += width + size * space
@@ -193,8 +200,11 @@ def _line(piece, used):
             f"{{{tags}}}{text}")
 
 
-def write(file, effect, words, size, duration, areas=()):
-    """Write the subtitle file of an animated style. `areas` are the windows of the clip: the text follows them."""
+def write(file, effect, words, size, duration, areas=(), subject=()):
+    """Write the subtitle file of an animated style. `areas` are the windows of the clip: the text follows them.
+
+    `subject` is what the picture shows, as (seconds of the clip, face, bands): the text stays off it.
+    """
     style = import_module(f"{__name__}.{effect.style}")
     used, (width, height), strong = font(tuple(style.FONT)), size, set(effect.strong)
     words = [replace(word, strong=word.id in strong) for word in words]
@@ -208,13 +218,21 @@ def write(file, effect, words, size, duration, areas=()):
     rules = {**GROUPING, **getattr(style, "GROUP", {})}
     rules["words"] = effect.words or rules["words"]
     rules["in_window"] = effect.words or min(rules["words"], IN_WINDOW["words"])
-    for group, start, end in grouped(words, rules, duration, areas):
+    last = None
+    for number, (group, start, end) in enumerate(grouped(words, rules, duration, areas)):
         area = _area(areas, group[0].start)
         window, room = area and area[2], width * (1 - 2 * SIDE)
-        scene = Scene(group, start, end, width, height, effect.position or (window.captions if window else style.POSITION),
+        usual = style.position(group) if hasattr(style, "position") else style.POSITION
+        seen = Seen(subject, start, end, width, height)
+        scene = Scene(group, start, end, width, height, effect.position or (window.captions if window else usual),
                       effect.size, effect.color or style.COLOR, effect.accent or style.ACCENT, used,
-                      effect.line, IN_WINDOW["line"] if window else None, min(room, window.room) if window else room)
-        for piece in style.draw(scene):
+                      effect.line, IN_WINDOW["line"] if window else None, min(room, window.room) if window else room,
+                      width / 2, number, seen.beside)
+        if effect.position:
+            pieces = list(style.draw(scene))
+        else:
+            pieces, last = clear(style, scene, seen, last)
+        for piece in pieces:
             if piece.start < piece.end:
                 shown = [_halo(piece), piece] if piece.halo and not piece.box else [piece]
                 text += [_line(item, used) for item in shown]

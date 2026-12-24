@@ -56,7 +56,7 @@ def _prepared(montage, folder, name, files):
             nodes.append(_with_title(item, files[-1]))
         elif item.type == "audio.bleep":
             nodes.append(replace(item, files=tuple(str(path) for path in bleep_files(item.intervals, item.sound))))
-        elif item.type in ("image.color", "image.lut"):
+        elif item.type in ("image.color", "image.lut", "image.tone"):
             nodes.append(replace(item, matrix=_matrix(placed.source)))
         elif item.type == "audio.money" and not item.file:
             nodes.append(replace(item, file=str(DEFAULT_CHA_CHING_PATH.resolve())))
@@ -187,7 +187,8 @@ def _animated(item, montage, file):
              for word, found in timed]
     areas = [(start, end, WINDOWS[frame.shape]) for frame in montage.nodes if frame.type == "frame.window"
              for start, end in frame.during or ((0.0, montage.duration),)]
-    caption_styles.write(file, item, words, canvas(item.layout), montage.duration, areas)
+    subject = [(time - montage.start, face, bands) for time, face, bands in item.subject]
+    caption_styles.write(file, item, words, canvas(item.layout), montage.duration, areas, subject)
     return node("captions.ass", files=[str(file.resolve())], fonts=_fonts(), hidden=item.hidden)
 
 

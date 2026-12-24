@@ -24,20 +24,22 @@ class CampaignBatch:
     podcast: bool
 
     def _extras(self, clip):
-        """Sounds, colours and windows of the plan. The colour of the campaign serves the clips that have none."""
-        from tools.decide.extras import read_color, read_sfx, read_windows
+        """Sounds, colours, windows and caption choices of the plan. The colour of the campaign serves the clips that have none."""
+        from tools.decide.extras import read_captions, read_color, read_sfx, read_windows
 
         found, color = {}, clip.get("color")
         if clip.get("sfx"):
             found["sfx"] = read_sfx(clip["sfx"], float(clip["start"]), float(clip["end"]))
         if clip.get("windows"):
             found["windows"] = read_windows(clip["windows"], float(clip["start"]), float(clip["end"]))
+        if clip.get("captions"):
+            found["caption_choices"] = read_captions(clip["captions"], float(clip["start"]), float(clip["end"]))
         if color is None:
             color = self.profile.get("color")
         if color is not None:
             found["color"] = read_color(color, Path(self.profile.get("_file_path") or "").parent)
         if found and "duo_revision" in clip:
-            raise ValueError("« sfx », « color » et « windows » ne sont pas pris en charge par une révision duo.")
+            raise ValueError("« sfx », « color », « windows » et « captions » ne sont pas pris en charge par une révision duo.")
         return found
 
     def resolve(self, clip, title, *, directory=None, destination=None):

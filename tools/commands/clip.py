@@ -15,7 +15,7 @@ from filelock import FileLock
 
 from config import DEFAULT_TEMP_DIR
 from tools.decide.widen import widen
-from tools.decide.windows import complete
+from tools.decide.picture import complete
 from tools.engine.capabilities import files_of
 from tools.engine.corrections import correct, named, settings_of
 from tools.engine.errors import EngineError

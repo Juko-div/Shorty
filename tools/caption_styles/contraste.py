@@ -1,9 +1,9 @@
 """Editorial réécrit : texte droit et gras, puis le mot fort en grand dans une police dessinée, avec une glissade."""
-from . import Piece, font
+from . import CREAM, RED, Piece, font
 
 FONT, DRAWN = ("Roboto-Bold.ttf",), ("RelationshipOfMelodrame.ttf",)
-COLOR, ACCENT = "#FFFFFF", "#FF3B30"
-POSITION = 0.6
+COLOR, ACCENT = CREAM, RED
+POSITION, AVOID = 0.6, "person"
 GROUP = {"words": 5, "letters": 26, "pause": 0.45, "hold": 0.45}
 SLIDE = r"\alpha&HFF&\t(0,160,\alpha&H00&)"
 
@@ -24,7 +24,7 @@ def draw(scene):
     top = scene.top(sum(item[4] for item in placed) * shrink)
     for row, used, size, wide, tall in placed:
         size, wide, tall = size * shrink, wide * shrink, tall * shrink
-        left = (scene.width - wide) / 2
+        left = scene.centre - wide / 2
         for word in row:
             width = used.width(word.text, size)
             x, y = left + width / 2, top + tall / 2

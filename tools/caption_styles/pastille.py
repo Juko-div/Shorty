@@ -1,8 +1,8 @@
 """Phrase courte. Un fond de couleur glisse d'un mot à l'autre avec la voix."""
-from . import Piece, lines
+from . import CREAM, Piece, lines
 
 FONT = ("Inter-Bold.ttf",)
-COLOR, ACCENT = "#FFFFFF", "#7C3AED"
+COLOR, ACCENT = CREAM, "#7C3AED"
 POSITION = 0.68
 GROUP = {"words": 4, "letters": 24, "pause": 0.45, "hold": 0.3}
 SLIDE = 90  # Milliseconds.

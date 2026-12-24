@@ -1,9 +1,9 @@
 """Phrase calme en lettres fines, chaque mot apparaît lentement dans un flou. Les mots forts sont en italique."""
-from . import Piece, font
+from . import CREAM, Piece, font
 
 FONT, ITALIC = ("InstrumentSerif-Regular.ttf",), ("InstrumentSerif-Italic.ttf",)
-COLOR, ACCENT = "#FFFFFF", "#F4D9A6"
-POSITION = 0.72
+COLOR, ACCENT = CREAM, "#F4D9A6"
+POSITION, AVOID = 0.72, "person"
 GROUP = {"words": 7, "letters": 34, "pause": 0.7, "hold": 0.9}
 ARRIVE = r"\blur16\alpha&HFF&\t(0,450,0.7,\blur0\alpha&H00&)"
 
@@ -20,7 +20,7 @@ def draw(scene):
     ratio = min(1.0, scene.room / longest, scene.height * 0.7 / (len(rows) * size * 1.02))
     size, top = size * ratio, scene.top(len(rows) * size * ratio * 1.02)
     for number, row in enumerate(rows):
-        left = (scene.width - sum(item[1] for item in row) * ratio - size * space * (len(row) - 1)) / 2
+        left = scene.centre - (sum(item[1] for item in row) * ratio + size * space * (len(row) - 1)) / 2
         for word, wide in row:
             yield Piece(word.text, left + wide * ratio / 2, top + size * 1.02 * (number + 0.5), size, word.start, scene.end,
                         scene.accent if word.strong else scene.color, ARRIVE, font=fonts[word.strong])

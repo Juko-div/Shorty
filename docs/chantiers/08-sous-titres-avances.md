@@ -37,6 +37,13 @@ Les fichiers en 16:9, 4:3 et 4:5 feront un petit chantier séparé, juste après
 
 4. **Quinze cadres**, demandés par l'utilisateur en cours de chantier d'après une publication de @harrisonniap. L'image passe dans une forme posée sur un fond noir vertical. Un seul effet, `frame.window`, et un seul catalogue, `tools/engine/windows.py`. Les cadres sont dessinés par Shorty, aucun fichier du pack d'origine n'est utilisé. Un cadre dure tout le clip, ou seulement des moments ancrés aux mots : champ `windows` du plan, ou `frame.window` avec `clip edit`. Les sous-titres suivent le cadre, et l'auteur peut imposer la hauteur, la taille, `line` et `words`. Non vérifiés : campagne avec `framing_focus`, anciens styles de sous-titres dans ces cadres.
 
+5. **Texte hors de la personne, sons et lumière**, demandés par l'utilisateur le 24 décembre 2026, à la voix, après étude de ses références Instagram. Cet ajout avance une partie des chantiers sur la couleur et les sons.
+   - Shorty repère le visage et la silhouette dans l'image cadrée, puis place chaque groupe de mots. Chaque style dit ce qu'il évite : le visage ou toute la personne. La hauteur donnée par l'auteur est toujours respectée.
+   - `"sfx": "auto"` place les sons selon des règles écrites en tête de `tools/decide/sound_design.py`. Le résultat est fait d'effets ordinaires, modifiables un par un.
+   - `image.tone` calme une image trop claire pour que le texte crème `#EDDFD0`, mesuré sur la référence, ressorte.
+   - Motion devient `titre`, Spatial devient `cotes`, Kinetic (`pile`) est refait, `net` reprend les sous-titres simples de la référence. Le champ `captions` du plan règle le style dès le premier rendu.
+   - Le skill `.agents/skills/shorty-habillage` dit quoi choisir et comment vérifier.
+
 ## Styles proposés
 
 | Style | Ce qu'on voit |

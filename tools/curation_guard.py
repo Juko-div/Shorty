@@ -51,10 +51,10 @@ WARNING_CODES = TRANSCRIPT_REVIEW_CODES | {
 
 def _diagnose_extras(clip, clip_index, words, folder):
     """Sons, couleur et cadres demandés par le plan."""
-    if all(clip.get(field) is None for field in ("sfx", "color", "windows")):
-        return []
-    from tools.decide.extras import problems
+    from tools.decide.extras import FIELDS, problems
 
+    if all(clip.get(field) is None for field in FIELDS):
+        return []
     return [{"clip_index": clip_index, "code": f"INVALID_{field.upper()}", "field": field, "message": message}
             for field, message in problems(clip, float(clip["start"]), float(clip["end"]), words, folder)]
 
