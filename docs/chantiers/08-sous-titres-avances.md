@@ -1,6 +1,6 @@
 # Chantier 8 · Sous-titres avancés et effets de texte
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 24 décembre 2026, avec les trois ajouts ci-dessous et le choix A.
 
 ## But
 
@@ -27,6 +27,14 @@ Mesuré le 23 décembre 2026 sur un extrait de 3 s de la campagne Caylus, un ess
 | 5 · Effets de texte | Les mêmes animations servent au titre et à un mot isolé, choisi par l'IA |
 | 6 · Tri | Les doublons disparaissent des listes. Leurs anciens noms marchent encore dans les campagnes existantes. Informations fausses de `templates` corrigées, police du style `simple` et trait d'union du titre réglés |
 
+## Ajouts validés le 24 décembre 2026
+
+1. **Trois niveaux.** Un style prêt à l'emploi ; un style où l'IA dirige chaque mot ; une scène libre que l'IA programme à partir du transcript. Dans les trois cas, les temps sont ancrés aux mots.
+2. **Dessin par Chrome pour les styles avancés**, en HTML et SVG sur fond transparent, sans accès à internet. Les styles simples gardent le système rapide actuel.
+3. **Style « Escalier » en priorité**, inspiré des vidéos de référence : grands mots en escalier qui passent du flou au net. Une image fixe est montrée à l'utilisateur avant toute animation.
+
+Les formats 16:9, 4:3 et 4:5 feront un petit chantier séparé, juste après celui-ci.
+
 ## Styles proposés
 
 | Style | Ce qu'on voit |
@@ -42,7 +50,7 @@ Mesuré le 23 décembre 2026 sur un extrait de 3 s de la campagne Caylus, un ess
 
 Les vidéos déposées par l'utilisateur dans `input/references_sous_titres/` passent avant cette liste.
 
-## Choix à faire par l'utilisateur
+## Choix fait par l'utilisateur : A
 
 Que faire des styles avancés actuels ?
 
