@@ -55,20 +55,61 @@ class Placement(unittest.TestCase):
         for name in caption_styles.names():
             for strong in ([], ["w3"], [word["id"] for word in WORDS]):
                 with self.subTest(style=name, strong=strong):
-                    if name == "titre" and len(strong) > 1:
+                    if name == "motion" and len(strong) > 1:
                         continue  # A full card hides the picture.
                     self.assertLessEqual(max(part for _, part in hidden(with_person(name, strong=strong), face)), 0.08)
 
     def test_some_styles_stay_off_the_whole_person(self):
         tall = 1920 / picture.ROWS
         person = [(band[0] * 1080, index * tall, band[1] * 1080, (index + 1) * tall) for index, band in enumerate(BANDS) if band]
-        for name in ("pile", "contraste", "cinema", "cotes", "escalier"):
+        for name in ("motion", "spatial", "cinema", "escalier"):
             with self.subTest(style=name):
                 self.assertLessEqual(max(part for _, part in hidden(with_person(name, strong=["w3"]), person)), 0.1)
 
     def test_words_go_on_both_sides_of_the_head(self):
-        shown = lines(with_person("cotes"))
+        shown = lines(with_person("spatial"))
         self.assertTrue(any(line[2] < 0.33 * 1080 for line in shown) and any(line[2] > 0.67 * 1080 for line in shown))
+
+    def placed(self, near, **settings):
+        """The height taken by a line of a style, for what stands in the picture."""
+        style = __import__("tools.caption_styles.net", fromlist=["FONT"])
+        word = drawing.Word("w", "hello", 0.0, 1.0)
+        scene = drawing.Scene((word,), 0.0, 1.0, 1080, 1920, 0.6, 1.0, "#FFFFFF", "#FFFFFF", drawing.font(style.FONT), room=900,
+                              centre=540, frame=(0, 0, 1080, 1920), **settings)
+        pieces, _ = caption_placement.clear(style, scene, near)
+        return min(piece.y - piece.size / 2 for piece in pieces), max(piece.y + piece.size / 2 for piece in pieces)
+
+    def test_the_title_and_the_edge_of_the_picture_are_avoided(self):
+        free = caption_placement.Seen([], 0, 1, 1080, 1920)
+        top, bottom = self.placed(free)
+        self.assertTrue(top < 0.6 * 1920 < bottom)
+        for moment, moved in (((0, 1), True), ((5, 6), False)):
+            title = caption_placement.Seen([], 0, 1, 1080, 1920, [(*moment, (0, 1000, 1080, 1300))])
+            above, under = self.placed(title)
+            self.assertEqual(above >= 1290 or under <= 1010, moved)
+        edge = caption_placement.Seen([(0.0, (), (), (), (0.3, 0.6))], 0, 1, 1080, 1920)
+        above, under = self.placed(edge)
+        self.assertFalse(above + 20 < 0.6 * 1920 < under - 20)
+
+    def test_light_letters_leave_a_white_background(self):
+        light = tuple("999999999" if 7 <= row <= 11 else "222222222" for row in range(16))
+        top, bottom = self.placed(caption_placement.Seen([(0.0, (), (), light)], 0, 1, 1080, 1920))
+        self.assertTrue(bottom <= 7 * 120 + 40 or top >= 12 * 120 - 40)
+
+    def test_text_stays_in_a_card(self):
+        card = node("frame.card", crop_size=1000)
+        for name in caption_styles.names():
+            with self.subTest(style=name):
+                clip = captioned(name, layout="card")
+                clip = replace(clip, nodes=(card, *clip.nodes[1:]))
+                self.assertTrue(all(460 <= line[3] <= 1460 and 40 <= line[2] <= 1040 for line in lines(clip)))
+
+    def test_the_light_and_the_bars_are_measured(self):
+        wide = np.zeros((480, 270, 3), np.uint8)
+        wide[160:320, :135] = 255
+        light = picture.brightness(wide)
+        self.assertEqual((light[0], light[8]), ("000000000", "999940000"))
+        self.assertEqual(picture.edges(wide), (0.333, 0.667))
 
     def test_the_author_has_the_last_word(self):
         self.assertEqual(lines(with_person("net", position=0.4)), lines(captioned("net", position=0.4)))

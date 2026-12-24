@@ -14,6 +14,13 @@ FORMAT_GUIDANCE = {
     "tv_show": "Suis la tension entre les personnages, les contrechamps et le retournement.",
     "talk_show": "Garde les relances et réactions qui font avancer l’échange.",
 }
+HOOK_AND_RETENTION = (
+    "- **Accroche** : les trois premières secondes posent l’enjeu sans l’aide du titre. On sait qui veut quoi, ou ce qui risque d’arriver. Une phrase banale comme « Let’s turn on our blinkers » ne pose rien : commence à la réplique ou au geste suivant.",
+    "- **Rétention** : toutes les cinq secondes environ, un fait nouveau arrive : information, complication, réaction ou retournement. La même phrase répétée trois fois se coupe, sauf si la répétition fait rire.",
+    "- **Fin** : la chute répond à la promesse du début, et le clip s’arrête juste après. À intérêt égal, prends la coupe la plus courte.",
+    "- **Un seul bloc** : un passage mou au milieu ne peut pas être retiré. Commence après, finis avant, ou choisis un autre moment.",
+    "- Un relecteur qui ne connaît pas la vidéo jugera chaque clip sur ses mots, avant le rendu. Il dira à quelle seconde il part.",
+)
 GENRE_CHOICES = ("auto", *FORMAT_GUIDANCE)
 NARRATIVE_GENRES = tuple(key for key in FORMAT_GUIDANCE if key != "podcast")
 

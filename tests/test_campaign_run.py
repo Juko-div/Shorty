@@ -19,11 +19,12 @@ class CampaignRun(unittest.TestCase):
                 path.side_effect = lambda *parts: Path(temporary, *parts[1:]) if parts[0] == "output" else Path(*parts)
                 with patch("tools.commands.campaign_run.load_campaign_profile", return_value=profile):
                     with patch("tools.commands.campaign_run._advance") as advance:
-                        advance.return_value = {"status": "curation_requested", "plan": "plan.json"}
-                        output = io.StringIO()
-                        with redirect_stdout(output):
-                            run_campaign(args)
-                        self.assertEqual(json.loads(output.getvalue())["status"], "awaiting_decisions")
+                        for asked in ("curation_requested", "review_requested"):
+                            advance.return_value = {"status": asked, "plan": "plan.json"}
+                            output = io.StringIO()
+                            with redirect_stdout(output):
+                                run_campaign(args)
+                            self.assertEqual(json.loads(output.getvalue())["status"], "awaiting_decisions")
 
                         args.source = None
                         args.count = None

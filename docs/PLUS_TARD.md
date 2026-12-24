@@ -27,6 +27,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | **Webcam placée ailleurs qu'en haut à gauche** | Vraie campagne du chantier 7 : jeu en haut et webcam en bas obtenus avec `frame.duo`, mais seulement par une correction après le rendu, avec un plan factice. Il faudrait pouvoir donner la zone de la webcam dans le profil ou le plan, et changer le type de cadrage d'un clip |
 | Hauteur des sous-titres | Elle dépend du style et du format. Impossible de la choisir pour éviter un visage. Vu au chantier 7 |
 | Mots coupés par Whisper | « ma'am » arrive en deux mots, « ma » et « 'am ». Et `clip edit` ne sait pas retirer un mot. Vu au chantier 7 |
+| Couleurs des sous-titres simples | Les fichiers de `captions.written` ne disent pas la norme de couleur de la vidéo : en HD, le rouge et l'orange sortent un peu faux. Corrigé pour les styles animés. Le corriger ici change des vidéos de référence |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

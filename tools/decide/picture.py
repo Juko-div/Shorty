@@ -17,6 +17,7 @@ from tools.engine.errors import EngineError
 
 RATE, MOST = 2.0, 90              # Pictures looked at: per second, and in all.
 WIDTH = 270
+SQUARES = (16, 9)                 # Lines and columns where the light is measured.
 ROWS = 24                         # The silhouette is kept as one span for each horizontal band.
 MIDDLE, LIGHTS = 0.36, 0.82       # Levels aimed at. Measured on the reference clips: middle 0.05 to 0.30, lights 0.45 to 0.90.
 DARKEST = 0.22                    # Seen on a white wall: at 0.35 it turns grey and the blacks close.
@@ -40,7 +41,8 @@ def complete(montage):
             changes[id(item)] = replace(item, darken=darken if item.darken is None else item.darken,
                                         lights=lights if item.lights is None else item.lights)
     if captions:
-        seen = tuple((round(montage.start + index * step, 3), *found) for index, found in enumerate(people(pictures)))
+        seen = tuple((round(montage.start + index * step, 3), *found, brightness(picture), edges(picture))
+                     for index, (found, picture) in enumerate(zip(people(pictures), pictures)))
         for item in captions:
             changes[id(item)] = replace(item, subject=seen, framed=key)
     return replace(montage, nodes=tuple(changes.get(id(item), item) for item in montage.nodes))
@@ -116,6 +118,18 @@ def people(pictures):
         face = tuple(round(max(0.0, min(1.0, pick(box[side] for box in boxes) / (width, height)[side % 2])), 3)
                      for side, pick in enumerate((min, min, max, max))) if boxes else ()
         yield face, _spans(clip_fx.portrait_alpha(picture, *session) > 0.5) if session else ()
+
+
+def brightness(picture):
+    """How light each part of the picture is: one digit for each square, 0 is black and 9 is white, line after line."""
+    light = (picture @ np.array([0.2126, 0.7152, 0.0722])) / 25.6
+    return tuple("".join(str(int(part.mean())) for part in np.array_split(row, SQUARES[1], axis=1)) for row in np.array_split(light, SQUARES[0]))
+
+
+def edges(picture):
+    """Top and bottom of the picture between two black bars, from 0 to 1."""
+    lit = np.flatnonzero(picture.max(axis=(1, 2)) > 24)
+    return (round(float(lit[0]) / len(picture), 3), round(float(lit[-1] + 1) / len(picture), 3)) if len(lit) else (0.0, 1.0)
 
 
 def _spans(shape):

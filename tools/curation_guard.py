@@ -430,12 +430,10 @@ def validate_curated_plan_strict(
     # Contraintes de durée éventuelles depuis request.json et/ou campagne
     min_dur = float(min_duration) if min_duration is not None else 0.0
     max_dur = float(max_duration) if max_duration is not None else float("inf")
-    genre = ""
     request_file = base_dir / data.get("request_path", "request.json")
     if request_file.exists():
         try:
             req_data = json.loads(request_file.read_text(encoding="utf-8"))
-            genre = str(req_data.get("genre", "")).lower()
             if "min_duration" in req_data:
                 min_dur = max(min_dur, float(req_data["min_duration"]))
             if "max_duration" in req_data:
@@ -508,27 +506,6 @@ def validate_curated_plan_strict(
                         "message": f"Plan de captions invalide : {exc}"
                     })
         clip_errors = [d for d in clip_diags if d.get("code") not in WARNING_CODES]
-        clip_warnings = [d for d in clip_diags if d.get("code") in WARNING_CODES]
-
-        # Score qualité déterministe 0–100 pour aider l'orchestrateur à exiger de bons extraits
-        q_score = 100
-        q_score -= len(clip_errors) * 35
-        for wd in clip_warnings:
-            w_code = wd.get("code")
-            if genre != "podcast" and w_code in TRANSCRIPT_REVIEW_CODES:
-                continue
-            if w_code == "SUSPICIOUS_DANGLING_ENDING":
-                q_score -= 20
-            elif w_code == "WEAK_COLD_OPEN_WARNING":
-                q_score -= 15
-            elif w_code == "DEAD_AIR_WARNING":
-                q_score -= 15
-            elif w_code == "LOW_SPEECH_DENSITY_WARNING":
-                q_score -= 12
-            else:
-                q_score -= 10
-        q_score = max(0, min(100, q_score))
-
         diagnostics.extend(clip_diags)
         clips_summary.append({
             "index": idx,
@@ -536,7 +513,6 @@ def validate_curated_plan_strict(
             "end": clip.get("end"),
             "duration": round(float(clip.get("end", 0)) - float(clip.get("start", 0)), 2) if isinstance(clip.get("start"), (int, float)) and isinstance(clip.get("end"), (int, float)) else 0,
             "title": clip.get("hook_title"),
-            "quality_score": q_score,
             "valid": len(clip_errors) == 0
         })
 
@@ -552,8 +528,6 @@ def validate_curated_plan_strict(
                     "field": "hook_title",
                     "message": f"Le titre '{clips[i].get('hook_title')}' du clip #{i} est identique à celui du clip #{seen_titles[norm_title]}."
                 })
-                if i < len(clips_summary):
-                    clips_summary[i]["quality_score"] = max(0, clips_summary[i]["quality_score"] - 10)
             else:
                 seen_titles[norm_title] = i
 
@@ -569,8 +543,6 @@ def validate_curated_plan_strict(
                         "field": "start_end",
                         "message": f"Les clips #{i} [{s1}s-{e1}s] et #{j} [{s2}s-{e2}s] se chevauchent de {overlap:.1f}s."
                     })
-                    if j < len(clips_summary):
-                        clips_summary[j]["quality_score"] = max(0, clips_summary[j]["quality_score"] - 15)
             except (ValueError, TypeError):
                 pass
 
@@ -579,16 +551,11 @@ def validate_curated_plan_strict(
 
     errors = [d for d in diagnostics if d["severity"] == "error"]
     warnings = [d for d in diagnostics if d["severity"] == "warning"]
-    plan_quality_score = (
-        round(sum(c["quality_score"] for c in clips_summary) / len(clips_summary))
-        if clips_summary else 0
-    )
 
     return {
         "valid": len(errors) == 0,
         "error_count": len(errors),
         "warning_count": len(warnings),
-        "plan_quality_score": plan_quality_score,
         "diagnostics": diagnostics,
         "clips_summary": clips_summary
     }

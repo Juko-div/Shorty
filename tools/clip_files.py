@@ -7,6 +7,8 @@ from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
+from PIL import Image
+
 from config import SUBTITLE_TEMPLATES
 from tools import caption_styles, clip_fx
 from tools.bleeper import bleep_files, is_profanity, mask_profane_word
@@ -49,8 +51,8 @@ def _prepared(montage, folder, name, files):
             files += [file, file.with_name(file.stem + "_montage.ass")]
             nodes += _captions(item, placed, *files[-2:])
         elif item.type == "captions.animated":
-            files.append(folder / f"sub_{name}_{index}.ass")
-            nodes.append(_animated(item, placed, files[-1]))
+            files += [folder / f"sub_{name}_{index}.ass", folder / f"sub_{name}_{index}_inverted.ass"]
+            nodes += _animated(item, placed, _taken(nodes, placed), *files[-2:])
         elif item.type == "overlay.title" and item.text:
             files.append(folder / f"title_{name}_{index}.png")
             nodes.append(_with_title(item, files[-1]))
@@ -180,16 +182,52 @@ def _captions(item, montage, file, extra):
     return nodes
 
 
-def _animated(item, montage, file):
-    """Write the file of an animated style. Return the effect that shows it."""
+def _animated(item, montage, busy, file, inverted):
+    """Write the files of an animated style. Return the effects that show them."""
     timed = zip(said(montage.words, montage.start, montage.end), _clip_words(montage, item.masked))
     words = [caption_styles.Word(word["id"], found["word"], found["start"], found["end"], segment=word.get("segment"))
              for word, found in timed]
     areas = [(start, end, WINDOWS[frame.shape]) for frame in montage.nodes if frame.type == "frame.window"
              for start, end in frame.during or ((0.0, montage.duration),)]
-    subject = [(time - montage.start, face, bands) for time, face, bands in item.subject]
-    caption_styles.write(file, item, words, canvas(item.layout), montage.duration, areas, subject)
-    return node("captions.ass", files=[str(file.resolve())], fonts=_fonts(), hidden=item.hidden)
+    subject = [(time - montage.start, *seen) for time, *seen in item.subject]
+    matrix = "TV.601" if _matrix(montage.source) == "bt601" else "TV.709"
+    size, settings = canvas(item.layout), {"fonts": _fonts(), "hidden": item.hidden}
+    grey = caption_styles.write(file, inverted, item, words, size, montage.duration, areas, subject, _card(montage), busy, matrix)
+    nodes = [node("image.grey", during=grey)] if grey else []
+    nodes.append(node("captions.ass", files=[str(file.resolve())], **settings))
+    if inverted.is_file():
+        nodes.append(node("captions.difference", file=str(inverted.resolve()), size=size, **settings))
+    return nodes
+
+
+def _taken(nodes, montage):
+    """What the title and the logo already cover, as (start, end, box in pixels)."""
+    found = []
+    for item in nodes:
+        if item.type not in ("overlay.title", "overlay.logo") or not Path(item.file).is_file():
+            continue
+        with Image.open(item.file) as picture:
+            wide, tall = picture.size
+            box = picture.convert("RGBA").getchannel("A").getbbox()
+        if item.type == "overlay.title":
+            if box:
+                found.append((0.0, montage.duration if item.end is None else item.end, box))
+            continue
+        width, height = item.width, item.width * tall / wide
+        x = 1080 - width - item.margin_x if item.position.endswith("right") else item.margin_x
+        y = item.margin_y if item.position.startswith("top") else 1920 - height - item.margin_y
+        found.append((0.0, montage.duration, (x, y, x + width, y + height)))
+    return found
+
+
+def _card(montage):
+    """Edges of the picture when it is a card: left, top, right, bottom."""
+    for frame in montage.nodes:
+        card = frame.base if frame.type == "frame.shots" else frame
+        if card and card.type == "frame.card":
+            left = (1080 - card.size) // 2
+            return left, card.top, left + card.size, card.top + card.size
+    return None
 
 
 def _clip_words(montage, masked):

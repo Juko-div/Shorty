@@ -70,10 +70,10 @@ campaigns/curation/<stem>/
 }
 ```
 
-### Guardrail strict & Scorecard Éditoriale (`tools/curation_guard.py`)
+### Contrôle du plan (`tools/curation_guard.py`)
 `validate_curated_plan_strict()` réalise deux niveaux de contrôle :
 1. **Erreurs bloquantes** (`valid=False`) : schéma, `source_path`, `transcript_sha256`, bornes inversées/hors durée vidéo, durées hors bornes campagne, chevauchement de clips, mot coupé au début ou à la fin (`START_WORD_TRUNCATED`, `END_WORD_TRUNCATED`), `requires_external_context=true`, `cuts_required_response=true`, plan éditorial manquant si requis.
-2. **Scorecard qualité éditoriale** (`quality_score` par clip et `plan_quality_score` global 0–100 + warnings non bloquants sur clips `>= 4` mots) :
+2. **Alertes non bloquantes**, sur les clips de 4 mots ou plus. Elles signalent un passage à revoir, sans note :
    - `WEAK_COLD_OPEN_WARNING` : démarrage sur un mot de liaison faible (`and`, `but`, `so`, `et`, `mais`, `donc`, `euh`…).
    - `DEAD_AIR_WARNING` : silence interne `>= 3.5s`.
    - `LOW_SPEECH_DENSITY_WARNING` : densité vocale `< 1.1 mot/s` sur un clip `>= 10s`.

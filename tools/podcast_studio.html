@@ -106,7 +106,7 @@ async function listCurated(key){
         :"Sélection à revoir avant rendu. "+(result.message??(result.diagnostics??[]).join(", "));
       return;
     }
-    status.textContent=result.clips.length+" clip(s) · contrôle du plan "+result.score+"/100";
+    status.textContent=result.clips.length+" clip(s) · plan contrôlé";
     for(const clip of result.clips){
       const button=document.createElement("button");
       button.type="button"; button.disabled=busy;

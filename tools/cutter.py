@@ -177,7 +177,7 @@ def cut_and_reframe(
 
         # Sous-titres
         drawn, caption_starts = None, []
-        if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
+        if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES and not caption_choices:
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
         elif enable_subtitles and sub_template in caption_styles.names() and has_words:

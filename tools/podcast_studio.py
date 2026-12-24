@@ -178,10 +178,9 @@ def create_app(
         try:
             revision = file_digest(plan)
             report = validate_curated_plan_strict(plan, video_path=source)
-            if not report["valid"] or report["plan_quality_score"] < 80:
+            if not report["valid"]:
                 diagnostics = list(dict.fromkeys(item["code"] for item in report["diagnostics"]))
-                return {"status": "needs_review", "clips": [], "diagnostics": diagnostics,
-                        "score": report["plan_quality_score"]}, None
+                return {"status": "needs_review", "clips": [], "diagnostics": diagnostics}, None
             clips, transcript_path = load_curated_plan(plan, source)
             transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
             plan_data = json.loads(plan.read_text(encoding="utf-8"))
@@ -203,7 +202,7 @@ def create_app(
              "ending_reason": clip["ending_reason"]}
             for index, clip in enumerate(clips)
         ]
-        return {"status": "approved", "clips": items, "score": report["plan_quality_score"]}, (plan, transcript, campaign)
+        return {"status": "approved", "clips": items}, (plan, transcript, campaign)
 
     @app.get("/api/sources/{key}/curation")
     def curation(key: str):

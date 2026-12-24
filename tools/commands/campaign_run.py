@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 
 from filelock import FileLock
 
+from tools import reader
 from tools.campaign import campaign_sources, get_campaign_path, load_campaign_profile
+from tools.campaign_rules import campaign_rules, write_checklist
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
@@ -76,6 +78,7 @@ def _integrity_retries(qa_codes):
 
 def _advance(job, folder, profile, target, persist):
     from tools.batch import BatchRequest, render_batch, write_batch_publication
+    from tools.boundary import load_all_words
     from tools.commands.curate import AnalysisRequest, cmd_analyze
     from tools.curation import autofix_curated_plan, load_curated_plan, prepare_captions_handoff
     from tools.manifest import get_cached_file_digest
@@ -98,7 +101,7 @@ def _advance(job, folder, profile, target, persist):
     curation_request = {
         "status": "curation_requested", "prompt": str(pack / "curator_prompt.md"),
         "view": str(pack / "curation_view.md"), "request": str(pack / "request.json"),
-        "plan": str(plan),
+        "plan": str(plan), "rules": campaign_rules(profile),
     }
     if not plan.is_file():
         return curation_request
@@ -141,6 +144,14 @@ def _advance(job, folder, profile, target, persist):
             seen_bounds[bounds] = index
     if duplicates:
         return {**curation_request, "diagnostics": duplicates[:6]}
+    if request.get("reader_required"):
+        missing, refused = reader.problems(pack, clips)
+        if missing:
+            words = load_all_words(pack / request["transcript_path"])
+            return {"status": "review_requested", "prompt": reader.write_prompt(pack, clips, words, profile),
+                    "review": str(pack / "review.json"), "clips": missing, "plan": str(plan)}
+        if refused:
+            return {**curation_request, "diagnostics": refused[:6]}
     style = profile.get("sub_template") or "simple"
     if style != 'spatial' and style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
         aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
@@ -192,7 +203,9 @@ def _advance(job, folder, profile, target, persist):
                            for name, found in failures.items() if DURATION_CODES.intersection(qa_codes[name])}
     job["duration_blocks"] = [{"bounds": clip_bounds[name], "errors": errors}
                               for name, errors in duration_rejections.items()]
-    return {"qa_errors": qa_errors, "render_errors": render_errors,
+    checklist = write_checklist(folder / "checklist.md", profile, [
+        (f"{folder.name}_{i:03d}.mp4", clip["start"], clip["end"], clip.get("hook_title") or "sans titre") for i, clip in enumerate(clips, 1)])
+    return {"qa_errors": qa_errors, "render_errors": render_errors, "checklist": checklist,
             "duration_rejections": duration_rejections,
             "status": "completed" if ready == expected else "qa_failed",
             "ready": len(ready), "expected": len(expected), "missing_or_invalid": sorted(expected - ready),
@@ -296,7 +309,7 @@ def run_campaign(args):
     ready = sum(result.get("ready", 0) for result in results)
     statuses = {result["status"] for result in results}
     status = ("failed" if statuses & {"failed", "qa_failed"} else
-              "awaiting_decisions" if statuses & {"curation_requested", "captions_requested"} else
+              "awaiting_decisions" if statuses & {"curation_requested", "review_requested", "captions_requested"} else
               "completed" if ready >= state["target"] else "incomplete")
     exports = [path for result in results for path in result.get("exports", [])]
     print(json.dumps({"status": status, "ready": ready, "target": state["target"],

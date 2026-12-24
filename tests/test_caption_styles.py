@@ -34,10 +34,10 @@ def seconds(text):
 
 
 def lines(clip):
-    """What the subtitle file shows: start, end, x, y, size, colour and text."""
+    """What the subtitle files show: start, end, x, y, size, colour and text. Letters that invert the picture have their own file."""
     with tempfile.TemporaryDirectory() as folder:
         files = prepare(clip, Path(folder), "x")[1]
-        text = files[0].read_text(encoding="utf-8")
+        text = "\n".join(file.read_text(encoding="utf-8") for file in files if file.is_file())
     found = [(seconds(a), seconds(b), float(x), float(y), float(size), color, said, name)
              for a, b, x, y, name, size, color, said in LINE.findall(text)]
     return [line for line in found if line[5] != "000000"]  # Without the shadows.
@@ -79,13 +79,33 @@ class CaptionStyles(unittest.TestCase):
                             letters = size / font.ratio
                             half = font.width(text, letters) / 2
                             self.assertTrue(0 <= x - half and x + half <= width, text)
-                            self.assertTrue(0 <= y - letters / 2 and y + letters / 2 <= height, text)
+                            top, bottom = font.ink(text, letters)
+                            self.assertTrue(0 <= y + top and y + bottom <= height, text)
                             self.assertTrue(0 <= start < end <= 6.0)
                         for word in WORDS:
                             if 1.0 <= word["start"] < 7.0:
                                 said = word["start"] - 1.0
                                 near = [line[6].casefold() for line in shown if line[0] <= said + 0.02 and said < line[1]]
                                 self.assertIn(word["text"].casefold().strip(",;:"), [text.strip(",;:") for text in near])
+
+    def test_the_composed_styles_keep_their_scenes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, effects in (("motion", {"captions.ass"}), ("kinetic", {"captions.ass"}), ("spatial", {"captions.ass"}),
+                                  ("editorial", {"captions.ass", "captions.difference"})):
+                with self.subTest(style=name):
+                    ready, _ = prepare(captioned(name), Path(folder), name)
+                    self.assertEqual({item.type for item in ready.nodes if item.type.startswith("captions.")}, effects)
+        piled = lines(captioned("kinetic"))
+        self.assertEqual({line[7] for line in piled}, {"SFProDisplay-Bold", "Yellowtail Regular"})
+        self.assertGreater(max(sum(other[0] <= line[0] < other[1] for other in piled) for line in piled), 2)  # The words stay and pile up.
+        sizes = [line[4] for line in lines(captioned("motion", strong=["w3"]))]
+        self.assertGreater(max(sizes) / min(sizes), 2)
+        self.assertEqual({line[6] for line in lines(captioned("motion"))}, {line[6].lower() for line in lines(captioned("motion"))})
+
+    def test_colours_are_those_of_the_video(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = prepare(captioned("editorial"), Path(folder), "x")[1][0]
+            self.assertIn("YCbCr Matrix: TV.709", file.read_text(encoding="utf-8"))
 
     def test_choices_of_the_author(self):
         shown = lines(captioned(strong=["w3"], accent="#FF8000", color="#112233"))
@@ -118,8 +138,8 @@ class CaptionStyles(unittest.TestCase):
             with self.subTest(style=name), tempfile.TemporaryDirectory() as folder:
                 ready, _ = prepare(captioned(name, strong=["w3"]), Path(folder), "x")
                 graph = ready.graph()
-                filters = re.search(r"ass='.*?':fontsdir='.*?'", graph.picture_text)[0]
-                _, log = run_ffmpeg(["-f", "lavfi", "-i", "color=s=270x480:d=3", "-vf", filters, "-f", "null", "-"])
+                filters = ",".join(re.findall(r"ass='.*?':fontsdir='.*?'", graph.picture_text))
+                _, log = run_ffmpeg(["-f", "lavfi", "-i", "color=s=270x480:d=6:r=10", "-vf", filters, "-f", "null", "-"])
                 style = __import__(f"tools.caption_styles.{name}", fromlist=["FONT"])
                 used = dict(re.findall(r"fontselect: \((.*?), \d+, \d+\) -> ([^,]+)", log))
                 self.assertLessEqual({item.name for item in fonts_of(style)}, set(used))

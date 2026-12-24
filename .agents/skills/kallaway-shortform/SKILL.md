@@ -27,8 +27,10 @@ Lis le repère de format fourni dans le pack. Compare au moins deux entrées pos
 ## 🪝 LOI #3 — Bon Hook Natif (0–2s) & Rétention
 
 Puisqu'on ne contrôle pas le tournage, le "hook" en clipping vient de **l'endroit exact où tu places le `start`** :
+- **L'enjeu avant trois secondes, sans le titre**. On sait qui veut quoi, ou ce qui risque d'arriver. « Let's turn on our blinkers » pourrait ouvrir n'importe quelle vidéo : c'est un mauvais départ. « Stop, get out of the car » pose tout de suite une situation.
 - **Démarre dans l'action ou dans l'affirmation forte** : une vérité surprenante, un chiffre concret, une confession, une question tendue, un désaccord ou un défi.
 - **Une entrée autonome**. Coupe l’amorce si l’enjeu tarde à être clair. Un mot de liaison peut rester lorsque la phrase ou l’action qui le suit lance immédiatement la scène (`requires_external_context: false`).
+- **Rien de mou pendant plus de cinq secondes**. Découpe les mots du clip en tranches de cinq secondes et nomme ce que chacune apporte de nouveau. Une phrase répétée trois fois se coupe, sauf si la répétition est le gag.
 - **Une progression perceptible**. Chaque étape doit enrichir l’idée, modifier la situation ou faire monter l’attente. Une action silencieuse, un regard ou une pause peuvent servir la chute (`payoff`). Vérifie-les à l’image.
 ---
 
@@ -69,8 +71,8 @@ Cherche la **vélocité émotionnelle** (rire, choc, gêne, clash, suspense) :
 
 ## ✅ Checklist rapide avant d'approuver un clip
 
-1. **Hook (0–2s)** : Est-ce que la toute première seconde donne envie de rester sans connaître la vidéo complète ?
-2. **Progression** : Quel changement d’image, de situation ou de ton relance l’attention ?
+1. **Hook (0–3s)** : Est-ce que l'enjeu est clair avant trois secondes, sans lire le titre ?
+2. **Progression** : Qu’apporte chaque tranche de cinq secondes ? Quel changement d’image, de situation ou de ton relance l’attention ?
 3. **Durée**. Quelle est la coupe la plus courte qui conserve ce qui rend le passage intéressant jusqu’à la chute, dans les bornes de la requête ?
 4. **Rétention & Chute** : Est-ce que ça avance vite jusqu'à une vraie résolution / réaction finale ?
 5. **Propreté** : Aucun mot coupé aux bords, aucune réponse tronquée et, si le titre est affiché, une curiosité précise satisfaite par le clip ?
