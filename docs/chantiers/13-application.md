@@ -59,7 +59,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 ## Preuve attendue
 
-- [ ] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
+- [x] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
 - [ ] Étape 0 : la même phrase dans le même style, image de l'application et image rendue par Shorty côte à côte, jugées identiques par l'utilisateur.
 - [ ] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
 - [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
@@ -70,10 +70,29 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 ## Non vérifié à ce jour
 
-- La fluidité et la mémoire de Tauri sur ce PC. C'est le but de l'étape 0.
-- L'affichage du fichier ASS dans la page, avec les mêmes polices et les mêmes flous. Si l'essai échoue, l'aperçu viendra d'une image rendue par Shorty, moins rapide.
 - La façon de demander l'accord de l'utilisateur quand `claude` est piloté par l'application.
 
 ## Résultats
 
-À remplir.
+### Étape 0, le 25 décembre 2026
+
+Une fenêtre Tauri 2.13.1 affiche la galerie de la maquette et de vrais sous-titres de Shorty. L'exécutable pèse 8,5 Mo. Les clips et le chat sont encore ceux de la maquette.
+
+| Mesure | Résultat | Conditions |
+|---|---|---|
+| Ouverture jusqu'à la galerie | 1,84, 1,74 et 1,78 s | Trois essais de suite, processeur entre 1 et 14 % |
+| Ouverture, PC chargé ou premier lancement | jusqu'à 4,4 s | Processeur à 76 % |
+| Défilement de la galerie | 60, 60 et 60 images par seconde | Trois passages de 3 s, 24 clips, fenêtre de 1360 × 779 |
+| Défilement de Sous-titres et Polices | 60 images par seconde | Deux passages de 3 s chacun |
+| Mémoire, galerie ouverte | 513 Mo en RAM, dont 256 Mo propres à l'application | WebView2 et Python compris. La somme compte plusieurs fois les parties partagées |
+| Mémoire après trois pages | 595 Mo en RAM, dont 382 Mo propres | Idem |
+
+**Sous-titres** : `tools/app_service.py` écrit le fichier ASS avec le code de Shorty, libass (JASSUB 2.5.39) le dessine dans la page. Comparés à FFmpeg sur une vidéo BT.709, au même instant, les dix styles diffèrent en moyenne de 0,31 sur 255 au plus. Une phrase, un instant par style. L'animation tourne à 60 images par seconde, un style à la fois.
+
+**Limites connues**
+
+- Une lettre absente de la police du style vient d'une police de secours différente de celle de FFmpeg. Cela ne concerne qu'Escalier, avec les accents.
+- L'aperçu ne sait pas où est la personne sur l'image de fond : certains styles passent sur le visage, alors que le rendu les déplace. À faire à l'étape 2.
+- Les clips, les couleurs, les cadres et les sons viennent encore de la maquette. L'étape 1 puis l'étape 2 les remplacent.
+
+**Lecture des fichiers** : `config.py` est refusé (403), aussi par `assets/../config.py`. Fermer la fenêtre arrête le processus Python.

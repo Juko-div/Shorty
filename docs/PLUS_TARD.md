@@ -27,6 +27,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | **Webcam placée ailleurs qu'en haut à gauche** | Vraie campagne du chantier 7 : jeu en haut et webcam en bas obtenus avec `frame.duo`, mais seulement par une correction après le rendu, avec un plan factice. Il faudrait pouvoir donner la zone de la webcam dans le profil ou le plan, et changer le type de cadrage d'un clip |
 | Hauteur des sous-titres | Elle dépend du style et du format. Impossible de la choisir pour éviter un visage. Vu au chantier 7 |
 | Mots coupés par Whisper | « ma'am » arrive en deux mots, « ma » et « 'am ». Et `clip edit` ne sait pas retirer un mot. Vu au chantier 7 |
+| **Couleurs des sous-titres décalées** | Les fichiers ASS de Shorty n'indiquent pas leur matrice de couleurs (« YCbCr Matrix »). Sur une vidéo BT.709, FFmpeg 9.0.2 rend le rouge demandé `#B32016` en `#BE2C13`. Une ligne d'en-tête devrait suffire, mais elle change le rendu et les références. L'application applique le même décalage, pour montrer ce que Shorty sort vraiment. Vu au chantier 13 |
+| **Accents du style Escalier** | La police `gropfy.otf` n'a aucune lettre accentuée ni l'apostrophe courbe. Elles sont prises dans une autre police, plus maigre. Mesuré au chantier 13 sur les polices des dix styles : c'est la seule |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

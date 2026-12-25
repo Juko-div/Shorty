@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shorty</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="barre"><i class="min" role="button" aria-label="Réduire"></i><i class="max" role="button" aria-label="Agrandir"></i><i class="fer" role="button" aria-label="Fermer"></i></div>
+
+<nav class="cote" aria-label="Navigation">
+  <div class="marque" data-tauri-drag-region>Shorty</div>
+  <div class="menu" id="menu">
+    <span class="curseur" id="curseur"></span>
+    <button data-vue="accueil">Nouveau montage</button>
+    <button data-vue="sorties">Sorties</button>
+    <p>Bibliothèque</p>
+    <button data-vue="soustitres">Sous-titres</button>
+    <button data-vue="polices">Polices</button>
+    <button data-vue="couleurs">Couleurs</button>
+    <button data-vue="cadres">Cadres</button>
+    <button data-vue="sons">Sons</button>
+    <button data-vue="musique">Musique</button>
+    <p>Montages</p>
+    <div id="fils"></div>
+  </div>
+  <button class="theme" id="anim"></button>
+  <button class="theme" id="theme">Fond sombre</button>
+</nav>
+
+<main id="main">
+  <div class="tire" data-tauri-drag-region></div>
+  <section class="vue" id="v-accueil" aria-label="Accueil et sorties">
+    <header class="heros" id="heros"><h1>On monte quoi&nbsp;?</h1></header>
+    <div class="filtres" id="filtres" role="group" aria-label="Filtrer par campagne"></div>
+    <div class="colonnes" id="mur"></div>
+  </section>
+
+  <section class="vue" id="v-fil" aria-label="Montage"><div class="fil" id="fil"></div></section>
+
+  <section class="vue" id="v-soustitres" aria-label="Sous-titres">
+    <header class="tete"><h1>Sous-titres</h1>
+      <div class="essai"><input id="texte" class="grand" aria-label="Texte des aperçus" spellcheck="false" maxlength="70">
+        <div class="reglages"><span>Mot fort</span><span id="forts" class="forts"></span><span class="fonds" id="fonds" role="group" aria-label="Image de fond"></span></div></div>
+    </header>
+    <div class="grille" id="styles"></div>
+  </section>
+
+  <section class="vue" id="v-polices" aria-label="Polices">
+    <header class="tete"><h1>Polices</h1><div class="essai"><input id="texte2" class="grand" aria-label="Texte des aperçus" spellcheck="false" maxlength="70"></div></header>
+    <div id="polices"></div>
+  </section>
+
+  <section class="vue" id="v-couleurs" aria-label="Couleurs">
+    <div class="etalon" id="etalon">
+      <img id="avant" alt="Image d'origine"><img id="apres" alt="Image avec la LUT"><span class="lame" id="lame"></span>
+      <b class="g">Avant</b><b class="d">Après</b>
+    </div>
+    <div class="lutbar"><h1 id="lutnom"></h1>
+      <label class="force">Intensité <input type="range" id="force" min="0" max="100" value="100"><output id="forceval">100</output></label>
+      <span class="fonds" id="scenes" role="group" aria-label="Image de test"></span>
+      <button class="plein" id="lututil">Utiliser</button></div>
+    <div class="bande" id="luts"></div>
+  </section>
+
+  <section class="vue" id="v-cadres" aria-label="Cadres"><header class="tete"><h1>Cadres</h1></header><div class="colonnes" id="cadres"></div></section>
+
+  <section class="vue" id="v-sons" aria-label="Sons"><header class="tete"><h1>Sons</h1><p>La largeur suit la durée. Le trait rouge marque le moment qui tombe sur le mot.</p></header><div id="sons"></div></section>
+
+  <section class="vue" id="v-musique" aria-label="Musique"><header class="tete"><h1>Musique</h1><div class="essai"><input id="cherche" class="grand" placeholder="Chercher un titre" aria-label="Chercher un titre" spellcheck="false"></div></header><div id="musiques"></div></section>
+</main>
+
+<div class="visionneuse" id="vis" role="dialog" aria-modal="true" aria-label="Lecture du clip" hidden>
+  <div class="v-fond" id="vfond"></div>
+  <div class="v-media" id="vmedia"><img id="vimg" alt=""><video id="vvid" playsinline loop></video></div>
+  <div class="v-piste" id="vpiste"><i id="vpos"></i></div>
+  <div class="v-infos" id="vinfos"><h2 id="vtitre"></h2><p class="leg" id="vleg"></p>
+    <dl><dt>Campagne</dt><dd id="vcamp"></dd><dt>Durée</dt><dd id="vdur"></dd><dt>Rendu le</dt><dd id="vdate"></dd><dt>Fichier</dt><dd id="vfich"></dd></dl>
+    <div class="actions"><button id="vcopie">Copier la légende</button><button id="vprec" aria-label="Clip précédent">Précédent</button><button id="vsuiv" aria-label="Clip suivant">Suivant</button></div></div>
+  <button class="v-ferme" id="vferme" aria-label="Fermer"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+</div>
+
+<form class="boite" id="boite">
+  <div class="jetons" id="jetons"></div>
+  <textarea id="saisie" rows="1" placeholder="Dépose une vidéo, colle un lien ou décris le montage" aria-label="Message"></textarea>
+  <button type="button" class="rond joindre" id="joindre" aria-label="Joindre une vidéo"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+  <button class="rond envoi" id="envoi" aria-label="Envoyer"><svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button>
+  <input type="file" id="fichier" accept="video/*" hidden>
+</form>
+<div class="annonce" id="annonce" role="status"></div>
+
+<script src="lib/gsap.min.js"></script><script src="lib/ScrollTrigger.min.js"></script><script src="lib/Flip.min.js"></script>
+<script src="depart.js"></script>
+</body>
+</html>
