@@ -102,6 +102,30 @@ class CaptionStyles(unittest.TestCase):
         self.assertGreater(max(sizes) / min(sizes), 2)
         self.assertEqual({line[6] for line in lines(captioned("motion"))}, {line[6].lower() for line in lines(captioned("motion"))})
 
+    def test_kinetic_pairs_small_words(self):
+        from tools.caption_styles import Word, kinetic
+
+        def written(text, strong=()):
+            words = [Word(f"w{rank}", said, rank * 0.3, rank * 0.3 + 0.25, rank in strong) for rank, said in enumerate(text.split())]
+            return [[" ".join(word.text for word in line) for line in kinetic._best(scene.words, 3, kinetic._line)]
+                    for scene in kinetic.plan(words)], [word.text for scene in kinetic.plan(words) for word in scene.words if word.look["brush"]]
+
+        for text, lines_, brush in (("I got pay me double.", ["I got", "pay me", "double."], ["double."]),
+                                    ("He goes listen", ["He goes", "listen"], ["listen"]),
+                                    ("the guy absolutely smashed", ["the guy", "absolutely", "smashed"], ["absolutely"]),
+                                    ("Dude, freaking move.", ["Dude,", "freaking move."], ["freaking"])):
+            with self.subTest(text=text):
+                self.assertEqual(written(text), ([lines_], brush))
+        said = "so they sent me into the office and I got to see that we are on the way to play GTA 6 with all of the guys we met"
+        scenes, brush = written(said)
+        self.assertEqual(" ".join(line for scene in scenes for line in scene), said)
+        self.assertFalse(any(line.startswith("6") for scene in scenes for line in scene))
+        for scene in scenes:
+            self.assertLessEqual(len(scene), 4)
+            alone = [len(line) <= 4 and " " not in line and line not in brush for line in scene]
+            self.assertFalse(any(one and other for one, other in zip(alone, alone[1:])), scene)  # Never small words one under the other.
+        self.assertEqual(written("they love me and you", strong=(3,))[1], ["and"])  # The author decides.
+
     def test_colours_are_those_of_the_video(self):
         with tempfile.TemporaryDirectory() as folder:
             file = prepare(captioned("editorial"), Path(folder), "x")[1][0]
