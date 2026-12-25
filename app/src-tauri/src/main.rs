@@ -1,12 +1,13 @@
 //! La fenêtre de Shorty. Elle affiche `app/ui`, lit les médias du projet et garde le moteur Python ouvert.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ia;
 mod memoire;
 mod moteur;
 mod sorties;
 
 use std::path::PathBuf;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Le dossier qui contient le code de Shorty : celui où l'application a été compilée.
 fn code() -> PathBuf {
@@ -46,32 +47,64 @@ fn montrer(fichier: String) -> Result<(), String> {
     explorateur.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// La page est prête : la fenêtre se montre, déjà à la bonne couleur.
+#[tauri::command]
+fn pret(fenetre: WebviewWindow, sombre: bool, plein: bool) {
+    let fond = if sombre { (22, 23, 23) } else { (208, 209, 209) };
+    let _ = fenetre.set_background_color(Some(tauri::window::Color(fond.0, fond.1, fond.2, 255)));
+    if plein {
+        let _ = fenetre.maximize();
+    }
+    let _ = fenetre.show();
+    let _ = fenetre.set_focus();
+}
+
+/// Une taille qui tient dans l'écran, barre des tâches déduite.
+fn taille(app: &tauri::App) -> LogicalSize<f64> {
+    let libre = app.primary_monitor().ok().flatten().map(|e| e.work_area().size.to_logical::<f64>(e.scale_factor()));
+    libre.map_or(LogicalSize::new(1180.0, 660.0), |l| LogicalSize::new((l.width * 0.92).min(1360.0), (l.height * 0.92).min(860.0)))
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![moteur, montrer, memoire::alleger])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![moteur, montrer, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer])
         .setup(|app| {
             let (code, maison) = (code(), maison());
             let lisible = app.asset_protocol_scope();
-            for dossier in ["output", "assets", "temp/app"] {
+            for dossier in ["output", "assets", "temp/app", "temp/clip_previews"] {
                 lisible.allow_directory(maison.join(dossier), true)?;
             }
             app.manage(moteur::Moteur::nouveau(code));
+            app.manage(ia::Ias::default());
             moteur::reposer(app.handle().clone());
             sorties::surveiller(app.handle().clone(), maison.join("output"));
             let depart = format!("window.SHORTY={}", serde_json::json!({ "maison": maison }));
+            let LogicalSize { width, height } = taille(app);
             let fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Shorty")
-                .inner_size(1360.0, 860.0)
-                .min_inner_size(900.0, 600.0)
+                .inner_size(width, height)
+                .min_inner_size(720.0, 500.0)
+                .visible(false)
                 .decorations(false)
                 .shadow(true)
                 .center()
-                .disable_drag_drop_handler()
                 .initialization_script(&depart)
                 .build()?;
             memoire::suivre(&fenetre);
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4)); // Si la page a un problème, on voit au moins lequel.
+                if !fenetre.is_visible().unwrap_or(true) {
+                    let _ = fenetre.show();
+                }
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("ouverture de Shorty");
+        .build(tauri::generate_context!())
+        .expect("ouverture de Shorty")
+        .run(|app, moment| {
+            if let tauri::RunEvent::Exit = moment {
+                app.state::<ia::Ias>().tout_fermer();
+            }
+        });
 }

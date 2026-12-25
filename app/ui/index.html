@@ -7,10 +7,15 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="barre"><i class="min" role="button" aria-label="Réduire"></i><i class="max" role="button" aria-label="Agrandir"></i><i class="fer" role="button" aria-label="Fermer"></i></div>
+<div class="barre" data-tauri-drag-region>
+  <button class="volet" id="volet" aria-label="Menu" title="Menu (Ctrl B)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg></button>
+  <span class="marque" data-tauri-drag-region>Shorty</span>
+  <i class="min" role="button" aria-label="Réduire"></i><i class="max" role="button" aria-label="Agrandir"></i><i class="fer" role="button" aria-label="Fermer"></i>
+</div>
+<div class="lever" id="lever" aria-hidden="true"><span>Shorty</span></div>
 
+<div class="voile" id="voile"></div>
 <nav class="cote" aria-label="Navigation">
-  <div class="marque" data-tauri-drag-region>Shorty</div>
   <button class="neuf" id="neuf"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Nouveau montage</span><kbd>Ctrl N</kbd></button>
   <div class="menu" id="menu">
     <span class="curseur" id="curseur"></span>
@@ -32,7 +37,6 @@
 </nav>
 
 <main id="main">
-  <div class="tire" data-tauri-drag-region></div>
   <section class="vue" id="v-accueil" aria-label="Accueil et sorties">
     <header class="heros" id="heros"><h1>On monte quoi&nbsp;?</h1></header>
     <div class="entete" id="entete"><h2 id="entete-nom"></h2><span id="entete-nb"></span></div>
@@ -40,7 +44,7 @@
     <div class="colonnes" id="mur"></div>
   </section>
 
-  <section class="vue" id="v-fil" aria-label="Montage"><div class="fil" id="fil"></div></section>
+  <section class="vue" id="v-fil" aria-label="Montage"><div class="fil" id="fil" aria-live="polite"></div></section>
 
   <section class="vue" id="v-soustitres" aria-label="Sous-titres">
     <header class="tete"><h1>Sous-titres</h1>
@@ -69,7 +73,7 @@
 
   <section class="vue" id="v-cadres" aria-label="Cadres"><header class="tete"><h1>Cadres</h1></header><div class="colonnes" id="cadres"></div></section>
 
-  <section class="vue" id="v-sons" aria-label="Sons"><header class="tete"><h1>Sons</h1><p>La largeur suit la durée. Le point marque le moment qui tombe sur le mot.</p></header><div id="sons"></div></section>
+  <section class="vue" id="v-sons" aria-label="Sons"><header class="tete"><h1>Sons</h1><div class="onglets" id="types" role="group" aria-label="Type de son"></div></header><div id="sons"></div></section>
 
   <section class="vue" id="v-musique" aria-label="Musique"><header class="tete"><h1>Musique</h1><div class="essai"><input id="cherche" class="grand" placeholder="Chercher un titre" aria-label="Chercher un titre" spellcheck="false"></div></header><div id="musiques"></div></section>
 </main>
@@ -89,8 +93,8 @@
   <div class="jetons" id="jetons"></div>
   <textarea id="saisie" rows="1" placeholder="Dépose une vidéo, colle un lien ou décris le montage" aria-label="Message"></textarea>
   <button type="button" class="rond joindre" id="joindre" aria-label="Joindre une vidéo"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
-  <button class="rond envoi" id="envoi" aria-label="Envoyer"><svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button>
-  <input type="file" id="fichier" accept="video/*" hidden>
+  <div class="ia" id="ia" role="group" aria-label="IA"><button type="button" data-ia="claude">Claude</button><button type="button" data-ia="chatgpt">ChatGPT</button></div>
+  <button class="rond envoi" id="envoi" aria-label="Envoyer"><svg viewBox="0 0 16 16"><path class="part" d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/><rect class="stop" x="4" y="4" width="8" height="8" rx="1.5"/></svg></button>
 </form>
 <div class="annonce" id="annonce" role="status"></div>
 

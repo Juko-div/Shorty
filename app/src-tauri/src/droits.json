@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./.venv/Scripts/python.exe -B shorty.py *)",
+      "PowerShell(./.venv/Scripts/python.exe -B shorty.py *)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py *)",
+      "Edit(./campaigns/**)",
+      "Edit(./input/**)",
+      "Edit(./output/**)",
+      "Edit(./temp/**)"
+    ],
+    "ask": [
+      "Bash(./.venv/Scripts/python.exe -B shorty.py clean*)",
+      "PowerShell(./.venv/Scripts/python.exe -B shorty.py clean*)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py clean*)"
+    ],
+    "deny": ["Read(./.env)", "Edit(./.env)"]
+  }
+}

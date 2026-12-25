@@ -63,7 +63,8 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 - [ ] Étape 0 : la même phrase dans le même style, image de l'application et image rendue par Shorty côte à côte, jugées identiques par l'utilisateur.
 - [x] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
 - [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
-- [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie. Une commande hors de Shorty est bloquée et demande l'accord.
+- [x] Étape 3, sécurité : une commande hors de Shorty est bloquée et demande l'accord.
+- [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie.
 - [ ] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
 - [ ] `scripts/check.py full` réussit, et les tests de rendu donnent les mêmes images qu'avant.
 - [ ] L'utilisateur utilise l'application pour une campagne et dit ce qu'il garde.
@@ -72,7 +73,8 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 - L'étape 1 est faite, l'utilisateur ne l'a pas encore jugée.
 
-- La façon de demander l'accord de l'utilisateur quand `claude` est piloté par l'application.
+- Une campagne complète lancée depuis le chat, et un clip corrigé en parlant. Seuls la lecture de clips et un aperçu vidéo ont été essayés.
+- Glisser un fichier sur la fenêtre, et le bouton « + » qui ouvre le choix de fichier : écrits, non essayés à la main.
 
 ## Résultats
 
@@ -126,3 +128,31 @@ Avec les vrais clips : 60 images par seconde dans la galerie, Sous-titres et Pol
 **Compte pour l'IA**, lu dans la documentation officielle le 25 décembre 2026 : une application ne peut pas proposer sa propre connexion Claude.ai, ni garder les identifiants. Elle peut lancer le programme Claude Code non modifié, où chaque personne se connecte elle-même. `claude` et `codex` sont déjà connectés sur ce PC, avec les abonnements de l'utilisateur. Distribuer l'application à d'autres demande de relire ces conditions.
 
 **Limites connues** : les couleurs, les cadres et les sons viennent encore de la maquette, et les conversations sont des exemples. C'est le contenu des étapes 2 et 3.
+
+**Remarques de l'utilisateur, le 25 décembre 2026** : éléments mal affichés hors plein écran, pas de vraie barre de titre, sons mal rangés, boîte qui part du coin à l'ouverture, chat à brancher. L'étape 3 est faite avant l'étape 2, à sa demande.
+
+### Étape 3 et reprise de l'affichage, le 25 décembre 2026
+
+**Affichage** : une barre de titre de 40 px porte les boutons de la fenêtre, toutes les pages commencent dessous. Photos de chaque page à 720 × 500, 900 × 600 et 1360 × 720, sans erreur. Le menu montre ce qui tient dans la hauteur et devient un tiroir sous 900 px de large. La boîte se réduit hors de l'accueil et des conversations. La fenêtre s'ouvre à une taille qui tient dans l'écran.
+
+**Sons** : six types, des cases identiques sur une même grille, un filtre par type.
+
+**Ouverture** : la fenêtre s'affiche sur le mot « Shorty », puis l'application apparaît en place. Mot visible en 1,1 à 1,25 s, application prête en 1,4 à 3,1 s sur six essais. Juste après une compilation : 4,5 s.
+
+**Chat** : l'application lance `claude` ou `codex app-server`, non modifiés, avec les abonnements déjà connectés. Le module Rust `ia.rs` fixe le programme et ses droits, `ia.js` traduit leurs messages, `fil.js` les affiche.
+
+| Essai réel | Claude | ChatGPT |
+|---|---|---|
+| Lire des clips de la campagne et les afficher dans la réponse | Réussi, 55 s | Réussi, 52 s |
+| Faire travailler le moteur vidéo (`clip preview`, 3 s d'extrait) | Non essayé | Réussi, 72 s |
+| Réponse d'un mot, conversation neuve | 5,8 s | 13,7 s |
+| Commande hors de Shorty | Accord demandé dans l'application, puis exécutée | Idem |
+| Fermer l'application, la rouvrir, continuer la conversation | Réussi | Réussi |
+| Arrêter une réponse | 0,2 s | 0,2 s |
+| Mémoire en plus pendant la conversation | 130 Mo | 255 Mo |
+
+Un essai de chaque. Une IA au repos est fermée après 90 s, et la conversation reprend au message suivant.
+
+**Droits** : Claude lance les commandes `shorty.py` et écrit dans `campaigns/`, `input/`, `output/` et `temp/` sans demander. ChatGPT tourne dans le bac à sable de Codex, limité à ces quatre dossiers : une écriture à la racine de Shorty a été refusée par Windows. Seule une commande simple de Shorty peut en sortir sans accord, `tests/test_app_chat.py` le vérifie. `shorty.py clean` demande toujours. Les connexions et les automatismes personnels de Codex ne sont pas démarrés, et son fichier de réglages n'est pas modifié.
+
+**Limites connues** : ChatGPT passe par `codex app-server`, que l'aide de Codex dit encore expérimental. Les conversations sont gardées dans l'application, sans moyen de les supprimer pour l'instant.

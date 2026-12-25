@@ -5,6 +5,11 @@ window.RACINE = convertFileSrc(window.SHORTY.maison) + '/';
 window.MEDIA = RACINE + 'output/maquette_studio/';
 window.moteur = demande => invoke('moteur', { demande });
 
+/* La fenêtre s'ouvre à la bonne couleur, sur le seul mot « Shorty ». L'application n'apparaît qu'une fois en place. */
+const reglages = (() => { try { return JSON.parse(localStorage.shorty || '{}'); } catch { return {}; } })();
+document.documentElement.dataset.theme = reglages.theme || 'clair';
+setTimeout(() => invoke('pret', { sombre: reglages.theme === 'sombre', plein: reglages.plein === true }), 40);
+
 const ecran = window.__TAURI__.window.getCurrentWindow();
 for (const [cls, geste] of [['min', 'minimize'], ['max', 'toggleMaximize'], ['fer', 'close']]) document.querySelector(`.barre .${cls}`).onclick = () => ecran[geste]();
 
@@ -32,10 +37,10 @@ const script = (src, type) => new Promise((ok, non) => document.body.append(Obje
     window.CLIPS = sortiesConnues();
     await Promise.all([...['images.js', 'sons.js'].map(donnees), CLIPS ? null : lireSorties().then(l => { CLIPS = l; })]);
     [...SFX, ...MUSIQUES].forEach(s => { s.src = RACINE + encodeURI(s.src.replace(/^(\.\.\/)+/, '')); });
-    await script('donnees.js'); await script('apercus.js', 'module'); await script('app.js');
-    ecranPret();
+    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('app.js'); await script('fil.js');
+    await deployer(); ecranPret();
   } catch (e) {
-    document.querySelector('#heros h1').textContent = 'Shorty ne trouve pas ses fichiers';
+    document.querySelector('#lever').remove(); document.querySelector('#heros h1').textContent = 'Shorty ne trouve pas ses fichiers';
     document.querySelector('#v-accueil').classList.add('active'); document.querySelector('#boite').hidden = true;
     document.querySelector('#heros').append(Object.assign(document.createElement('p'), { textContent: `${e.message}. Dossier lu : ${SHORTY.maison}` }));
   }

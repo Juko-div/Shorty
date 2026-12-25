@@ -25,8 +25,5 @@ window.nomPolice=f=>'p_'+f.replace(/\W/g,'_');
 document.head.append(Object.assign(document.createElement('style'),{textContent:POLICES.flatMap(([,l])=>l).map(([,f])=>`@font-face{font-family:${nomPolice(f)};src:url("${P}${f}");font-display:block}`).join('')}));
 
 window.CADRE_NOMS={window_3x4:'Vertical 3:4',window_1x1:'Carré',window_4x3:'Télé 4:3',window_16x9:'16:9 entier',window_cinema:'Cinéma 2.39',window_ultrawide:'Bandeau',window_stack2:'Deux images',window_stack3:'Trois têtes',window_slices:'Coupé en trois',window_side:'Côte à côte',window_circle:'Œil de poisson',window_film:'Polaroid',window_keyhole:'Serrure',window_arch:'Arche',window_binoculars:'Jumelles'};
-window.FILS=[
-{nom:'GTA 6 sans crime',dossier:'caylus_gta6_essai',demande:'Trois clips de cette vidéo pour la campagne Good Kernel. Jeu en haut, webcam en bas.',source:'caylus_cant_break_laws.mp4',fin:'Tes trois clips sont prêts, avec la marque Good Kernel et la légende à poster.'},
-{nom:'Road House 2',dossier:'road_house_2_25_45s',demande:'Fais des clips courts de la bande-annonce, fond flou.',source:'RDH2_2027_Teaser_Full_Dalton.mp4',fin:'Trois clips tirés de la bande-annonce. Le plus court fait 14 secondes.'},
-{nom:'Wavelength avec Grayson',dossier:'mya_angelise_test_5',demande:'Trouve les moments les plus drôles de la partie, sous-titres animés.',source:'WAVELENGTH_ft._GRAYSON_HUNTER.mp4',fin:'Trois moments retenus. Celui du poil de nez est le plus fort.'},
-{nom:'Kevin Jonas, Hey Girls',dossier:'hey_girls_kevin_vertical',demande:'Trois extraits du podcast, cadre entier, sous-titres simples.',source:'KEVIN JONAS V8_FINAL.mp4',fin:'Trois extraits prêts, la légende Hey Girls est déjà écrite.'}];
+/* Les types de sons de la page Sons, et les groupes de Shorty qu'ils rassemblent. */
+window.RAYONS=[['Clics et pops',['Clic','Pop','Clavier']],['Transitions',['Passage','Montée','Glitch']],['Impacts',['Choc','Tension']],['Argent',['Argent']],['Photo',['Photo']],['Idée et humour',['Idée','Humour']]];
