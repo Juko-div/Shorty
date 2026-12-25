@@ -11,29 +11,32 @@
 
 <nav class="cote" aria-label="Navigation">
   <div class="marque" data-tauri-drag-region>Shorty</div>
+  <button class="neuf" id="neuf"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Nouveau montage</span><kbd>Ctrl N</kbd></button>
   <div class="menu" id="menu">
     <span class="curseur" id="curseur"></span>
-    <button data-vue="accueil">Nouveau montage</button>
-    <button data-vue="sorties">Sorties</button>
-    <p>Bibliothèque</p>
-    <button data-vue="soustitres">Sous-titres</button>
-    <button data-vue="polices">Polices</button>
-    <button data-vue="couleurs">Couleurs</button>
-    <button data-vue="cadres">Cadres</button>
-    <button data-vue="sons">Sons</button>
-    <button data-vue="musique">Musique</button>
-    <p>Montages</p>
-    <div id="fils"></div>
+    <section data-nom="sorties"><h2><button class="plier" aria-expanded="true">Sorties<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs" id="campagnes"></div></section>
+    <section data-nom="ressources"><h2><button class="plier" aria-expanded="true">Ressources<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs deux">
+      <button data-vue="soustitres"><svg class="ico i-st" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 8h5M4 10.8h8"/></svg><span>Sous-titres</span></button>
+      <button data-vue="polices"><svg class="ico i-po" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13L6 3l4 10M3.4 9.6h5.2"/><path d="M14.3 8.2v4.8M14.3 10.6a2 2.4 0 1 1-4 0 2 2.4 0 0 1 4 0z" transform="translate(.4 0)"/></svg><span>Polices</span></button>
+      <button data-vue="couleurs"><svg class="ico i-co" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="6" r="4"/><circle cx="10" cy="10" r="4"/></svg><span>Couleurs</span></button>
+      <button data-vue="cadres"><svg class="ico i-ca" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="13" rx="2"/><rect x="5.2" y="5" width="5.6" height="5.6" rx="1"/></svg><span>Cadres</span></button>
+      <button data-vue="sons"><svg class="ico i-so" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5v3"/><path d="M6.2 3.5v9"/><path d="M9.8 5.5v5"/><path d="M13.5 6.8v2.4"/></svg><span>Sons</span></button>
+      <button data-vue="musique"><svg class="ico i-mu" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12V3.2l7-1.4v8.7"/><circle cx="4.2" cy="12" r="1.8"/><circle cx="11.2" cy="10.5" r="1.8"/></svg><span>Musique</span></button>
+    </div></section>
+    <section data-nom="montages"><h2><button class="plier" aria-expanded="true">Montages<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs" id="fils"></div></section>
   </div>
-  <button class="theme" id="anim"></button>
-  <button class="theme" id="theme">Fond sombre</button>
+  <div class="pied">
+    <button id="theme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none"/></svg><span></span></button>
+    <button id="anim" aria-label="Animations"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8c2-5 4.3-5 6.5 0s4.5 5 6.5 0"/></svg></button>
+  </div>
 </nav>
 
 <main id="main">
   <div class="tire" data-tauri-drag-region></div>
   <section class="vue" id="v-accueil" aria-label="Accueil et sorties">
     <header class="heros" id="heros"><h1>On monte quoi&nbsp;?</h1></header>
-    <div class="filtres" id="filtres" role="group" aria-label="Filtrer par campagne"></div>
+    <div class="entete" id="entete"><h2 id="entete-nom"></h2><span id="entete-nb"></span></div>
+    <p class="vide" id="vide" hidden></p>
     <div class="colonnes" id="mur"></div>
   </section>
 
@@ -66,7 +69,7 @@
 
   <section class="vue" id="v-cadres" aria-label="Cadres"><header class="tete"><h1>Cadres</h1></header><div class="colonnes" id="cadres"></div></section>
 
-  <section class="vue" id="v-sons" aria-label="Sons"><header class="tete"><h1>Sons</h1><p>La largeur suit la durée. Le trait rouge marque le moment qui tombe sur le mot.</p></header><div id="sons"></div></section>
+  <section class="vue" id="v-sons" aria-label="Sons"><header class="tete"><h1>Sons</h1><p>La largeur suit la durée. Le point marque le moment qui tombe sur le mot.</p></header><div id="sons"></div></section>
 
   <section class="vue" id="v-musique" aria-label="Musique"><header class="tete"><h1>Musique</h1><div class="essai"><input id="cherche" class="grand" placeholder="Chercher un titre" aria-label="Chercher un titre" spellcheck="false"></div></header><div id="musiques"></div></section>
 </main>
@@ -77,7 +80,8 @@
   <div class="v-piste" id="vpiste"><i id="vpos"></i></div>
   <div class="v-infos" id="vinfos"><h2 id="vtitre"></h2><p class="leg" id="vleg"></p>
     <dl><dt>Campagne</dt><dd id="vcamp"></dd><dt>Durée</dt><dd id="vdur"></dd><dt>Rendu le</dt><dd id="vdate"></dd><dt>Fichier</dt><dd id="vfich"></dd></dl>
-    <div class="actions"><button id="vcopie">Copier la légende</button><button id="vprec" aria-label="Clip précédent">Précédent</button><button id="vsuiv" aria-label="Clip suivant">Suivant</button></div></div>
+    <div class="versions" id="vversions" role="group" aria-label="Versions"></div>
+    <div class="actions"><button id="vcopie">Copier la légende</button><button id="vdossier">Ouvrir le dossier</button><button id="vprec" class="fleche" aria-label="Clip précédent"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button><button id="vsuiv" class="fleche" aria-label="Clip suivant"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button></div></div>
   <button class="v-ferme" id="vferme" aria-label="Fermer"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
 </div>
 

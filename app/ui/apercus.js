@@ -26,6 +26,7 @@ async function preparer(polices, ass, w, h) {
   if (cadre.clientWidth !== w || cadre.clientHeight !== h) { cadre.style.width = w + 'px'; cadre.style.height = h + 'px'; }
 }
 async function poser(a, t) {
+  await preparer(a.polices, a.ass, a.w, a.h);
   if (piste !== a.ass) { await dessin.renderer.setTrack(a.ass); piste = a.ass; }
   await dessin.manualRender({ expectedDisplayTime: performance.now(), width: LARGE, height: HAUT, mediaTime: Math.max(0.001, t) }, true);
 }
@@ -36,23 +37,26 @@ function copier(a) {
 
 /* Même forme que la maquette : repos(), restart(), isActive(), kill(). */
 window.composer = (scene, style, phrase, fort) => {
-  const a = { toile: document.createElement('canvas'), ass: null, duree: 0, mort: false, joue: false };
+  const a = { toile: document.createElement('canvas'), ass: null, polices: [], w: scene.clientWidth, h: scene.clientHeight, duree: 0, mort: false, joue: false };
   a.toile.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; scene.replaceChildren(a.toile);
-  const w = scene.clientWidth, h = scene.clientHeight, dernier = fort >= phrase.trim().split(/\s+/).length - 1;
+  const dernier = fort >= phrase.trim().split(/\s+/).length - 1;
   const calme = Math.max(0, fort) * PAS + (dernier ? 0.5 : PAS - 0.02); // Le mot fort est dit, sa phrase est encore là.
   const fixe = () => tour(async () => { if (a.mort || a.joue || !a.ass) return; await poser(a, calme); await image(); await image(); if (!a.mort) copier(a); });
   restent++; // Tous les aperçus d'abord, les animations ensuite.
   a.pret = moteur({ demande: 'captions', style: style.id, text: phrase, strong: fort < 0 ? [] : [fort] }).then(r => tour(async () => {
-    if (a.mort) return; await preparer(r.fonts, r.ass, w, h); a.ass = r.ass; a.duree = fin(r.ass) - 0.02;
+    if (a.mort) return; a.polices = r.fonts; a.ass = r.ass; a.duree = fin(r.ass) - 0.02;
   })).then(fixe, e => { if (!a.mort) scene.textContent = String(e); }).finally(() => restent--);
   return {
-    pret: a.pret, repos() { a.joue = false; fixe(); }, isActive: () => a.joue, kill() { a.mort = true; a.joue = false; },
+    pret: a.pret, stop() { a.joue = false; }, repos() { a.joue = false; fixe(); }, isActive: () => a.joue, kill() { a.mort = true; a.joue = false; },
     restart() {
       if (a.joue || !a.ass || restent) return; a.joue = true;
       tour(async () => { const t0 = performance.now(); let t = 0; while (a.joue && t < a.duree) { await poser(a, t); await image(); copier(a); t = (performance.now() - t0) / 1000; } a.joue = false; }).then(fixe);
     }
   };
 };
+/* Loin de la page, le moteur de dessin est fermé. Les cartes gardent leur dernière image, et il revient à la demande. */
+let depart;
+window.libererApercus = () => { clearTimeout(depart); depart = setTimeout(() => tour(async () => { if (etat.vue === 'soustitres' || !dessin) return; await dessin.destroy(); cadre.remove(); dessin = piste = null; chargees = new Set(); alleger(); }), 600); };
 const NOMS = { cinema: 'Cinéma', cotes: 'Côtés' };
 let liste;
 window.stylesDeShorty = () => (liste ??= moteur({ demande: 'styles' }).then(l => l.map(s => ({ id: s.name, nom: NOMS[s.name] || s.name[0].toUpperCase() + s.name.slice(1), quoi: s.description })), e => { liste = null; throw e; }));

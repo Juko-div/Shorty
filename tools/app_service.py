@@ -1,18 +1,20 @@
 """Answer the desktop application: one JSON request per line, one JSON answer per line. It stays open between requests.
 
-Every answer comes from the code of Shorty. A style added to tools/caption_styles appears here without any change.
+Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, or a clip added to
+output, appears here without any change. The service only writes small pictures in temp/app.
 """
+import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from tools import caption_styles as drawing
-from tools.engine import caption_styles
-from tools.engine.capabilities import node
-from tools.engine.errors import EngineError
+HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
+TRIALS = "Essais"
 
 PACE, SPOKEN = 0.34, 0.3  # Seconds from one word to the next, and seconds to say one, in a preview.
 SIZE = (1080, 1920)
@@ -21,6 +23,8 @@ LONGEST = 200  # Letters of a sentence to preview.
 
 @lru_cache(maxsize=1)
 def _files():
+    from tools import caption_styles as drawing
+
     """Name of each font for the subtitle engine, and its file."""
     found = {}
     for path in sorted(drawing.FONTS.iterdir()):
@@ -31,11 +35,18 @@ def _files():
 
 def styles():
     """The animated caption styles, in the words of their files."""
+    from tools.engine import caption_styles
+
     return [{"name": name, "description": caption_styles.description(name)} for name in caption_styles.names()]
 
 
 def captions(style, text, strong=()):
     """The real subtitle file of a style for a sentence, with the fonts that it needs."""
+    from tools import caption_styles as drawing
+    from tools.engine import caption_styles
+    from tools.engine.capabilities import node
+    from tools.engine.errors import EngineError
+
     if style not in caption_styles.names():
         raise EngineError("invalid_setting", f"No animated caption style is named « {style} »", setting="style")
     said = str(text)[:LONGEST].split()
@@ -50,7 +61,118 @@ def captions(style, text, strong=()):
     return {"ass": content, "duration": duration, "fonts": [_files()[name] for name in names if name in _files()]}
 
 
-REQUESTS = {"styles": styles, "captions": captions}
+def _json(file, otherwise):
+    try:
+        return json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # Absent, or being written.
+        return otherwise
+
+
+def _campaign(folder):
+    """Name of the campaign of a folder of output, or None when it holds trials."""
+    profile = _json(folder / ".campaign-profile.json", {})
+    run = _json(folder / ".campaign.json", {})
+    if not profile and run.get("profile"):
+        profile = _json(Path(run["profile"]), {}) or {"name": Path(run["profile"]).stem.replace("_", " ").capitalize()}
+    if not profile or str(profile.get("id", "")).startswith("test-"):
+        return None
+    return profile.get("name") or folder.name
+
+
+def _hidden(file, folder):
+    """Copies, sources and leftovers of the tests are not clips."""
+    return any(part.startswith((".", "tmp", "preview-")) or part in ("media", "temp", "maquette_studio")
+               for part in file.relative_to(folder.parent).parts[:-1])
+
+
+def _listed(folder):
+    """Titles and captions to post, by clip."""
+    entries = _json(folder / ".manifests" / "captions_ready_to_post.json", [])
+    return {item.get("slug"): item for item in entries if isinstance(item, dict)}
+
+
+def _family(file):
+    """The original clip of a corrected version, and its number. See tools/commands/clip.py."""
+    found = re.fullmatch(r"(.+)_v(\d+)", file.stem)
+    if file.parent.name == "corrections" and found:
+        return file.parent.parent / f"{found[1]}.mp4", int(found[2])
+    return file, 1
+
+
+def outputs(output=None):
+    """Every clip of output, the newest first. The versions of a clip are together, and so are the campaigns."""
+    output, clips, seen = Path(output or HOME / "output"), {}, set()
+    folders = [(folder, _campaign(folder)) for folder in sorted(output.iterdir()) if folder.is_dir()] if output.is_dir() else []
+    for folder, campaign in sorted(folders, key=lambda item: item[1] is None):  # The campaigns first: a copy keeps their titles.
+        pattern = "source_*/clips/**/*.mp4" if campaign else "**/*.mp4"
+        titles = {}
+        for file in sorted(folder.glob(pattern)):
+            if _hidden(file, folder):
+                continue
+            try:
+                state = file.stat()
+            except OSError:  # Removed since.
+                continue
+            if (state.st_dev, state.st_ino) in seen:  # A delivery folder holds links to the same files.
+                continue
+            seen.add((state.st_dev, state.st_ino))
+            first, number = _family(file)
+            for place in (file.parent, first.parent):
+                titles.setdefault(place, _listed(place))
+            entry = titles[file.parent].get(file.stem) or titles[first.parent].get(first.stem) or {}
+            clip = clips.setdefault(first, {"campaign": campaign or TRIALS, "trial": campaign is None, "versions": []})
+            clip["versions"].append({
+                "number": number, "file": file.relative_to(output.parent).as_posix(), "date": state.st_mtime,
+                "title": entry.get("title") or file.stem.replace("_", " "), "caption": entry.get("caption") or "",
+                **_picture(file, state)})
+    for first, clip in clips.items():
+        clip["versions"].sort(key=lambda version: -version["number"])
+        clip["id"] = hashlib.sha1(first.relative_to(output.parent).as_posix().encode()).hexdigest()[:12]
+    return sorted(clips.values(), key=lambda clip: -max(version["date"] for version in clip["versions"]))
+
+
+_workers, _asked = ThreadPoolExecutor(2), set()
+
+
+def _picture(file, state):
+    """The small picture of a clip, its duration and its colour. They are prepared once, in the background."""
+    key = hashlib.sha1(f"{file.resolve()}|{state.st_size}|{state.st_mtime_ns}".encode()).hexdigest()[:20]
+    place = HOME / "temp" / "app"
+    known = _json(place / f"{key}.json", None)
+    if known:
+        return {**known, "picture": f"temp/app/{key}.webp"}
+    if key not in _asked:
+        _asked.add(key)
+        _workers.submit(_prepare, file, place, key)
+    return {"picture": None, "duration": None, "tint": [70, 70, 70]}
+
+
+def _prepare(file, place, key):
+    """An unfinished video cannot be read: its file changes when it ends, and it is asked again."""
+    import av
+    from PIL import Image, ImageOps
+
+    try:
+        with av.open(str(file)) as video:
+            duration = float(video.duration / av.time_base)
+            video.streams.video[0].thread_type = "SLICE"
+            video.seek(int(min(4.0, duration * 0.3) * av.time_base))
+            picture = next(video.decode(video=0)).to_image()
+    except (av.error.FFmpegError, StopIteration, TypeError, OSError):
+        return
+    data = picture.convert("RGB").resize((24, 42)).tobytes()
+    pixels = sorted((pixel for pixel in zip(*[iter(data)] * 3) if max(pixel) > 40), key=lambda pixel: min(pixel) - max(pixel))
+    vivid = pixels[:max(1, len(pixels) // 3)] or [(70, 70, 70)]
+    place.mkdir(parents=True, exist_ok=True)
+    draft = place / f"{key}.draft"
+    ImageOps.fit(picture, (360, 640)).save(draft, "WEBP", quality=80)
+    draft.replace(place / f"{key}.webp")
+    draft.write_text(json.dumps({"duration": round(duration, 1), "tint": [sum(pixel[side] for pixel in vivid) // len(vivid)
+                                                                           for side in range(3)]}), encoding="utf-8")
+    draft.replace(place / f"{key}.json")
+
+
+REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs}
 
 
 def answer(line):
@@ -66,6 +188,7 @@ def main():
         stream.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         print(json.dumps(answer(line), ensure_ascii=False), flush=True)
+    _workers.shutdown(cancel_futures=True)
 
 
 if __name__ == "__main__":

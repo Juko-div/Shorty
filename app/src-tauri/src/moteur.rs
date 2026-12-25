@@ -4,11 +4,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+
+const REPOS: Duration = Duration::from_secs(60); // Sans demande, Python s'arrête et rend sa mémoire.
 
 struct Ouvert {
     processus: Child,
     entree: ChildStdin,
     sortie: BufReader<ChildStdout>,
+    derniere: Instant,
 }
 
 pub struct Moteur {
@@ -30,7 +35,7 @@ impl Moteur {
         let mut processus = commande.spawn().map_err(|e| format!("Le moteur Python ne démarre pas : {e}"))?;
         let entree = processus.stdin.take().ok_or("Entrée du moteur absente")?;
         let sortie = BufReader::new(processus.stdout.take().ok_or("Sortie du moteur absente")?);
-        Ok(Ouvert { processus, entree, sortie })
+        Ok(Ouvert { processus, entree, sortie, derniere: Instant::now() })
     }
 
     /// Pose une question au moteur. S'il s'est arrêté, la demande suivante le relance.
@@ -40,6 +45,7 @@ impl Moteur {
             *place = Some(self.ouvrir()?);
         }
         let ouvert = place.as_mut().unwrap();
+        ouvert.derniere = Instant::now();
         let mut ligne = String::new();
         let lu = writeln!(ouvert.entree, "{demande}")
             .and_then(|_| ouvert.entree.flush())
@@ -57,4 +63,18 @@ impl Moteur {
             None => Ok(reponse["resultat"].take()),
         }
     }
+}
+
+/// Arrête le moteur quand il ne sert plus. La demande suivante le relance.
+pub fn reposer(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(REPOS / 4);
+        let etat = app.state::<Moteur>();
+        let mut place = etat.ouvert.lock().unwrap_or_else(|e| e.into_inner());
+        if place.as_ref().is_some_and(|o| o.derniere.elapsed() > REPOS) {
+            let Ouvert { mut processus, entree, .. } = place.take().unwrap();
+            drop(entree); // La fin de l'entrée termine le service proprement.
+            let _ = processus.wait();
+        }
+    });
 }

@@ -5,6 +5,8 @@ La fiche est dans [docs/chantiers/13-application.md](../docs/chantiers/13-applic
 - `ui/` : l'interface, en HTML, CSS et JavaScript, sans étape d'assemblage.
 - `src-tauri/` : la fenêtre, en Rust. Elle garde ouvert `tools/app_service.py`, qui répond avec le code de Shorty.
 
+Les sorties viennent du dossier `output/`, surveillé par la fenêtre. Leurs petites images sont gardées dans `temp/app` : on peut supprimer ce dossier, il se refait.
+
 Compiler, depuis `app/src-tauri` : `cargo build --release --features custom-protocol`. Rust 1.95 suffit.
 
 L'application utilise le dépôt où elle a été compilée. Depuis une copie de travail sans vidéos, `SHORTY_HOME` indique le dossier qui contient `output/` et `assets/`.

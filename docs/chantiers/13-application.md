@@ -61,7 +61,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 - [x] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
 - [ ] Étape 0 : la même phrase dans le même style, image de l'application et image rendue par Shorty côte à côte, jugées identiques par l'utilisateur.
-- [ ] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
+- [x] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
 - [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
 - [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie. Une commande hors de Shorty est bloquée et demande l'accord.
 - [ ] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
@@ -69,6 +69,8 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 - [ ] L'utilisateur utilise l'application pour une campagne et dit ce qu'il garde.
 
 ## Non vérifié à ce jour
+
+- L'étape 1 est faite, l'utilisateur ne l'a pas encore jugée.
 
 - La façon de demander l'accord de l'utilisateur quand `claude` est piloté par l'application.
 
@@ -95,4 +97,32 @@ Une fenêtre Tauri 2.13.1 affiche la galerie de la maquette et de vrais sous-tit
 - L'aperçu ne sait pas où est la personne sur l'image de fond : certains styles passent sur le visage, alors que le rendu les déplace. À faire à l'étape 2.
 - Les clips, les couleurs, les cadres et les sons viennent encore de la maquette. L'étape 1 puis l'étape 2 les remplacent.
 
+**Remarques de l'utilisateur, le 25 décembre 2026** : trop de mémoire, fond sombre à revoir, menu sans structure, bouton pour un nouveau montage, barre rouge des sons à remplacer, galerie à jour toute seule. Tout est repris à l'étape 1.
+
 **Lecture des fichiers** : `config.py` est refusé (403), aussi par `assets/../config.py`. Fermer la fenêtre arrête le processus Python.
+
+### Étape 1, le 25 décembre 2026
+
+**Galerie** : 92 clips, 102 fichiers avec les versions corrigées, dont 47 clips de campagne et 45 essais. Sur le disque : 199 vidéos, dont 105 fichiers uniques hors bancs d'essai, maquette, sources et dossiers cachés. Les 3 derniers sont des extraits de relecture d'une campagne. `tests/test_app_service.py` compare la liste et le dossier.
+
+- Seules de petites images sont affichées. Elles sont préparées une fois, dans `temp/app` (1,8 Mo pour 102 vidéos). La vidéo se charge quand on ouvre un clip.
+- Le dossier est surveillé, sans lecture répétée. Dans un dossier d'essai : nouveau clip affiché avec son image en 3,1 s, version corrigée en 0,4 s, clip retiré en 1,4 s. Un essai de chaque.
+- « Ouvrir le dossier » ouvre le dossier du clip dans l’Explorateur. La sélection du fichier est non vérifiée. Un fichier hors de `output/` est refusé.
+
+**Mémoire**, WebView2 et Python compris, un essai par mesure, PC utilisé à côté :
+
+| Moment | RAM | Propre à l'application |
+|---|---|---|
+| Fenêtre vide, sans aucune page | 443 à 454 Mo | 184 à 189 Mo |
+| Galerie | 479 à 492 Mo | 226 à 231 Mo |
+| Après 7 clips regardés | 641 Mo | 371 Mo |
+| Sous-titres, puis retour à la galerie | 721, puis 674 Mo | 455, puis 341 Mo |
+| Fenêtre réduite depuis 80 s | 135 Mo | 161 Mo |
+
+Le moteur web de Windows prend l'essentiel. La page, ses images et ses animations ajoutent environ 40 Mo. L'application rend donc la mémoire dès qu'elle le peut : vidéo retirée à la fermeture, moteur de sous-titres fermé en quittant sa page, Python arrêté après une minute sans demande, niveau bas de WebView2 quand la fenêtre n'est pas devant.
+
+Avec les vrais clips : 60 images par seconde dans la galerie, Sous-titres et Polices (passages de 3 s). Ouverture en 2,6 s, un essai, processeur à 20 %.
+
+**Compte pour l'IA**, lu dans la documentation officielle le 25 décembre 2026 : une application ne peut pas proposer sa propre connexion Claude.ai, ni garder les identifiants. Elle peut lancer le programme Claude Code non modifié, où chaque personne se connecte elle-même. `claude` et `codex` sont déjà connectés sur ce PC, avec les abonnements de l'utilisateur. Distribuer l'application à d'autres demande de relire ces conditions.
+
+**Limites connues** : les couleurs, les cadres et les sons viennent encore de la maquette, et les conversations sont des exemples. C'est le contenu des étapes 2 et 3.
