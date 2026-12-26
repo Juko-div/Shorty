@@ -24,7 +24,7 @@ async function donnees(fichier) {
 const CONNUES = 'sorties ' + SHORTY.maison;
 const adresse = f => RACINE + f.split('/').map(encodeURIComponent).join('/');
 const enClips = l => l.map(c => {
-  const versions = c.versions.map(v => ({ numero: v.number, titre: v.title, legende: v.caption, duree: v.duration, date: v.date, chemin: v.file, teinte: v.tint,
+  const versions = c.versions.map(v => ({ numero: v.number, titre: v.title, legende: v.caption, duree: v.duration, date: v.date, chemin: v.file, montage: v.montage, teinte: v.tint,
     vignette: v.picture && adresse(v.picture), video: `${adresse(v.file)}?t=${Math.round(v.date)}` }));
   return { id: c.id, campagne: c.campaign, essai: c.trial, versions, ...versions[0] };
 });
@@ -37,7 +37,7 @@ const script = (src, type) => new Promise((ok, non) => document.body.append(Obje
     window.CLIPS = sortiesConnues();
     await Promise.all([...['images.js', 'sons.js'].map(donnees), CLIPS ? null : lireSorties().then(l => { CLIPS = l; })]);
     [...SFX, ...MUSIQUES].forEach(s => { s.src = RACINE + encodeURI(s.src.replace(/^(\.\.\/)+/, '')); });
-    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('app.js'); await script('fil.js');
+    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('sources.js'); await script('app.js'); await script('fil.js');
     await deployer(); ecranPret();
   } catch (e) {
     document.querySelector('#lever').remove(); document.querySelector('#heros h1').textContent = 'Shorty ne trouve pas ses fichiers';

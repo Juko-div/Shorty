@@ -65,7 +65,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 - [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
 - [x] Étape 3, sécurité : une commande hors de Shorty est bloquée et demande l'accord.
 - [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie.
-- [ ] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
+- [x] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
 - [ ] `scripts/check.py full` réussit, et les tests de rendu donnent les mêmes images qu'avant.
 - [ ] L'utilisateur utilise l'application pour une campagne et dit ce qu'il garde.
 
@@ -73,7 +73,8 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 - L'étape 1 est faite, l'utilisateur ne l'a pas encore jugée.
 
-- Une campagne complète lancée depuis le chat, et un clip corrigé en parlant. Seuls la lecture de clips et un aperçu vidéo ont été essayés.
+- Une campagne complète lancée depuis le chat, et une vidéo source jointe puis vraiment montée par l'IA.
+- En parlant, seul un changement de titre a été essayé.
 - Glisser un fichier sur la fenêtre, et le bouton « + » qui ouvre le choix de fichier : écrits, non essayés à la main.
 
 ## Résultats
@@ -156,3 +157,24 @@ Un essai de chaque. Une IA au repos est fermée après 90 s, et la conversation 
 **Droits** : Claude lance les commandes `shorty.py` et écrit dans `campaigns/`, `input/`, `output/` et `temp/` sans demander. ChatGPT tourne dans le bac à sable de Codex, limité à ces quatre dossiers : une écriture à la racine de Shorty a été refusée par Windows. Seule une commande simple de Shorty peut en sortir sans accord, `tests/test_app_chat.py` le vérifie. Une relecture de sécurité a trouvé deux failles, corrigées le même jour : une commande piégée passait si elle finissait par une commande de Shorty, et une très longue demande pouvait s'afficher coupée. Une demande d'accord montre maintenant toujours la commande entière. `shorty.py clean` demande toujours. Les connexions et les automatismes personnels de Codex ne sont pas démarrés, et son fichier de réglages n'est pas modifié.
 
 **Limites connues** : ChatGPT passe par `codex app-server`, que l'aide de Codex dit encore expérimental. Les conversations sont gardées dans l'application, sans moyen de les supprimer pour l'instant.
+
+### Vidéos sources et étape 4, le 26 décembre 2026
+
+Demandé par l'utilisateur le 26 décembre 2026 : regarder les vidéos sources dans l'application, et les ajouter au chat comme les autres ressources, ainsi que les clips déjà rendus.
+
+**Vidéos sources** : une page montre les 56 vidéos de `input/`, de `experiments/inputs/` et des dossiers de campagne, rangées par dossier ou par campagne. 19 d'entre elles sont dans `campaigns/` : `shorty.py list` ne les montre pas. Les 56 s'ouvrent dans l'application. Aller à la dixième minute d'un fichier de 739 Mo fonctionne. Une vidéo copiée dans `input/` apparaît seule, avec son image, en 5,0 s, un essai.
+
+**Ajouter au chat** : un bouton sur chaque clip et chaque source, et dans la lecture. On peut en joindre plusieurs, et choisir la version d'un clip. La boîte dit quelle conversation recevra le message, même depuis la galerie. L'IA reçoit le chemin exact et sait si le montage est gardé.
+
+**Revenir en arrière** : `clip edit` part du montage gardé dans `.manifests/`, sans nouvelle analyse, et rend une nouvelle version. L'image est donc encodée à nouveau, pas remontée. Partir d'une ancienne version revient en arrière. Sur les 94 clips de l'utilisateur, `load_montage` accepte 29 dernières versions, dont les 23 de Caylus GTA 6. 62 n'ont pas de montage, car ils datent d'avant cette fonction ou viennent d'un autre outil, et 3 utilisent un son ou un réglage retiré depuis. L'application l'indique sur chaque clip, et compte les mêmes 29.
+
+| Essai réel, dans une copie isolée, clip de 36 s | Résultat | Durée |
+|---|---|---|
+| Joindre un clip depuis la galerie, changer son titre, avec ChatGPT | Réussi, version 3 | 211 s, avec une reprise due à un logo absent de la copie |
+| Depuis la galerie, joindre la version 2 et repartir d'elle, même conversation | Réussi, version 4, versions 2 et 3 intactes | 107 s |
+| Changer le titre avec Claude | Clip réussi, version 6. La phrase finale n'était pas arrivée après 400 s | 79 s pour la commande, le reste en attente de Claude |
+| `clip edit` seul, sans IA | Réussi | 58 s |
+
+Un essai de chaque. Claude était lent ce jour-là : 34 s pour répondre un mot, contre 5,8 s la veille. La cause n'est pas établie. Un premier essai avec Claude a été coupé en plein rendu par la limite de temps du script.
+
+**Défaut trouvé et corrigé** : le fichier provisoire d'un rendu en cours apparaissait dans la galerie comme un clip.

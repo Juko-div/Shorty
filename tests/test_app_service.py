@@ -36,13 +36,13 @@ class AppServiceTests(unittest.TestCase):
         answers = [json.loads(line) for line in done.stdout.splitlines()]
         self.assertEqual([sorted(answer) for answer in answers], [["erreur"]] * 3 + [["resultat"]])
 
-    def outputs(self, folder):
-        """The outputs of a folder, once their pictures are ready."""
+    def shown(self, folder, asked=app_service.outputs):
+        """What a folder shows, once its pictures are ready."""
         with patch.object(app_service, "HOME", Path(folder)), patch.object(app_service, "_asked", set()), \
                 patch.object(app_service, "_workers", ThreadPoolExecutor(1)) as workers:
-            app_service.outputs()
+            asked()
             workers.shutdown(wait=True)
-            return app_service.outputs()
+            return asked()
 
     def test_every_clip_of_the_folder_is_shown_once(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -58,8 +58,9 @@ class AppServiceTests(unittest.TestCase):
                 copy.write_bytes((clips / "a.mp4").read_bytes())
             os.link(clips / "a.mp4", Path(folder) / "output" / "delivery" / "01_The_title.mp4")
             (Path(folder) / "output" / "trial" / "writing.mp4").write_bytes(b"unfinished")
+            (clips / "corrections" / ".a_v11.0f3c.part.mp4").write_bytes(b"a render in progress")
 
-            shown = {clip["versions"][-1]["file"].split("/")[-1]: clip for clip in self.outputs(folder)}
+            shown = {clip["versions"][-1]["file"].split("/")[-1]: clip for clip in self.shown(folder)}
 
             self.assertEqual({name: (clip["campaign"], clip["trial"]) for name, clip in shown.items()}, {
                 "a.mp4": ("One", False), "b.mp4": ("One", False), "essai_titre.mp4": ("Essais", True), "writing.mp4": ("Essais", True)})
@@ -71,21 +72,55 @@ class AppServiceTests(unittest.TestCase):
             self.assertTrue((Path(folder) / picture["picture"]).is_file())
             self.assertAlmostEqual(picture["duration"], 1.0, delta=0.1)
 
-    def test_without_a_folder_of_outputs_there_is_nothing(self):
+    def test_a_clip_says_if_its_montage_was_kept(self):
+        from tools.engine.capabilities import node
+        from tools.engine.montage import Montage
+
+        kept = Montage("s.mp4", 0.0, 1.0, (node("frame.crop", width=606, height=1080, x=0),)).to_json()
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(self.outputs(folder), [])
+            trial = Path(folder) / "output" / "trial"
+            (trial / ".manifests").mkdir(parents=True)
+            for name in ("kept.mp4", "lost.mp4", "old.mp4"):
+                film(trial / name)
+            (trial / ".manifests" / "kept.mp4.montage.json").write_text(f'{{"montage": {kept}}}', encoding="utf-8")
+            (trial / ".manifests" / "old.mp4.montage.json").write_text('{"montage": {"nodes": "gone"}}', encoding="utf-8")
+            self.assertEqual({clip["versions"][0]["title"]: clip["versions"][0]["montage"] for clip in self.shown(folder)},
+                             {"kept": True, "lost": False, "old": False})
+
+    def test_every_source_is_shown_with_its_folder_and_its_shape(self):
+        with tempfile.TemporaryDirectory() as folder:
+            wide, trials = Path(folder) / "input" / "My_series", Path(folder) / "experiments" / "inputs"
+            campaign = Path(folder) / "campaigns" / "one"
+            for place in (wide, trials, campaign / "input"):
+                place.mkdir(parents=True)
+            (campaign / "profile.json").write_text('{"name": "One"}', encoding="utf-8")
+            film(campaign / "input" / "kept_here.mp4")
+            film(wide / "Episode_1.mp4", 160, 90)
+            film(trials / "reel.mp4")
+            for ignored in ("Episode_2.f137.mp4", "Episode_2.mp4.part", "Episode_1.en.json3"):
+                (wide / ignored).write_bytes(b"not a video to edit")
+            found = {source["file"]: source for source in self.shown(folder, app_service.sources)}
+            self.assertEqual({file: (source["title"], source["folder"], source["trial"], source["size"]) for file, source in found.items()},
+                             {"input/My_series/Episode_1.mp4": ("Episode 1", "My_series", False, [160, 90]),
+                              "campaigns/one/input/kept_here.mp4": ("kept here", "One", False, [90, 160]),
+                              "experiments/inputs/reel.mp4": ("reel", "", True, [90, 160])})
+            self.assertTrue(all((Path(folder) / source["picture"]).is_file() for source in found.values()))
+
+    def test_without_a_folder_there_is_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual((self.shown(folder), self.shown(folder, app_service.sources)), ([], []))
 
 
-def film(file):
-    """One second of a grey vertical video."""
+def film(file, width=90, height=160):
+    """One second of a grey video."""
     import av
     import numpy
 
     with av.open(str(file), "w") as video:
         track = video.add_stream("mpeg4", rate=10)
-        track.width, track.height, track.pix_fmt = 90, 160, "yuv420p"
+        track.width, track.height, track.pix_fmt = width, height, "yuv420p"
         for _ in range(10):
-            video.mux(track.encode(av.VideoFrame.from_ndarray(numpy.full((160, 90, 3), 120, "uint8"), format="rgb24")))
+            video.mux(track.encode(av.VideoFrame.from_ndarray(numpy.full((height, width, 3), 120, "uint8"), format="rgb24")))
         video.mux(track.encode())
 
 

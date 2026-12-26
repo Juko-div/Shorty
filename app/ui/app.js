@@ -10,7 +10,8 @@ const calme = garde.calme === true; document.documentElement.toggleAttribute('da
 const temps = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const CROIX = '<svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg>', PLUS = '<svg viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></svg>';
 const LIRE = '<svg viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>';
-const clip = id => CLIPS.find(c => c.id === id);
+const clip = id => CLIPS.find(c => c.id === id) || SOURCES.find(s => s.id === id);
+const forme = c => c.source && c.taille ? c.taille[0] / c.taille[1] : 9 / 16; // Largeur sur hauteur.
 const etat = { vue: 'accueil', fil: null, clip: null, phrase: 'Personne ne savait qu’il allait tout perdre', fort: 6, fond: 'homme' };
 const attente = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 
@@ -31,10 +32,13 @@ function cible() {
   const haut = m.top + m.height * .13 + $('#heros h1').offsetHeight + 26 + boite.offsetHeight * (1 - p);
   return { x: gsap.utils.interpolate(m.left + (m.width - hw) / 2, dock.x, p), y: gsap.utils.interpolate(haut, dock.y, p), w: gsap.utils.interpolate(hw, dw, p), dock: p > .35, serre: p > .35 && serre };
 }
-const invite = c => etat.clip ? 'Que changer sur ce clip ?' : c.serre ? 'Demander à Shorty' : etat.vue === 'fil' ? 'Répondre' : 'Dépose une vidéo, colle un lien ou décris le montage';
+function sujet() { // Les clips joints d'abord : une source jointe avec eux sert à les changer.
+  const l = vises(), n = l.filter(j => !j.source).length; return n ? `Que changer sur ${n > 1 ? 'ces clips' : 'ce clip'} ?` : l.length ? `Que faire de ${l.length > 1 ? 'ces vidéos' : 'cette vidéo'} ?` : '';
+}
+const invite = c => sujet() || (c.serre ? 'Demander à Shorty' : etat.vue === 'fil' ? 'Répondre' : 'Dépose une vidéo, colle un lien ou décris le montage');
 function placer(anime) { // y est le bas de la boîte : elle grandit vers le haut.
   let c = cible(); if (boite.classList.contains('dock') !== !!c.dock) { boite.classList.toggle('dock', c.dock); c = cible(); }
-  boite.classList.toggle('serre', !!c.serre); saisie.placeholder = invite(c);
+  boite.classList.toggle('serre', !!c.serre); boite.classList.toggle('petit', !!etat.clip && c.w < 360); suite(); saisie.placeholder = invite(c);
   const v = { x: c.x, y: c.y, width: c.w, yPercent: -100 };
   if (anime && !calme) gsap.to(boite, { ...v, duration: .55, ease: 'power3.inOut', overwrite: true }); else gsap.set(boite, { ...v, overwrite: true });
 }
@@ -45,8 +49,13 @@ boite.addEventListener('focusout', e => { if (!boite.contains(e.relatedTarget)) 
 boite.addEventListener('pointerdown', e => { if (e.target === boite || e.target.closest('.jetons,.ia') === e.target) { e.preventDefault(); saisie.focus(); } });
 saisie.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); boite.requestSubmit(); } });
 const jetons = [];
+/* Ce que la demande concerne : les clips et les sources joints, sinon la vidéo ouverte. */
+const jeton = (c, i = 0) => { const v = c.versions[i]; return { nom: (c.versions.length > 1 ? `${v.numero > 1 ? `Version ${v.numero}` : 'Original'} : ` : '') + v.titre, cle: v.chemin, video: v.chemin, source: !!c.source, montage: v.montage, img: v.vignette }; };
+const vises = () => { const l = jetons.filter(j => j.video); return l.length || !etat.clip ? l : [jeton(etat.clip, version)]; };
+/* Hors d'une conversation, la boîte dit laquelle recevra le message. */
+function suite() { const f = etat.vue !== 'fil' && filDe(etat.fil), o = $('#ou'); o.hidden = !f; if (f) o.firstChild.textContent = `Dans « ${f.nom} »`; }
 function joindre(j, depuis) {
-  if (jetons.some(x => x.nom === j.nom)) return annonce('Déjà dans la boîte');
+  j.cle ||= j.chemin || j.nom; if (jetons.some(x => x.cle === j.cle)) return annonce('Déjà dans la boîte');
   jetons.push(j);
   const e = el('span', 'jeton', `${j.img ? `<img src="${j.img}" alt="">` : `<span class="pic" style="${j.css || ''}">${j.pic || ''}</span>`}<span>${net(j.nom)}</span><button type="button" aria-label="Retirer ${net(j.nom)}">${CROIX}</button>`);
   e.querySelector('button').onclick = () => { jetons.splice(jetons.indexOf(j), 1); e.remove(); bouton(); placer(); };
@@ -65,10 +74,10 @@ for (const [nom, geste] of [['drag-enter', () => boite.classList.add('survol')],
 /* ---------- Cartes de clips : une image légère, la vidéo se charge seulement quand on ouvre le clip ---------- */
 const combien = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 function carte(c, detail) {
-  const b = el('button', 'carte', `<span class="media">${c.vignette ? `<img src="${c.vignette}" alt="" loading="lazy" decoding="async" draggable="false">` : '<span class="attend">Pas encore lisible</span>'}<span class="lire">${LIRE}</span></span><span class="nom"><span>${net(c.titre)}</span><i>${c.duree ? temps(c.duree) : ''}</i></span>${detail ? `<span class="quoi">${net(c.campagne)}${c.versions.length > 1 ? `<br>${combien(c.versions.length, 'version')}` : ''}</span>` : ''}`);
-  b.dataset.id = c.id; b.dataset.flipId = c.id;
-  b.onclick = () => ouvrir(clip(c.id), b.firstChild, $$('.carte', b.closest('.colonnes,.resultats')).map(x => x.dataset.id));
-  return b;
+  const p = el('div', 'pose', `<button class="utiliser" aria-label="Ajouter ${net(c.titre)} au chat">Ajouter</button>`), b = el('button', 'carte', `<span class="media">${c.vignette ? `<img src="${c.vignette}" alt="" loading="lazy" decoding="async" draggable="false">` : '<span class="attend">Pas encore lisible</span>'}<span class="lire">${LIRE}</span></span><span class="nom"><span>${net(c.titre)}</span><i>${c.duree ? temps(c.duree) : ''}</i></span>${detail ? `<span class="quoi">${net(c.campagne)}${c.versions.length > 1 ? `<br>${combien(c.versions.length, 'version')}` : ''}</span>` : ''}`);
+  b.dataset.id = c.id; p.dataset.flipId = c.id; p.prepend(b); p.lastChild.onclick = () => util(jeton(clip(c.id) || c), b.firstChild);
+  b.onclick = () => ouvrir(clip(c.id), b.firstChild, $$('.carte', b.closest('.colonnes,.resultats,#sources')).map(x => x.dataset.id));
+  return p;
 }
 const nbCol = () => Math.max(2, Math.min(6, Math.floor(($('#main').clientWidth - 54) / 185)));
 function colonnes(hote, enfants, n) {
@@ -83,7 +92,7 @@ let filtre = TOUT; const cartes = new Map();
 const dansFiltre = (c, f = filtre) => f === TOUT ? !c.essai : c.campagne === f;
 const visible = e => { const r = e.getBoundingClientRect(); return r.bottom > -200 && r.top < innerHeight + 200; };
 function mur(premiere) {
-  const flip = premiere || calme ? null : Flip.getState($$('#mur .carte').filter(visible));
+  const flip = premiere || calme ? null : Flip.getState($$('#mur .pose').filter(visible));
   const n = nbCol(), vues = CLIPS.filter(c => dansFiltre(c)).map(c => { // Une carte n'est refaite que si son clip a changé.
     const signe = JSON.stringify(c), connue = cartes.get(c.id); if (connue?.signe === signe) return connue.carte;
     const neuve = carte(c, true); cartes.set(c.id, { signe, carte: neuve }); return neuve;
@@ -143,8 +152,13 @@ if (!calme) addEventListener('mousemove', e => { // Profondeur à la souris, seu
 /* ---------- Lecture ---------- */
 let liste = [], origine;
 function placeVis() {
-  const W = innerWidth, H = innerHeight - BARRE, h = Math.min(H - 74, W * .5 * 16 / 9), w = h * 9 / 16, ecart = W < 1000 ? 40 : 72, iw = Math.min(400, W - w - ecart - 130), gauche = (W - w - iw - ecart) / 2;
-  return { x: gauche, y: (H - h - 30) / 2, w, h, ix: gauche + w + ecart, iw };
+  const W = innerWidth, H = innerHeight - BARRE, f = etat.clip ? forme(etat.clip) : 0;
+  if (f > .8) { // Une vidéo large prend la place, ses informations se serrent à côté.
+    const ecart = W < 1000 ? 28 : 48, iw = Math.max(250, Math.min(340, W * .26)), w = Math.min(W - iw - ecart - 130, (H - 74) * f), h = w / f, x = (W - w - iw - ecart) / 2, y = (H - h - 30) / 2;
+    return { x, y, w, h, ix: x + w + ecart, iy: Math.min(y, Math.max(20, (H - 400) / 2)), iw };
+  }
+  const h = Math.min(H - 74, W * .5 * 16 / 9), w = h * 9 / 16, ecart = W < 1000 ? 40 : 72, iw = Math.min(400, W - w - ecart - 130), gauche = (W - w - iw - ecart) / 2;
+  return { x: gauche, y: (H - h - 30) / 2, iy: (H - h - 30) / 2, w, h, ix: gauche + w + ecart, iw };
 }
 let version = 0;
 function versions() {
@@ -153,29 +167,32 @@ function versions() {
 }
 function montrer(i) {
   version = i; const v = etat.clip.versions[i] || etat.clip, film = $('#vvid'), f = v.teinte.map(x => Math.round(x * .3 + 14)); versions();
-  $('#vimg').hidden = !v.vignette; if (v.vignette) $('#vimg').src = v.vignette; film.style.opacity = 0; film.src = v.video; film.onloadeddata = () => gsap.to(film, { opacity: 1, duration: .2 });
+  $('#vimg').hidden = !v.vignette; if (v.vignette) $('#vimg').src = v.vignette; film.style.opacity = 0; film.onerror = () => { if (film.src) annonce('Cette vidéo ne se lit pas ici, Shorty peut quand même la monter'); }; film.src = v.video; film.onloadeddata = () => gsap.to(film, { opacity: 1, duration: .2 });
   gsap.to('#vfond', { backgroundColor: `rgb(${f})`, duration: .4 }); $('.barre').style.backgroundColor = `rgb(${f})`; $('.barre').classList.add('nuit');
-  $('#vtitre').textContent = v.titre; $('#vleg').textContent = v.legende; $('#vcamp').textContent = etat.clip.campagne; $('#vdur').textContent = v.duree ? v.duree.toFixed(1).replace('.', ',') + ' s' : 'Inconnue';
+  $('#vtitre').textContent = v.titre; $('#vleg').textContent = v.legende; $('#vcamp').textContent = etat.clip.campagne; $('#vdur').textContent = duree(v);
+  const s = etat.clip.source; $('#vis').classList.toggle('source', !!s); $('#vdou').textContent = s ? 'Dossier' : 'Campagne'; $('#vquand').textContent = s ? 'Ajoutée le' : 'Rendu le';
+  $('#vtype').textContent = s ? 'Image' : 'Retouche'; $('#vsorte').textContent = s ? `${v.taille ? v.taille.join(' × ') : 'Inconnue'}, ${poids(v.octets)}` : v.montage ? 'Rapide, montage gardé' : 'Montage absent, à refaire';
   $('#vdate').textContent = new Date(v.date * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); $('#vfich').textContent = v.chemin; $('#vcopie').hidden = !v.legende;
   film.play().catch(() => {});
 }
-function remplir(c) { etat.clip = c; montrer(0); }
+const duree = v => !v.duree ? 'Inconnue' : v.duree < 60 ? v.duree.toFixed(1).replace('.', ',') + ' s' : temps(v.duree);
+function remplir(c) { etat.clip = c; montrer(0); poser(); placer(); }
 /* Une vidéo fermée est vraiment retirée, sinon le moteur web garde ses images en mémoire. */
 const alleger = attente(() => { if (!etat.clip) window.__TAURI__.core.invoke('alleger'); }, 1200);
 function rendre() { const v = $('#vvid'); v.pause(); v.removeAttribute('src'); v.load(); alleger(); }
 function poser() {
-  const r = placeVis(); gsap.set('#vmedia', { left: r.x, top: r.y, width: r.w, height: r.h }); gsap.set('#vpiste', { left: r.x, top: r.y + r.h + 12, width: r.w }); gsap.set('#vinfos', { left: r.ix, top: r.y, width: r.iw, maxHeight: innerHeight - BARRE - r.y - 92 }); return r;
+  const r = placeVis(); gsap.set('#vmedia', { left: r.x, top: r.y, width: r.w, height: r.h }); gsap.set('#vpiste', { left: r.x, top: r.y + r.h + 12, width: r.w }); gsap.set('#vinfos', { left: r.ix, top: r.iy, width: r.iw, maxHeight: innerHeight - BARRE - r.iy - 92 }); return r;
 }
 function ouvrir(c, media, ids) {
-  arreter(); liste = ids; origine = media; $('#vis').hidden = false; const a = media.getBoundingClientRect(), r = poser(); remplir(c); placer(true);
+  arreter(); liste = ids; origine = media; $('#vis').hidden = false; const a = media.getBoundingClientRect(); etat.clip = c; const r = poser(); remplir(c); placer(true);
   gsap.fromTo('#vfond', { opacity: 0 }, { opacity: 1, duration: .35 });
   if (!calme) { gsap.set(media, { opacity: 0 }); gsap.fromTo('#vmedia', { x: a.left - r.x, y: a.top - BARRE - r.y, scale: a.width / r.w }, { x: 0, y: 0, scale: 1, duration: .55, ease: 'power3.inOut', onComplete: () => gsap.set(media, { opacity: 1 }) }); gsap.fromTo('#vinfos,#vpiste,#vferme', { opacity: 0 }, { opacity: 1, duration: .3, delay: .4 }); }
   $('#vferme').focus({ preventScroll: true });
 }
 function jour() { $('.barre').style.backgroundColor = ''; $('.barre').classList.remove('nuit'); }
 function fermer() {
-  if (!etat.clip) return; const c = etat.clip; etat.clip = null; $('#vvid').pause(); jour(); placer(true);
-  const m = $$(`.vue.active .carte[data-id="${c.id}"] .media`)[0] || origine, a = m.getBoundingClientRect(), r = placeVis(), fin = () => { $('#vis').hidden = true; if (!etat.clip) rendre(); gsap.set(m, { opacity: 1 }); gsap.set('#vmedia', { clearProps: 'transform' }); m.parentNode.focus({ preventScroll: true }); };
+  if (!etat.clip) return; const c = etat.clip, r = placeVis(); etat.clip = null; $('#vvid').pause(); jour(); placer(true);
+  const m = $$(`.vue.active .carte[data-id="${c.id}"] .media`)[0] || origine, a = m.getBoundingClientRect(), fin = () => { $('#vis').hidden = true; if (!etat.clip) rendre(); gsap.set(m, { opacity: 1 }); gsap.set('#vmedia', { clearProps: 'transform' }); m.parentNode.focus({ preventScroll: true }); };
   if (calme) return fin();
   gsap.set(m, { opacity: 0 }); gsap.set('#vinfos,#vpiste,#vferme', { opacity: 0 }); gsap.to('#vfond', { opacity: 0, duration: .4 });
   gsap.to('#vmedia', { x: a.left - r.x, y: a.top - BARRE - r.y, scale: a.width / r.w, duration: .48, ease: 'power3.inOut', onComplete: fin });
@@ -184,6 +201,7 @@ const voisin = d => { if (!etat.clip) return; liste = liste.filter(clip); rempli
 $('#vferme').onclick = $('#vfond').onclick = fermer; $('#vprec').onclick = () => voisin(-1); $('#vsuiv').onclick = () => voisin(1);
 $('#vmedia').onclick = () => { const v = $('#vvid'); v.paused ? v.play() : v.pause(); };
 $('#vdossier').onclick = () => window.__TAURI__.core.invoke('montrer', { fichier: etat.clip.versions[version].chemin }).catch(e => annonce(String(e)));
+$('#vajout').onclick = () => joindre(jeton(etat.clip, version), $('#vmedia'));
 $('#vcopie').onclick = () => navigator.clipboard.writeText(etat.clip.versions[version].legende).then(() => annonce('Légende copiée'), () => annonce('Copie refusée par le navigateur'));
 $('#vpiste').addEventListener('pointerdown', e => { const v = $('#vvid'), p = $('#vpiste'), va = x => { const r = p.getBoundingClientRect(); if (v.duration) v.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * v.duration; }; va(e.clientX); p.setPointerCapture(e.pointerId); p.onpointermove = m => va(m.clientX); p.onpointerup = () => p.onpointermove = null; });
 addEventListener('keydown', e => {
@@ -291,7 +309,7 @@ function dessiner() {
   if (piste.moment != null) hote.classList.toggle('frappe', son.currentTime >= piste.moment && son.currentTime < piste.moment + .22);
   const c = hote.querySelector(':scope > i'), s = temps(son.currentTime); if (c && c.textContent !== s) c.textContent = s;
 }
-gsap.ticker.add(() => { if (hote) dessiner(); const v = $('#vvid'); if (etat.clip && v.duration) $('#vpos').style.transform = `scaleX(${v.currentTime / v.duration})`; });
+gsap.ticker.add(() => { if (hote) dessiner(); const v = $('#vvid'); if (!etat.clip || !v.duration) return; $('#vpos').style.transform = `scaleX(${v.currentTime / v.duration})`; if (etat.clip.source) { const t = `${temps(v.currentTime)} sur ${temps(v.duration)}`; if ($('#vdur').textContent !== t) $('#vdur').textContent = t; } });
 
 /* ---------- Textes d'aperçu partagés ---------- */
 const phrase = attente(() => { construire.phrase?.(); $$('.police .ligne').forEach(l => l.textContent = etat.phrase || 'Écris une phrase'); }, 160);
@@ -302,7 +320,7 @@ const phrase = attente(() => { construire.phrase?.(); $$('.police .ligne').forEa
 const deplie = new Set();
 function tenir() {
   const a = $('#campagnes'), b = $('#fils'), rangs = h => $$('button:not(.plus-de)', h), na = rangs(a).length, nb = rangs(b).length;
-  const place = Math.floor((innerHeight - BARRE - 380) / 32), pb = Math.min(nb, Math.max(2, Math.round(place * .4))), pa = Math.max(2, place - pb);
+  const place = Math.floor((innerHeight - BARRE - 412) / 32), pb = Math.min(nb, Math.max(2, Math.round(place * .4))), pa = Math.max(2, place - pb);
   for (const [h, n, max] of [[a, na, pa], [b, nb, Math.max(pb, place - Math.min(na, pa))]]) {
     h.querySelector('.plus-de')?.remove(); const coupe = n > max && !deplie.has(h.id), vus = coupe ? Math.max(1, max - 1) : n; rangs(h).forEach((x, i) => { x.hidden = i >= vus; });
     if (coupe) { const p = el('button', 'plus-de', `<span>${n - vus} de plus</span>`); p.onclick = () => { deplie.add(h.id); tenir(); }; h.append(p); }
@@ -338,6 +356,7 @@ function aller(v) {
 }
 $$('#menu [data-vue]').forEach(b => b.onclick = () => aller(b.dataset.vue));
 $('#neuf').onclick = () => { etat.fil = null; aller('accueil'); };
+$('#ou').onclick = () => { etat.fil = null; choixIa(); bouton(); placer(); saisie.focus(); }; // Le message partira dans un nouveau montage.
 addEventListener('keydown', e => { if (!e.ctrlKey) return; const t = e.key.toLowerCase(); if (t === 'n') { e.preventDefault(); $('#neuf').click(); } if (t === 'b') { e.preventDefault(); volet(); } });
 const theme = t => { document.documentElement.dataset.theme = t; $('#theme span').textContent = t === 'sombre' ? 'Sombre' : 'Clair'; $('#theme').setAttribute('aria-label', t === 'sombre' ? 'Passer en clair' : 'Passer en sombre'); garder({ theme: t }); };
 theme(garde.theme || 'clair');
@@ -364,5 +383,5 @@ async function deployer() {
     gsap.to('#lever', { opacity: 0, duration: .3, ease: 'power1.out', onComplete: () => $('#lever').remove() });
     gsap.from('#mur', { y: hauteur() * .3, duration: .9, ease: 'power4.out', clearProps: 'transform' });
   }
-  synchroniser(true);
+  synchroniser(true).then(() => lireSources());
 }

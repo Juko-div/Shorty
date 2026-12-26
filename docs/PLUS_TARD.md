@@ -31,6 +31,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | **Accents du style Escalier** | La police `gropfy.otf` n'a aucune lettre accentuée ni l'apostrophe courbe. Elles sont prises dans une autre police, plus maigre. Mesuré au chantier 13 sur les polices des dix styles : c'est la seule |
 | Gérer les conversations de l'application | Renommer, supprimer, et passer une conversation de Claude à ChatGPT en gardant le contexte. Vu au chantier 13 |
 | Limites d'abonnement dans l'application | Claude et Codex indiquent la part déjà utilisée. L'afficher éviterait une campagne coupée au milieu. Vu au chantier 13 |
+| Inventaire de `shorty.py list` | Il oublie les vidéos gardées dans `campaigns/*/input/`, 19 le 26 décembre 2026. L'application les montre. Vu au chantier 13 |
 | Avancement d'un rendu | `campaign run` ne dit pas où il en est dans un format lisible par l'application. On ne voit que l'étape et son temps. Vu au chantier 13 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 

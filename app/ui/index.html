@@ -21,6 +21,7 @@
     <span class="curseur" id="curseur"></span>
     <section data-nom="sorties"><h2><button class="plier" aria-expanded="true">Sorties<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs" id="campagnes"></div></section>
     <section data-nom="ressources"><h2><button class="plier" aria-expanded="true">Ressources<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs deux">
+      <button data-vue="sources" class="entier"><svg class="ico i-vi" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M6.6 5.9l3.6 2.1-3.6 2.1z"/></svg><span>Vidéos sources</span><i id="nb-sources"></i></button>
       <button data-vue="soustitres"><svg class="ico i-st" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 8h5M4 10.8h8"/></svg><span>Sous-titres</span></button>
       <button data-vue="polices"><svg class="ico i-po" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13L6 3l4 10M3.4 9.6h5.2"/><path d="M14.3 8.2v4.8M14.3 10.6a2 2.4 0 1 1-4 0 2 2.4 0 0 1 4 0z" transform="translate(.4 0)"/></svg><span>Polices</span></button>
       <button data-vue="couleurs"><svg class="ico i-co" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="6" r="4"/><circle cx="10" cy="10" r="4"/></svg><span>Couleurs</span></button>
@@ -45,6 +46,12 @@
   </section>
 
   <section class="vue" id="v-fil" aria-label="Montage"><div class="fil" id="fil" aria-live="polite"></div></section>
+
+  <section class="vue" id="v-sources" aria-label="Vidéos sources">
+    <header class="tete"><h1>Vidéos sources</h1><div class="onglets" id="dossiers" role="group" aria-label="Dossier"></div></header>
+    <p class="vide" id="vide-sources" hidden>Aucune vidéo pour le moment. Celles que Shorty télécharge, ou que tu mets dans son dossier input, apparaissent ici.</p>
+    <div id="sources"></div>
+  </section>
 
   <section class="vue" id="v-soustitres" aria-label="Sous-titres">
     <header class="tete"><h1>Sous-titres</h1>
@@ -83,13 +90,14 @@
   <div class="v-media" id="vmedia"><img id="vimg" alt=""><video id="vvid" playsinline loop></video></div>
   <div class="v-piste" id="vpiste"><i id="vpos"></i></div>
   <div class="v-infos" id="vinfos"><h2 id="vtitre"></h2><p class="leg" id="vleg"></p>
-    <dl><dt>Campagne</dt><dd id="vcamp"></dd><dt>Durée</dt><dd id="vdur"></dd><dt>Rendu le</dt><dd id="vdate"></dd><dt>Fichier</dt><dd id="vfich"></dd></dl>
+    <dl><dt id="vdou">Campagne</dt><dd id="vcamp"></dd><dt>Durée</dt><dd id="vdur"></dd><dt id="vtype">Retouche</dt><dd id="vsorte"></dd><dt id="vquand">Rendu le</dt><dd id="vdate"></dd><dt>Fichier</dt><dd id="vfich"></dd></dl>
     <div class="versions" id="vversions" role="group" aria-label="Versions"></div>
-    <div class="actions"><button id="vcopie">Copier la légende</button><button id="vdossier">Ouvrir le dossier</button><button id="vprec" class="fleche" aria-label="Clip précédent"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button><button id="vsuiv" class="fleche" aria-label="Clip suivant"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button></div></div>
+    <div class="actions"><button id="vajout">Ajouter au chat</button><button id="vcopie">Copier la légende</button><button id="vdossier">Ouvrir le dossier</button><span class="fleches"><button id="vprec" class="fleche" aria-label="Clip précédent"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button><button id="vsuiv" class="fleche" aria-label="Clip suivant"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button></span></div></div>
   <button class="v-ferme" id="vferme" aria-label="Fermer"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
 </div>
 
 <form class="boite" id="boite">
+  <button type="button" class="ou" id="ou" title="Plutôt un nouveau montage" hidden><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
   <div class="jetons" id="jetons"></div>
   <textarea id="saisie" rows="1" placeholder="Dépose une vidéo, colle un lien ou décris le montage" aria-label="Message"></textarea>
   <button type="button" class="rond joindre" id="joindre" aria-label="Joindre une vidéo"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>

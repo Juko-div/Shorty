@@ -1,7 +1,7 @@
 """Answer the desktop application: one JSON request per line, one JSON answer per line. It stays open between requests.
 
-Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, or a clip added to
-output, appears here without any change. The service only writes small pictures in temp/app.
+Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, a video added to input
+or a clip added to output appears here without any change. The service only writes small pictures in temp/app.
 """
 import hashlib
 import json
@@ -80,8 +80,8 @@ def _campaign(folder):
 
 
 def _hidden(file, folder):
-    """Copies, sources and leftovers of the tests are not clips."""
-    return any(part.startswith((".", "tmp", "preview-")) or part in ("media", "temp", "maquette_studio")
+    """Copies, sources, leftovers of the tests and renders in progress are not clips."""
+    return file.name.startswith(".") or any(part.startswith((".", "tmp", "preview-")) or part in ("media", "temp", "maquette_studio")
                for part in file.relative_to(folder.parent).parts[:-1])
 
 
@@ -97,6 +97,29 @@ def _family(file):
     if file.parent.name == "corrections" and found:
         return file.parent.parent / f"{found[1]}.mp4", int(found[2])
     return file, 1
+
+
+def _correctable(file):
+    """Whether « clip edit » can start from the montage of a clip: it is there, and its effects still exist."""
+    from tools.manifest import get_montage_path
+
+    try:
+        path = get_montage_path(file)
+        return _readable(path, path.stat().st_mtime_ns)
+    except OSError:
+        return False
+
+
+@lru_cache(maxsize=None)
+def _readable(path, _changed):
+    from tools.engine.errors import EngineError
+    from tools.engine.montage import Montage
+
+    try:
+        Montage.from_json(json.dumps(_json(path, {})["montage"]))
+        return True
+    except (EngineError, KeyError, TypeError, ValueError):
+        return False
 
 
 def outputs(output=None):
@@ -124,6 +147,7 @@ def outputs(output=None):
             clip["versions"].append({
                 "number": number, "file": file.relative_to(output.parent).as_posix(), "date": state.st_mtime,
                 "title": entry.get("title") or file.stem.replace("_", " "), "caption": entry.get("caption") or "",
+                "montage": _correctable(file),
                 **_picture(file, state)})
     for first, clip in clips.items():
         clip["versions"].sort(key=lambda version: -version["number"])
@@ -131,11 +155,36 @@ def outputs(output=None):
     return sorted(clips.values(), key=lambda clip: -max(version["date"] for version in clip["versions"]))
 
 
+def sources():
+    """Every video to edit, the newest first, with its folder or its campaign: those of « shorty.py list », and those that
+    a campaign keeps beside its profile."""
+    from tools.source_files import iter_local_videos
+
+    found, roots = [], {HOME / "input": "", HOME / "experiments" / "inputs": ""}
+    for profile in sorted((HOME / "campaigns").glob("*/profile.json")):
+        roots[profile.parent / "input"] = _json(profile, {}).get("name") or profile.parent.name
+    for root, campaign in roots.items():
+        for file in iter_local_videos(root) if root.is_dir() else ():
+            if re.search(r"\.f\d+$", file.stem):  # Half of a download: the image or the sound alone.
+                continue
+            try:
+                state = file.stat()
+            except OSError:  # Removed since.
+                continue
+            inside = file.relative_to(root).parts[:-1]
+            found.append({
+                "id": hashlib.sha1(file.relative_to(HOME).as_posix().encode()).hexdigest()[:12],
+                "file": file.relative_to(HOME).as_posix(), "title": re.sub(r"[_\s]+", " ", file.stem).strip(),
+                "folder": campaign or (inside[0] if inside else ""), "trial": root.name == "inputs", "date": state.st_mtime,
+                "bytes": state.st_size, **_picture(file, state, whole=True)})
+    return sorted(found, key=lambda source: -source["date"])
+
+
 _workers, _asked = ThreadPoolExecutor(2), set()
 
 
-def _picture(file, state):
-    """The small picture of a clip, its duration and its colour. They are prepared once, in the background."""
+def _picture(file, state, whole=False):
+    """The small picture of a video, its duration, colour and size. They are prepared once, in the background."""
     key = hashlib.sha1(f"{file.resolve()}|{state.st_size}|{state.st_mtime_ns}".encode()).hexdigest()[:20]
     place = HOME / "temp" / "app"
     known = _json(place / f"{key}.json", None)
@@ -143,12 +192,12 @@ def _picture(file, state):
         return {**known, "picture": f"temp/app/{key}.webp"}
     if key not in _asked:
         _asked.add(key)
-        _workers.submit(_prepare, file, place, key)
+        _workers.submit(_prepare, file, place, key, whole)
     return {"picture": None, "duration": None, "tint": [70, 70, 70]}
 
 
-def _prepare(file, place, key):
-    """An unfinished video cannot be read: its file changes when it ends, and it is asked again."""
+def _prepare(file, place, key, whole=False):
+    """A clip fills a vertical picture, a source keeps its shape. An unfinished video cannot be read: its file changes when it ends, and it is asked again."""
     import av
     from PIL import Image, ImageOps
 
@@ -156,8 +205,11 @@ def _prepare(file, place, key):
         with av.open(str(file)) as video:
             duration = float(video.duration / av.time_base)
             video.streams.video[0].thread_type = "SLICE"
-            video.seek(int(min(4.0, duration * 0.3) * av.time_base))
-            picture = next(video.decode(video=0)).to_image()
+            video.seek(int(min(20.0 if whole else 4.0, duration * 0.3) * av.time_base))
+            frame = next(video.decode(video=0))
+            picture = frame.to_image()
+            if frame.rotation % 360:  # A phone films upright and writes the angle beside the image.
+                picture = picture.rotate(frame.rotation, expand=True)
     except (av.error.FFmpegError, StopIteration, TypeError, OSError):
         return
     data = picture.convert("RGB").resize((24, 42)).tobytes()
@@ -165,14 +217,15 @@ def _prepare(file, place, key):
     vivid = pixels[:max(1, len(pixels) // 3)] or [(70, 70, 70)]
     place.mkdir(parents=True, exist_ok=True)
     draft = place / f"{key}.draft"
-    ImageOps.fit(picture, (360, 640)).save(draft, "WEBP", quality=80)
+    small = ImageOps.contain(picture, (640, 480)) if whole else ImageOps.fit(picture, (360, 640))
+    small.save(draft, "WEBP", quality=80)
     draft.replace(place / f"{key}.webp")
-    draft.write_text(json.dumps({"duration": round(duration, 1), "tint": [sum(pixel[side] for pixel in vivid) // len(vivid)
+    draft.write_text(json.dumps({"duration": round(duration, 1), "size": picture.size, "tint": [sum(pixel[side] for pixel in vivid) // len(vivid)
                                                                            for side in range(3)]}), encoding="utf-8")
     draft.replace(place / f"{key}.json")
 
 
-REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs}
+REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources}
 
 
 def answer(line):

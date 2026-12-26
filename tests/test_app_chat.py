@@ -57,6 +57,14 @@ class ChatRightsTests(unittest.TestCase):
         self.assertEqual(self.decide([[hidden, None]], "sansShell(c)"), [hidden])
         self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Lance une commande"])
 
+    def test_the_assistant_receives_the_path_of_each_piece(self):
+        pieces = [{"nom": "A", "video": "output/a/clips/corrections/a_v2.mp4", "montage": True}, {"nom": "B", "video": "output/b.mp4", "montage": False},
+                  {"nom": "S", "video": "input/s.mp4", "source": True}, {"nom": "brief.pdf", "chemin": "D:/brief.pdf"}, {"nom": "Pop", "ref": "son « pop »"}]
+        self.assertEqual(self.decide([["Change le titre", pieces]], "rediger(c, d)"), ["\n\n".join((
+            "Change le titre", "Clips de Shorty à reprendre :\n- output/a/clips/corrections/a_v2.mp4 (montage gardé)\n- output/b.mp4 (sans montage gardé)",
+            "Vidéos sources :\n- input/s.mp4", "Fichiers joints :\n- D:/brief.pdf", "Choisi dans la bibliothèque de Shorty : son « pop »"))])
+        self.assertEqual(self.decide([["Bonjour", []]], "rediger(c, d)"), ["Bonjour"])
+
     def test_the_same_command_from_another_folder_is_asked(self):
         self.assertEqual(self.decide([[ALLOWED[0], r"C:\Autre"], [ALLOWED[0], None]]), [False, False])
 

@@ -104,3 +104,11 @@ window.IA = {
 };
 window.__TAURI__.event.listen('ia', ({ payload: { cle, pid, message } }) => { const s = ias.get(cle); if (!s || (s.place && s.place.pid !== pid)) return; s.voix ? s.voix.recevoir(message) : s.tot.push(message); });
 window.__TAURI__.event.listen('ia-fin', ({ payload: { cle, pid, erreur } }) => { const s = ias.get(cle); if (!s || s.place?.pid !== pid) return; ias.delete(cle); if (s.enCours) s.dit.fin(erreur.trim().split('\n').pop() || 'Le programme s’est arrêté sans prévenir'); });
+
+/* Ce que l'IA reçoit : la demande, puis chaque pièce avec son chemin. */
+const lignes = l => l.map(j => `- ${j}`).join('\n');
+function rediger(demande, joints) {
+  const clips = joints.filter(j => j.video && !j.source), sources = joints.filter(j => j.source), fichiers = joints.filter(j => j.chemin), choix = joints.filter(j => !j.video && !j.chemin);
+  return [demande, clips.length && `Clips de Shorty à reprendre :\n${lignes(clips.map(j => `${j.video} (${j.montage ? 'montage gardé' : 'sans montage gardé'})`))}`, sources.length && `Vidéos sources :\n${lignes(sources.map(j => j.video))}`,
+    fichiers.length && `Fichiers joints :\n${lignes(fichiers.map(j => j.chemin))}`, choix.length && `Choisi dans la bibliothèque de Shorty : ${choix.map(j => j.ref || j.nom).join(', ')}`].filter(Boolean).join('\n\n');
+}

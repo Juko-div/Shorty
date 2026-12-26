@@ -32,14 +32,17 @@ async fn moteur(etat: tauri::State<'_, moteur::Moteur>, demande: serde_json::Val
     etat.demander(demande)
 }
 
-/// Montre un clip dans l'Explorateur. Seuls les fichiers du dossier des sorties sont acceptés.
+/// Les dossiers des vidéos à monter. Une campagne peut garder les siennes à côté de son profil.
+const SOURCES: [&str; 3] = ["input", "experiments/inputs", "campaigns"];
+
+/// Montre une vidéo dans l'Explorateur. Seuls les dossiers des sorties et des sources sont acceptés.
 #[tauri::command]
 fn montrer(fichier: String) -> Result<(), String> {
     let introuvable = |_| "Ce fichier n'est plus là".to_string();
-    let sorties = maison().join("output").canonicalize().map_err(introuvable)?;
+    let permis = std::iter::once("output").chain(SOURCES).filter_map(|d| maison().join(d).canonicalize().ok()).collect::<Vec<_>>();
     let clip = maison().join(fichier).canonicalize().map_err(introuvable)?;
-    if !clip.starts_with(&sorties) || !clip.is_file() {
-        return Err("Ce fichier n'est pas une sortie de Shorty".into());
+    if !permis.iter().any(|d| clip.starts_with(d)) || !clip.is_file() {
+        return Err("Ce fichier n'est pas une vidéo de Shorty".into());
     }
     let mut explorateur = std::process::Command::new("explorer.exe");
     // L'Explorateur attend les guillemets autour du chemin seul.
@@ -72,13 +75,17 @@ fn main() {
         .setup(|app| {
             let (code, maison) = (code(), maison());
             let lisible = app.asset_protocol_scope();
-            for dossier in ["output", "assets", "temp/app", "temp/clip_previews"] {
+            for dossier in ["output", "assets", "temp/app", "temp/clip_previews"].into_iter().chain(SOURCES) {
                 lisible.allow_directory(maison.join(dossier), true)?;
             }
             app.manage(moteur::Moteur::nouveau(code));
             app.manage(ia::Ias::default());
             moteur::reposer(app.handle().clone());
-            sorties::surveiller(app.handle().clone(), maison.join("output"));
+            let _ = std::fs::create_dir_all(maison.join("output"));
+            sorties::surveiller(app.handle().clone(), maison.join("output"), "sorties");
+            for dossier in SOURCES {
+                sorties::surveiller(app.handle().clone(), maison.join(dossier), "sources");
+            }
             let depart = format!("window.SHORTY={}", serde_json::json!({ "maison": maison }));
             let LogicalSize { width, height } = taille(app);
             let fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())

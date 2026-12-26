@@ -3,7 +3,7 @@ const RANGE = 'fils ' + SHORTY.maison, filHote = $('#fil');
 let FILS = []; try { FILS = JSON.parse(localStorage[RANGE]) || []; } catch {}
 FILS.forEach(f => f.messages.forEach(m => m.blocs?.forEach(b => { if (b.etat === 'ici') b.etat = 'non'; })));
 const garderFils = () => { FILS.sort((a, b) => b.date - a.date); for (let n = FILS.length; n >= 0; n = n ? n >> 1 : -1) { try { localStorage[RANGE] = JSON.stringify(FILS.slice(0, Math.min(n, 80)), (c, v) => c[0] === '_' ? undefined : v); return; } catch {} } }; // Plus de place : les plus vieux partent.
-const filDe = id => FILS.find(f => f.id === id), actif = () => etat.vue === 'fil' && filDe(etat.fil);
+const filDe = id => FILS.find(f => f.id === id), actif = () => filDe(etat.fil); // Elle reste ouverte pendant qu'on cherche une vidéo ailleurs.
 
 function menuFils() {
   const section = $('#menu [data-nom="montages"]'); section.hidden = !FILS.length;
@@ -13,7 +13,7 @@ function menuFils() {
 /* ---------- Le choix de l'IA, gardé d'une fois sur l'autre et fixé dans une conversation commencée ---------- */
 function choixIa() { const f = actif(), nom = f ? f.ia : garde.ia || 'claude'; $('#ia').toggleAttribute('data-fixe', !!f); $$('#ia button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ia === nom)); }
 $$('#ia button').forEach(b => b.onclick = () => { if (actif()) return; const autre = b.getAttribute('aria-pressed') === 'true' && boite.classList.contains('dock') ? { claude: 'chatgpt', chatgpt: 'claude' }[b.dataset.ia] : b.dataset.ia; garder({ ia: autre }); choixIa(); saisie.focus(); });
-function bouton() { const f = actif(), arret = !!f && IA.occupe(f.id) && !saisie.value.trim() && !jetons.length; $('#envoi').classList.toggle('arret', arret); $('#envoi').setAttribute('aria-label', arret ? 'Arrêter' : 'Envoyer'); }
+function bouton() { const f = etat.vue === 'fil' && !etat.clip && actif(), arret = !!f && IA.occupe(f.id) && !saisie.value.trim() && !jetons.length; $('#envoi').classList.toggle('arret', arret); $('#envoi').setAttribute('aria-label', arret ? 'Arrêter' : 'Envoyer'); }
 
 /* ---------- Mise en page de la réponse : paragraphes, listes, gras et code, rien d'autre ---------- */
 const CLIP_CITE = /(?:[a-z]:[\\/][^\s"'`<>|]*?[\\/])?output[\\/][^\s"'`<>|*]+?\.mp4/gi;
@@ -29,7 +29,7 @@ function miseEnPage(t) {
 }
 
 /* ---------- Affichage ---------- */
-const duMessage = m => el('div', `moi${m.file ? ' file' : ''}`, `${net(m.texte)}${m.joints ? `<span class="source">${net(m.joints)}</span>` : ''}`);
+const duMessage = m => el('div', `moi${m.file ? ' file' : ''}`, `${net(m.texte)}${m.pieces?.length ? `<span class="pieces">${m.pieces.map(j => `<span class="jeton">${j.img ? `<img src="${net(j.img)}" alt="">` : `<span class="pic">${net(j.pic || '▸')}</span>`}<span>${net(j.nom)}</span></span>`).join('')}</span>` : m.joints ? `<span class="source">${net(m.joints)}</span>` : ''}`);
 function duBloc(b, m) {
   if (b.t === 'texte') return el('div', 'texte', miseEnPage(b.v));
   if (b.t === 'souci') return el('p', 'souci', net(b.v));
@@ -87,16 +87,16 @@ function demander(f, q) {
   } }); menuFils(); bouton(); return suite;
 }
 boite.addEventListener('submit', e => {
-  e.preventDefault(); const t = saisie.value.trim(), ouvert = actif(), c = etat.clip;
-  if (!t && !jetons.length) { if (ouvert && IA.occupe(ouvert.id)) IA.arreter(ouvert.id); else saisie.focus(); return; }
+  e.preventDefault(); const t = saisie.value.trim(), ouvert = actif(), lu = vises(), joints = [...lu, ...jetons.filter(j => !j.video)];
+  if (!t && !jetons.length) { if (ouvert && IA.occupe(ouvert.id) && etat.vue === 'fil' && !etat.clip) IA.arreter(ouvert.id); else saisie.focus(); return; }
+  if (!t && lu.some(j => !j.source)) { saisie.focus(); return annonce('Dis ce que tu veux changer'); }
   if (ouvert?._file) return annonce('Un message attend déjà');
-  const fichiers = jetons.filter(j => j.chemin), choix = jetons.filter(j => !j.chemin), v = c && c.versions[version], joints = [c && c.titre, ...jetons.map(j => j.nom)].filter(Boolean).join(', ');
-  const demande = t || (choix.length && !fichiers.length ? 'Garde ces choix pour le montage.' : 'Fais-en des clips.');
-  const q = [demande, v && `Clip concerné : ${v.chemin}`, fichiers.length && `Fichiers joints :\n${fichiers.map(j => `- ${j.chemin}`).join('\n')}`, choix.length && `Choisi dans la bibliothèque de Shorty : ${choix.map(j => j.ref || j.nom).join(', ')}`].filter(Boolean).join('\n\n');
+  const demande = t || (joints.some(j => j.source || j.chemin) ? 'Fais-en des clips.' : 'Garde ces choix pour le montage.'), q = rediger(demande, joints), pieces = joints.map(({ nom, img, pic }) => ({ nom, img, pic }));
   jetons.length = 0; $('#jetons').replaceChildren(); saisie.value = ''; saisie.style.height = 'auto';
-  let f = ouvert; if (!f) { f = { id: crypto.randomUUID(), nom: nommer(t || joints), ia: garde.ia || 'claude', session: null, date: Date.now(), messages: [] }; FILS.unshift(f); }
-  const m = { de: 'moi', texte: demande, joints }; f.messages.push(m);
-  if (ouvert && IA.occupe(f.id)) { m.file = true; f._file = { m, q }; m._place = duMessage(m); filHote.append(m._place); descendre(); return bouton(); }
-  ouvert ? filHote.append(m._place = duMessage(m)) : ouvrirFil(f.id); demander(f, q); descendre(); saisie.focus({ preventScroll: true });
+  let f = ouvert; if (!f) { f = { id: crypto.randomUUID(), nom: nommer(t || pieces.map(j => j.nom).join(', ')), ia: garde.ia || 'claude', session: null, date: Date.now(), messages: [] }; FILS.unshift(f); }
+  if (etat.vue !== 'fil' || etat.clip || !ouvert) ouvrirFil(f.id);
+  const m = { de: 'moi', texte: demande, pieces }; f.messages.push(m); filHote.append(m._place = duMessage(m));
+  if (ouvert && IA.occupe(f.id)) { m.file = true; f._file = { m, q }; m._place.classList.add('file'); descendre(); return bouton(); }
+  demander(f, q); descendre(); saisie.focus({ preventScroll: true });
 });
 choixIa();

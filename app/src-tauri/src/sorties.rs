@@ -1,4 +1,4 @@
-//! Prévient la page quand un clip arrive, change ou disparaît dans le dossier des sorties.
+//! Prévient la page quand une vidéo arrive, change ou disparaît dans le dossier des sorties ou des sources.
 use notify::{EventKind, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError};
@@ -8,16 +8,19 @@ use tauri::{AppHandle, Emitter};
 const CALME: Duration = Duration::from_millis(900); // Un rendu écrit son fichier par petits morceaux.
 const AU_PLUS: Duration = Duration::from_secs(5);
 
+/// Les formats de `tools/source_files.py`.
+const VIDEOS: [&str; 12] = ["mp4", "mov", "mkv", "webm", "m4v", "avi", "mts", "m2ts", "ts", "mpeg", "mpg", "mxf"];
+
 /// Ce que la galerie affiche : les vidéos, leurs légendes et le nom des campagnes.
 fn compte(genre: &EventKind, fichier: &Path) -> bool {
     let nom = fichier.file_name().unwrap_or_default().to_string_lossy();
-    nom.ends_with(".mp4") || nom == "captions_ready_to_post.json" || nom == ".campaign-profile.json"
+    let video = fichier.extension().is_some_and(|e| VIDEOS.iter().any(|v| e.eq_ignore_ascii_case(v)));
+    video || nom == "captions_ready_to_post.json" || nom == ".campaign-profile.json"
         || (fichier.extension().is_none() && matches!(genre, EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))))
 }
 
-pub fn surveiller(app: AppHandle, dossier: PathBuf) {
+pub fn surveiller(app: AppHandle, dossier: PathBuf, annonce: &'static str) {
     std::thread::spawn(move || {
-        let _ = std::fs::create_dir_all(&dossier);
         let (envoi, recu) = channel();
         let suivi = move |e: notify::Result<notify::Event>| {
             // Une erreur veut dire que des changements ont pu être perdus : on relit aussi.
@@ -38,7 +41,7 @@ pub fn surveiller(app: AppHandle, dossier: PathBuf) {
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            let _ = app.emit("sorties", ());
+            let _ = app.emit(annonce, ());
         }
     });
 }
