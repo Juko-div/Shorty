@@ -5,12 +5,15 @@ window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
 /* Une commande de Shorty dite en mots simples. */
 const GESTES = [[/^campaign run/, 'Fabrique les clips'], [/^campaign/, 'Lit la campagne'], [/^clip show/, 'Regarde le clip'], [/^clip preview/, 'Prépare un aperçu'], [/^clip edit/, 'Corrige le clip'], [/^list/, 'Cherche les vidéos'], [/^download/, 'Télécharge la vidéo'], [/^(auto|transcribe|analyze)/, 'Transcrit la vidéo'], [/^(render|batch)/, 'Fabrique les clips'], [/^curat|^prepare-captions/, 'Prépare le choix des extraits'], [/^qa/, 'Vérifie les clips'], [/^inspect/, 'Regarde les images'], [/^captions/, 'Écrit la légende'], [/^(templates|formats|effects|sounds)/, 'Consulte les styles'], [/^clean/, 'Nettoie les fichiers temporaires']];
 const nomFichier = f => String(f || '').split(/[\\/]/).pop();
-const sansShell = c => { const m = String(c).match(/(?:pwsh|powershell|bash|cmd)(?:\.exe)?"?\s+(?:-\w+\s+)*?(?:-Command|-c|-lc|\/c)\s+(['"])([^]*)\1\s*$/i); return m ? m[2] : String(c); };
-window.direCommande = c => { const m = sansShell(c).match(/shorty\.py["']?\s+(.+)/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, 'Utilise Shorty'])[1] : 'Lance une commande'; };
+/* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
+   ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
+const SHELL_CONNU = /^"?c:\\+(?:program files\\+powershell\\+7\\+pwsh|windows\\+system32\\+windowspowershell\\+v1\.0\\+powershell)\.exe"?(?: -NoProfile)? -Command (['"])((?:(?!\1)[^])*)\1$/i;
+window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return m ? m[2] : String(c); };
+window.direCommande = c => { const m = sansShell(c).trim().match(/^[^;&|<>`$(){}\r\n]*shorty\.py["']?\s+([^;&|<>`$(){}\r\n]+)$/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, 'Utilise Shorty'])[1] : 'Lance une commande'; };
 /* Une seule commande de Shorty, sans rien accroché derrière. « clean » supprime des fichiers : il se demande toujours. */
 window.commandeShorty = (c, dossier) => {
   const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), chez = plat(SHORTY.maison);
-  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1\s+-B\s+(?:\.[\\/])?shorty\.py\s+(?!clean\b)[^;&|<>`$(){}\r\n]+$/i);
+  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +(?!clean\b)[^;&|<>`$(){}\r\n]+$/i);
   return !!m && plat(dossier) === chez && ['', '.', chez].includes(plat(m[2]));
 };
 const direOutil = (o, e) => ({ Bash: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', PowerShell: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', Read: () => `Lit ${nomFichier(e.file_path)}`, Write: () => `Écrit ${nomFichier(e.file_path)}`, Edit: () => `Modifie ${nomFichier(e.file_path)}`, Glob: () => 'Cherche un fichier', Grep: () => 'Cherche dans les fichiers', WebFetch: () => 'Lit une page web', WebSearch: () => 'Cherche sur le web', Task: () => e.description || 'Confie une partie du travail', Agent: () => e.description || 'Confie une partie du travail', Skill: () => 'Ouvre un guide' }[o] || (() => o))();
@@ -66,7 +69,7 @@ function parlerChatgpt(s) {
       if (m.id != null && !m.method) { const a = attend.get(m.id); attend.delete(m.id); return m.error ? a?.[1](new Error(m.error.message)) : a?.[0](m.result); }
       if (m.id != null) { // Codex demande quelque chose.
         const rendre = oui => ecrire(s.cle, { id: m.id, result: { decision: oui ? 'accept' : 'decline' } });
-        if (m.method === 'item/commandExecution/requestApproval') return p.command && !p.networkApprovalContext && commandeShorty(p.command, p.cwd) ? rendre(true) : dit.accord(m.id, p.reason || direCommande(p.command || ''), p.networkApprovalContext ? `Accès à ${p.networkApprovalContext.host}` : sansShell(p.command || ''), rendre);
+        if (m.method === 'item/commandExecution/requestApproval') return p.command && !p.networkApprovalContext && commandeShorty(p.command, p.cwd) ? rendre(true) : dit.accord(m.id, p.reason || direCommande(p.command || ''), p.networkApprovalContext ? `Accès à ${p.networkApprovalContext.host}` : sansShell(p.command || 'Commande non communiquée'), rendre);
         if (m.method === 'item/fileChange/requestApproval') return dit.accord(m.id, p.reason || 'Modifie un fichier hors des dossiers de travail', chemins.get(p.itemId) || p.grantRoot || '', rendre);
         return ecrire(s.cle, { id: m.id, error: { code: -32601, message: 'Non disponible dans Shorty' } });
       }

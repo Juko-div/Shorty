@@ -48,6 +48,11 @@ fn consigne() -> String {
     include_str!("consigne.md").replace("{maison}", &crate::maison().to_string_lossy())
 }
 
+/// L'IA attend une décision : la personne doit voir la demande en entier, et l'IA la retrouver telle quelle.
+fn attend_reponse(message: &Value) -> bool {
+    message["type"] == "control_request" || (message.get("id").is_some() && message.get("method").is_some())
+}
+
 /// Coupe les textes trop longs, où qu'ils soient dans le message.
 fn raccourcir(v: &mut Value) {
     match v {
@@ -108,7 +113,9 @@ pub async fn ia_ouvrir(app: AppHandle, etat: State<'_, Ias>, cle: String, ia: St
     std::thread::spawn(move || {
         for ligne in BufReader::new(sortie).split(b'\n').map_while(Result::ok) {
             if let Ok(mut message) = serde_json::from_slice::<Value>(&ligne) {
-                raccourcir(&mut message);
+                if !attend_reponse(&message) {
+                    raccourcir(&mut message);
+                }
                 let _ = app.emit("ia", json!({ "cle": cle, "pid": pid, "message": message }));
             }
         }
@@ -140,4 +147,17 @@ pub async fn ia_fermer(etat: State<'_, Ias>, cle: String, net: bool) -> Result<(
         arreter(ia.pid);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn une_demande_d_accord_n_est_jamais_coupee() {
+        assert!(attend_reponse(&json!({ "type": "control_request", "request": {} })));
+        assert!(attend_reponse(&json!({ "id": 3, "method": "item/commandExecution/requestApproval" })));
+        assert!(!attend_reponse(&json!({ "method": "item/completed" })));
+        assert!(!attend_reponse(&json!({ "id": 3, "result": {} })));
+    }
 }

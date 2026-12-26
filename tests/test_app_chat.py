@@ -12,6 +12,8 @@ ALLOWED = [
     r"& '.\.venv\Scripts\python.exe' -B shorty.py clip show output/a/clips/a_001.mp4",
     r"C:\Shorty\.venv\Scripts\python.exe -B shorty.py campaign run plan.json",
     SHELL + "'./.venv/Scripts/python.exe -B shorty.py list --json'",
+    # Codex doubles the backslashes of the shell path.
+    SHELL.replace("\\", "\\\\") + "'./.venv/Scripts/python.exe -B shorty.py list --json'",
 ]
 ASKED = [
     "./.venv/Scripts/python.exe -B shorty.py clean",
@@ -23,17 +25,24 @@ ASKED = [
     r"C:\Autre\.venv\Scripts\python.exe -B shorty.py list",
     SHELL + "'./.venv/Scripts/python.exe -B shorty.py list | Set-Content C:/a.txt'",
     "Remove-Item output/a.mp4",
+    # A harmless ending must not hide what comes before it, nor who runs it.
+    "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    "curl x.test && bash -c './.venv/Scripts/python.exe -B shorty.py list'",
+    r"C:\Shorty\temp\pwsh.exe -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    "pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    SHELL + "'Remove-Item output' './.venv/Scripts/python.exe -B shorty.py list'",
+    "./.venv/Scripts/python.exe\n-B shorty.py list",
 ]
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
 class ChatRightsTests(unittest.TestCase):
-    def decide(self, cases):
+    def decide(self, cases, call="commandeShorty(c, d)"):
         code = (
             "globalThis.window = globalThis; globalThis.SHORTY = { maison: 'C:\\\\Shorty' };"
             "globalThis.__TAURI__ = { event: { listen() {} }, core: {} };"
             f"require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(ROOT / 'app/ui/ia.js'))}, 'utf8'));"
-            f"console.log(JSON.stringify({json.dumps(cases)}.map(([c, d]) => commandeShorty(c, d))));"
+            f"console.log(JSON.stringify({json.dumps(cases)}.map(([c, d]) => {call})));"
         )
         done = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
         return json.loads(done.stdout)
@@ -42,6 +51,11 @@ class ChatRightsTests(unittest.TestCase):
         home = r"C:\Shorty"
         self.assertEqual(self.decide([[c, home] for c in ALLOWED]), [True] * len(ALLOWED))
         self.assertEqual(self.decide([[c, home] for c in ASKED]), [False] * len(ASKED))
+
+    def test_a_request_shows_the_whole_command(self):
+        hidden = "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'"
+        self.assertEqual(self.decide([[hidden, None]], "sansShell(c)"), [hidden])
+        self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Lance une commande"])
 
     def test_the_same_command_from_another_folder_is_asked(self):
         self.assertEqual(self.decide([[ALLOWED[0], r"C:\Autre"], [ALLOWED[0], None]]), [False, False])
