@@ -2,6 +2,8 @@
 
 Validée par l'utilisateur le : 24 décembre 2026, avec les trois ajouts ci-dessous et le choix A.
 
+En pause depuis le 26 décembre 2026, à la demande de l'utilisateur, pour le [chantier 15](15-publication.md).
+
 ## But
 
 De nouveaux sous-titres animés, dignes des meilleurs clips, que l'IA peut choisir et régler : position, taille, couleurs, mots mis en valeur. Ajouter un style doit demander un seul fichier.

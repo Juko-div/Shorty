@@ -14,18 +14,21 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 5 | [Boucle de l'IA : modifier, voir, corriger](chantiers/05-boucle-de-l-ia.md) | Un titre de campagne corrigé sans relancer l'analyse | Terminé |
 | 6 | [SFX sur un mot, puis couleur](chantiers/06-sfx-et-couleur.md) | Chaque effet ajouté sans toucher au reste du moteur | Terminé |
 | 7 | [Un seul moteur : retirer Shorty 3, livrer une campagne](chantiers/07-moteur-unique.md) | Une vraie campagne livrée et validée par l'utilisateur | Terminé |
-| 8 | [Sous-titres avancés et effets de texte](chantiers/08-sous-titres-avances.md) | Un nouveau style tient dans un fichier, et l'utilisateur choisit ceux qu'il garde | En cours |
+| 8 | [Sous-titres avancés et effets de texte](chantiers/08-sous-titres-avances.md) | Un nouveau style tient dans un fichier, et l'utilisateur choisit ceux qu'il garde | À faire |
 | 9 | Étalonnage avancé et LUT | À écrire dans sa fiche | À faire |
 | 10 | SFX : trouver, placer et fondre les sons | L'utilisateur valide à l'écoute | À faire |
 | 11 | B-roll et motion graphics | À écrire dans sa fiche | À faire |
 | 12 | [Contenu : accroche, rétention, règles de campagne](chantiers/12-contenu-et-retention.md) | Les clips d'une vraie campagne, relus et validés par l'utilisateur | À faire |
 | 13 | [L'application Shorty](chantiers/13-application.md) | Une vraie campagne faite depuis l'application | À faire |
+| 15 | [Publier une campagne et récupérer les liens](chantiers/15-publication.md) | Une vraie campagne programmée et ses liens relevés | À valider |
 
 Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 
 Chantier 13 : fiche validée le 24 décembre 2026. Fait en partie sur la branche `c13-application`, réunie au moteur le 26 décembre 2026 à la demande de l'utilisateur. Sa place dans l'ordre reste à décider.
 
 Chantier 14 : [zones de crop](chantiers/14-zones-de-crop.md), demandé le 25 décembre 2026 et codé. L'utilisateur n'a pas encore jugé les clips.
+
+Chantier 15 : demandé le 26 décembre 2026. L'utilisateur met le chantier 8 en pause pour le faire passer devant. Le chantier 8 est commencé, sa fiche reste validée, et il reprend ensuite.
 
 ## Où trouver le reste
 
