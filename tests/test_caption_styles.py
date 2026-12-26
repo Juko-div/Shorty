@@ -1,8 +1,10 @@
 """Animated caption styles: one file each, inside the picture, on time, with the choices of the author."""
+import io
 import json
 import re
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -125,6 +127,34 @@ class CaptionStyles(unittest.TestCase):
             alone = [len(line) <= 4 and " " not in line and line not in brush for line in scene]
             self.assertFalse(any(one and other for one, other in zip(alone, alone[1:])), scene)  # Never small words one under the other.
         self.assertEqual(written("they love me and you", strong=(3,))[1], ["and"])  # The author decides.
+
+    def test_composed_names_use_the_animated_drawing(self):
+        from tools import cutter
+        from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
+
+        self.assertEqual(set(ANIMATED), COMPOSED_CAPTION_STYLES)
+        self.assertLessEqual(set(ANIMATED.values()), set(caption_styles.names()))
+        plan = json.loads((Path(__file__).parent / "references" / "plan_kinetic.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as folder:
+            source, words = Path(folder, "source.mp4"), Path(folder, "words.json")
+            source.touch()
+            words.write_text(json.dumps({"segments": [{"words": [{"word": "Look", "start": 0.2, "end": 0.6}, {"word": "here.", "start": 0.7, "end": 1.0}]}]}), encoding="utf-8")
+
+            def chosen(name, **options):
+                with (patch.object(cutter, "get_video_metadata", return_value={"width": 1080, "height": 1920, "fps": 30, "duration": 9.0}),
+                      patch.object(cutter, "complete", side_effect=lambda montage: montage), patch.object(cutter, "render") as render, redirect_stdout(io.StringIO())):
+                    cutter.cut_and_reframe(source, 0.0, 2.0, mode="blur", sub_template=name, output_path=Path(folder, "clip.mp4"),
+                                           snap_boundaries=False, **{"transcript_path": words, **options})
+                montage = render.call_args.args[0]
+                return montage.captions and montage.captions.style, [item.style for item in montage.nodes if item.type == "captions.animated"]
+
+            for name, expected in ANIMATED.items():
+                with self.subTest(style=name):
+                    self.assertEqual(chosen(name), (None, [expected]))
+            self.assertEqual(chosen("kinetic", editorial_plan=plan), ("kinetic", []))  # A written plan keeps its drawing.
+            self.assertEqual(chosen("belmar_stack", caption_choices={"size": 1.1}), (None, ["kinetic"]))
+            with self.assertRaisesRegex(ValueError, "transcription"):
+                chosen("kinetic", transcript_path=None)
 
     def test_colours_are_those_of_the_video(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -2381,24 +2381,23 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
     "[framed][1:v]overlay=0:0:shortest=1[with_title]",
-    "[with_title]format=yuv420p[v]",
+    "[with_title]ass='<ass 9ca49e274e63a5f0>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
-    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
-    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
-   ],
-   [
-    "22 images reçues, e7e9d2c1"
+    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2414,6 +2413,17 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.700 -t 1.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=360:360:140:0,scale=1000:1000:flags=bicubic[square]",
+    "movie='<shorty>/temp/rounded_mask_1000x1000_r56.png'[corners]",
+    "[square][corners]alphamerge[card]",
+    "color=c=black:s=1080x1920[back]",
+    "[back][card]overlay=40:520[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.700 -t 1.000 -i <inputs>/source.mp4 -i <shorty>/assets/audio/Single Lens Reflex Shutter.MP3 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=360:360:140:0,scale=1000:1000:flags=bicubic[square]",
@@ -2421,7 +2431,8 @@
     "[square][corners]alphamerge[card]",
     "color=c=black:s=1080x1920[back]",
     "[back][card]overlay=40:520[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]ass='<ass 1930b08bf2319dfe>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]volume=enable='between(t,0.020,0.530)':volume=0[a_muted]",
     "amovie='<shorty>/canard de 0.510 s',volume=1.00,adelay=delays=20|20[placed]",
@@ -2430,16 +2441,7 @@
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.940:d=0.060[a_faded]",
     "[1:a]atrim=duration=0.36,asetpts=PTS-STARTPTS,highpass=f=110,volume=-14dB,afade=t=out:st=0.32:d=0.04,adelay=60:all=1[accent]",
     "[a_faded][accent]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:level=0:latency=1[a_accented]",
-    "-map [v] -map [a_accented] -t 1.000 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -ss 0.000 -t 1.000 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
-    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 1.000 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
-   ],
-   [
-    "25 images reçues, c53099c5"
+    "-map [v] -map [a_accented] -t 1.000 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2456,23 +2458,24 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]split[clean][to_write]",
+    "[to_write]ass='<ass 9ca49e274e63a5f0>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.200)*lt(t,0.600))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
-    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
-    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
-   ],
-   [
-    "22 images reçues, cabc85c7"
+    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2555,23 +2558,22 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]ass='<ass 4735c76e3fdf5a57>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
-    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 270x480 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
-    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
-   ],
-   [
-    "23 images reçues, d0b972d6"
+    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2619,25 +2621,24 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -i <shorty>/assets/audio/Keyboard Typing.MP3 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]ass='<ass 8cc1418ff5147240>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
     "[1:a]atrim=duration=0.32,asetpts=PTS-STARTPTS,highpass=f=110,volume=-16dB,afade=t=out:st=0.28:d=0.04,adelay=100:all=1[accent]",
     "[a_faded][accent]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:level=0:latency=1[a_accented]",
-    "-map [v] -map [a_accented] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
-    "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
-    "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
-   ],
-   [
-    "23 images reçues, 0d4b8026"
+    "-map [v] -map [a_accented] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2709,7 +2710,7 @@
     "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "23 images reçues, 8327afe3"
+    "23 images reçues, 115f9dac"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2725,20 +2726,22 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=202:360:219:0,scale=1080:1920:flags=bicubic[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]ass='<ass dd8c743f6564bf16>':fontsdir='<shorty>/assets/fonts'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
-    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
-   ],
-   [
-    "24 images reçues, adfbe5cc"
+    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2755,6 +2758,17 @@
   ],
   "commands": [
    [
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]crop=360:360:140:0,scale=1000:1000:flags=bicubic[square]",
+    "movie='<shorty>/temp/rounded_mask_1000x1000_r56.png'[corners]",
+    "[square][corners]alphamerge[card]",
+    "color=c=black:s=1080x1920[back]",
+    "[back][card]overlay=40:460[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
     "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=360:360:140:0,scale=1000:1000:flags=bicubic[square]",
@@ -2762,17 +2776,14 @@
     "[square][corners]alphamerge[card]",
     "color=c=black:s=1080x1920[back]",
     "[back][card]overlay=40:460[framed]",
-    "[framed]format=yuv420p[v]",
+    "[framed]split[clean][to_write]",
+    "[to_write]ass='<ass 9d688f4e0aee468f>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,0.200)*lt(t,0.400))'[with_captions]",
+    "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=0.840:d=0.060[a_faded]",
-    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset ultrafast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/base_clip_*.mp4"
-   ],
-   [
-    "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
-   ],
-   [
-    "24 images reçues, 402ec6e1"
+    "-map [v] -map [a_faded] -t 0.900 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2800,7 +2811,7 @@
     "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
-    "24 images reçues, adfbe5cc"
+    "24 images reçues, ec8482cc"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -2951,7 +2962,7 @@
     "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "23 images reçues, 0d4b8026"
+    "23 images reçues, 3de977bc"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -3172,7 +3183,7 @@
     "-map [v] -map 0:a? -c:v h264_qsv -preset veryfast -global_quality 22 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "23 images reçues, 0d4b8026"
+    "23 images reçues, 3de977bc"
    ],
    [
     "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 25.0 -i pipe:0 -filter_complex",
@@ -3181,7 +3192,7 @@
     "-map [v] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "23 images reçues, 0d4b8026"
+    "23 images reçues, 3de977bc"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -3210,22 +3221,32 @@
     "essai de h264_nvenc"
    ],
    [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
+    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x3840 -r 24 -i pipe:0 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "[1:v]split=2[upper][lower]",
+    "[upper]crop=1080:1920:0:0,format=gbrp[letters]",
+    "[lower]crop=1080:1920:0:1920[normal]",
+    "[v_pts]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference,format=yuv420p[inverted]",
+    "[inverted][normal]overlay=0:0:shortest=1,format=yuv420p[v]",
     "-map [v] -map 0:a? -c:v h264_nvenc -preset p4 -cq 22 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "22 images reçues, e7e9d2c1"
+    "22 images reçues, 5dbd4e85"
    ],
    [
-    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x1920 -r 24 -i pipe:0 -filter_complex",
+    "-y -ss 0.000 -t 0.900 -i <work>/base_clip_*.mp4 -f rawvideo -pix_fmt rgba -s 1080x3840 -r 24 -i pipe:0 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+    "[1:v]split=2[upper][lower]",
+    "[upper]crop=1080:1920:0:0,format=gbrp[letters]",
+    "[lower]crop=1080:1920:0:1920[normal]",
+    "[v_pts]format=gbrp[picture]",
+    "[picture][letters]blend=all_mode=difference,format=yuv420p[inverted]",
+    "[inverted][normal]overlay=0:0:shortest=1,format=yuv420p[v]",
     "-map [v] -map 0:a? -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k -t 0.900 -r 24 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "22 images reçues, e7e9d2c1"
+    "22 images reçues, 5dbd4e85"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -3257,13 +3278,13 @@
     "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v h264_qsv -preset veryfast -global_quality 22 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
-    "24 images reçues, adfbe5cc"
+    "24 images reçues, ec8482cc"
    ],
    [
     "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
-    "24 images reçues, adfbe5cc"
+    "24 images reçues, ec8482cc"
    ]
   ],
   "result": "<work>/clip.mp4",
@@ -3296,7 +3317,7 @@
     "-map [v] -map 0:a? -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -t 0.900 -r 25.0 -movflags +faststart -af asetpts=PTS-STARTPTS <work>/.clip.*.part.mp4"
    ],
    [
-    "23 images reçues, 0d4b8026"
+    "23 images reçues, 3de977bc"
    ]
   ],
   "result": "RuntimeError : Échec du rendu des sous-titres kinetic.",
@@ -3322,7 +3343,7 @@
     "-y -f rawvideo -pix_fmt rgb24 -s 270x480 -r 25.0000 -i - -ss 0.0 -t 0.8999999999999999 -i <work>/base_clip_*.mp4 -map 0:v:0 -map 1:a:0? -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ],
    [
-    "24 images reçues, adfbe5cc"
+    "24 images reçues, ec8482cc"
    ]
   ],
   "result": "RuntimeError : Échec du rendu des sous-titres motion.",

@@ -13,7 +13,6 @@ from filelock import FileLock
 from tools import reader
 from tools.campaign import campaign_sources, get_campaign_path, load_campaign_profile
 from tools.campaign_rules import campaign_rules, write_checklist
-from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
 
@@ -80,7 +79,7 @@ def _advance(job, folder, profile, target, persist):
     from tools.batch import BatchRequest, render_batch, write_batch_publication
     from tools.boundary import load_all_words
     from tools.commands.curate import AnalysisRequest, cmd_analyze
-    from tools.curation import autofix_curated_plan, load_curated_plan, prepare_captions_handoff
+    from tools.curation import autofix_curated_plan, load_curated_plan
     from tools.manifest import get_cached_file_digest
 
     campaign = profile["_file_path"]
@@ -152,14 +151,6 @@ def _advance(job, folder, profile, target, persist):
                     "review": str(pack / "review.json"), "clips": missing, "plan": str(plan)}
         if refused:
             return {**curation_request, "diagnostics": refused[:6]}
-    style = profile.get("sub_template") or "simple"
-    if style != 'spatial' and style in COMPOSED_CAPTION_STYLES and not all(clip.get("_editorial_plan") for clip in clips):
-        aliases = {"kinetic_stack": "kinetic", "belmar_stack": "kinetic",
-                   "editorial_hybrid": "editorial", "editorial_cinema": "editorial", "motion_broll": "motion", "broll": "motion", "typo_broll": "motion"}
-        _set_stage(job, "captions", persist)
-        result = prepare_captions_handoff(plan, video, style=aliases.get(style, style))
-        return {"status": "captions_requested", "prompt": result["director_prompt_path"],
-                "plan": str(plan)}
 
     output = folder / "clips"
     retry_exports = set(job["retry_exports"])
@@ -309,7 +300,7 @@ def run_campaign(args):
     ready = sum(result.get("ready", 0) for result in results)
     statuses = {result["status"] for result in results}
     status = ("failed" if statuses & {"failed", "qa_failed"} else
-              "awaiting_decisions" if statuses & {"curation_requested", "review_requested", "captions_requested"} else
+              "awaiting_decisions" if statuses & {"curation_requested", "review_requested"} else
               "completed" if ready >= state["target"] else "incomplete")
     exports = [path for result in results for path in result.get("exports", [])]
     print(json.dumps({"status": status, "ready": ready, "target": state["target"],

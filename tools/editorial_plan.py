@@ -8,6 +8,9 @@ EDITORIAL_STYLES = {"spatial", "editorial", "editorial_hybrid", "editorial_cinem
 KINETIC_STYLES = {"kinetic", "kinetic_stack", "belmar_stack"}
 MOTION_STYLES = {"motion", "motion_broll", "broll", "typo_broll"}
 COMPOSED_CAPTION_STYLES = EDITORIAL_STYLES | KINETIC_STYLES | MOTION_STYLES
+# The animated style that a composed one uses, when nobody wrote a caption plan for the clip.
+ANIMATED = {**dict.fromkeys(EDITORIAL_STYLES, "editorial"), "spatial": "spatial",
+            **dict.fromkeys(KINETIC_STYLES, "kinetic"), **dict.fromkeys(MOTION_STYLES, "motion")}
 
 
 def apply_animation_policy(plan, source_words=None):
