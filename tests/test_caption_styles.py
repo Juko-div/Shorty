@@ -1,8 +1,10 @@
 """Animated caption styles: one file each, inside the picture, on time, with the choices of the author."""
+import io
 import json
 import re
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -34,10 +36,10 @@ def seconds(text):
 
 
 def lines(clip):
-    """What the subtitle file shows: start, end, x, y, size, colour and text."""
+    """What the subtitle files show: start, end, x, y, size, colour and text. Letters that invert the picture have their own file."""
     with tempfile.TemporaryDirectory() as folder:
         files = prepare(clip, Path(folder), "x")[1]
-        text = files[0].read_text(encoding="utf-8")
+        text = "\n".join(file.read_text(encoding="utf-8") for file in files if file.is_file())
     found = [(seconds(a), seconds(b), float(x), float(y), float(size), color, said, name)
              for a, b, x, y, name, size, color, said in LINE.findall(text)]
     return [line for line in found if line[5] != "000000"]  # Without the shadows.
@@ -79,13 +81,105 @@ class CaptionStyles(unittest.TestCase):
                             letters = size / font.ratio
                             half = font.width(text, letters) / 2
                             self.assertTrue(0 <= x - half and x + half <= width, text)
-                            self.assertTrue(0 <= y - letters / 2 and y + letters / 2 <= height, text)
+                            top, bottom = font.ink(text, letters)
+                            self.assertTrue(0 <= y + top and y + bottom <= height, text)
                             self.assertTrue(0 <= start < end <= 6.0)
                         for word in WORDS:
                             if 1.0 <= word["start"] < 7.0:
                                 said = word["start"] - 1.0
                                 near = [line[6].casefold() for line in shown if line[0] <= said + 0.02 and said < line[1]]
                                 self.assertIn(word["text"].casefold().strip(",;:"), [text.strip(",;:") for text in near])
+
+    def test_the_composed_styles_keep_their_scenes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, effects in (("motion", {"captions.ass"}), ("kinetic", {"captions.ass"}), ("spatial", {"captions.ass"}),
+                                  ("editorial", {"captions.ass", "captions.difference"})):
+                with self.subTest(style=name):
+                    ready, _ = prepare(captioned(name), Path(folder), name)
+                    self.assertEqual({item.type for item in ready.nodes if item.type.startswith("captions.")}, effects)
+        piled = lines(captioned("kinetic"))
+        self.assertEqual({line[7] for line in piled}, {"SFProDisplay-Bold", "Yellowtail Regular"})
+        self.assertGreater(max(sum(other[0] <= line[0] < other[1] for other in piled) for line in piled), 2)  # The words stay and pile up.
+        sizes = [line[4] for line in lines(captioned("motion", strong=["w3"]))]
+        self.assertGreater(max(sizes) / min(sizes), 2)
+        self.assertEqual({line[6] for line in lines(captioned("motion"))}, {line[6].lower() for line in lines(captioned("motion"))})
+
+    def test_kinetic_pairs_small_words(self):
+        from tools.caption_styles import Word, kinetic
+
+        def written(text, strong=()):
+            words = [Word(f"w{rank}", said, rank * 0.3, rank * 0.3 + 0.25, rank in strong) for rank, said in enumerate(text.split())]
+            return [[" ".join(word.text for word in line) for line in kinetic._best(scene.words, 3, kinetic._line)]
+                    for scene in kinetic.plan(words)], [word.text for scene in kinetic.plan(words) for word in scene.words if word.look["brush"]]
+
+        for text, lines_, brush in (("I got pay me double.", ["I got", "pay me", "double."], ["double."]),
+                                    ("He goes listen", ["He goes", "listen"], ["listen"]),
+                                    ("the guy absolutely smashed", ["the guy", "absolutely", "smashed"], ["absolutely"]),
+                                    ("Dude, freaking move.", ["Dude,", "freaking move."], ["freaking"])):
+            with self.subTest(text=text):
+                self.assertEqual(written(text), ([lines_], brush))
+        said = "so they sent me into the office and I got to see that we are on the way to play GTA 6 with all of the guys we met"
+        scenes, brush = written(said)
+        self.assertEqual(" ".join(line for scene in scenes for line in scene), said)
+        self.assertFalse(any(line.startswith("6") for scene in scenes for line in scene))
+        for scene in scenes:
+            self.assertLessEqual(len(scene), 4)
+            alone = [len(line) <= 4 and " " not in line and line not in brush for line in scene]
+            self.assertFalse(any(one and other for one, other in zip(alone, alone[1:])), scene)  # Never small words one under the other.
+        self.assertEqual(written("they love me and you", strong=(3,))[1], ["and"])  # The author decides.
+
+    def test_duo_shows_two_words_and_a_long_one_alone(self):
+        from tools.caption_styles import Word, duo
+
+        def shown(text, pause=None):
+            words = [Word(f"w{rank}", said, rank * 0.3 + (1.0 if pause and rank >= pause else 0), rank * 0.3 + 0.25 + (1.0 if pause and rank >= pause else 0))
+                     for rank, said in enumerate(text.split())]
+            return [" ".join(word.text for word in group.words) for group in duo.plan(words)]
+
+        for text, expected in (("We're gonna cross the street.", ["We're gonna", "cross the", "street."]),
+                               ("Is he following me?", ["Is he", "following", "me?"]),
+                               ("I play GTA 6 now", ["I play", "GTA 6", "now"]),
+                               ("Oh no. He won", ["Oh no.", "He won"])):
+            with self.subTest(text=text):
+                self.assertEqual(shown(text), expected)
+        self.assertEqual(shown("go now", pause=1), ["go", "now"])
+        self.assertEqual(shown(""), [])
+        found = lines(captioned("duo", position=0.54))
+        self.assertEqual(len({line[3] for line in found}), 1)  # Always on one line, at the same height.
+        self.assertLessEqual(max(sum(other[0] <= line[0] < other[1] for other in found) for line in found), 2)
+
+    def test_composed_names_use_the_animated_drawing(self):
+        from tools import cutter
+        from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
+
+        self.assertEqual(set(ANIMATED), COMPOSED_CAPTION_STYLES)
+        self.assertLessEqual(set(ANIMATED.values()), set(caption_styles.names()))
+        plan = json.loads((Path(__file__).parent / "references" / "plan_kinetic.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as folder:
+            source, words = Path(folder, "source.mp4"), Path(folder, "words.json")
+            source.touch()
+            words.write_text(json.dumps({"segments": [{"words": [{"word": "Look", "start": 0.2, "end": 0.6}, {"word": "here.", "start": 0.7, "end": 1.0}]}]}), encoding="utf-8")
+
+            def chosen(name, **options):
+                with (patch.object(cutter, "get_video_metadata", return_value={"width": 1080, "height": 1920, "fps": 30, "duration": 9.0}),
+                      patch.object(cutter, "complete", side_effect=lambda montage: montage), patch.object(cutter, "render") as render, redirect_stdout(io.StringIO())):
+                    cutter.cut_and_reframe(source, 0.0, 2.0, mode="blur", sub_template=name, output_path=Path(folder, "clip.mp4"),
+                                           snap_boundaries=False, **{"transcript_path": words, **options})
+                montage = render.call_args.args[0]
+                return montage.captions and montage.captions.style, [item.style for item in montage.nodes if item.type == "captions.animated"]
+
+            for name, expected in ANIMATED.items():
+                with self.subTest(style=name):
+                    self.assertEqual(chosen(name), (None, [expected]))
+            self.assertEqual(chosen("kinetic", editorial_plan=plan), ("kinetic", []))  # A written plan keeps its drawing.
+            self.assertEqual(chosen("belmar_stack", caption_choices={"size": 1.1}), (None, ["kinetic"]))
+            with self.assertRaisesRegex(ValueError, "transcription"):
+                chosen("kinetic", transcript_path=None)
+
+    def test_colours_are_those_of_the_video(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = prepare(captioned("editorial"), Path(folder), "x")[1][0]
+            self.assertIn("YCbCr Matrix: TV.709", file.read_text(encoding="utf-8"))
 
     def test_choices_of_the_author(self):
         shown = lines(captioned(strong=["w3"], accent="#FF8000", color="#112233"))
@@ -118,8 +212,8 @@ class CaptionStyles(unittest.TestCase):
             with self.subTest(style=name), tempfile.TemporaryDirectory() as folder:
                 ready, _ = prepare(captioned(name, strong=["w3"]), Path(folder), "x")
                 graph = ready.graph()
-                filters = re.search(r"ass='.*?':fontsdir='.*?'", graph.picture_text)[0]
-                _, log = run_ffmpeg(["-f", "lavfi", "-i", "color=s=270x480:d=3", "-vf", filters, "-f", "null", "-"])
+                filters = ",".join(re.findall(r"ass='.*?':fontsdir='.*?'", graph.picture_text))
+                _, log = run_ffmpeg(["-f", "lavfi", "-i", "color=s=270x480:d=6:r=10", "-vf", filters, "-f", "null", "-"])
                 style = __import__(f"tools.caption_styles.{name}", fromlist=["FONT"])
                 used = dict(re.findall(r"fontselect: \((.*?), \d+, \d+\) -> ([^,]+)", log))
                 self.assertLessEqual({item.name for item in fonts_of(style)}, set(used))

@@ -18,7 +18,7 @@ Une fois le profil prêt, indique le nombre minimal au moteur.
 & ./.venv/Scripts/python.exe shorty.py campaign run hunter_vess hunter_vess_reels --source 'https://www.youtube.com/watch?v=aYRzWlX4kNY' --source './input/autre_video.mp4' --count 10
 ~~~
 
-Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Pour `captions_requested`, utilise le prompt du directeur de sous-titres avancés. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Une reprise conserve le pack et utilise la copie du profil enregistrée pour le lot. Les anciens lots sans copie figent le profil courant à leur première reprise. Pour appliquer un nouveau brief ou de nouvelles consignes de curation à la même source, démarre un lot avec un nouvel identifiant. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
+Au retour `curation_requested`, fais écrire le plan indiqué par le sous-agent. Il lit la vue éditoriale et obtient les mots autour de chaque coupe avec `shorty.py campaign words CHEMIN_REQUEST --start S --end E`. Au retour `review_requested`, donne le fichier `prompt` à un sous-agent neuf, qui ne connaît ni la source ni le plan. Il suit les consignes du [relecteur](docs/agents/shortform-reader.md) et écrit `review.json` : ce qu’il comprend après trois secondes, la seconde où il partirait, et son avis. Un clip refusé revient dans les `diagnostics` de `curation_requested`. Un clip dont les bornes ou le titre changent est relu. Relance ensuite la même opération avec le profil et l’identifiant seuls. Shorty retrouve les sources et le quota, réutilise les rendus valides, puis vérifie les exports attendus. Un lot sous le quota retourne `incomplete`. Une reprise conserve le pack et utilise la copie du profil enregistrée pour le lot. Les anciens lots sans copie figent le profil courant à leur première reprise. Pour appliquer un nouveau brief ou de nouvelles consignes de curation à la même source, démarre un lot avec un nouvel identifiant. Pour ajouter des sources au lot, redonne les sources précédentes dans le même ordre, puis ajoute les nouvelles.
 
 La réponse structurée indique le nombre de clips prêts, les chemins absolus des MP4 validés dans `exports` et les actions éditoriales attendues. Les détails sont dans `output/<lot>/.campaign.log`.
 
@@ -49,10 +49,10 @@ text({ exit_code: result.exit_code, output: output.join("") });
 
 Quand l’appel retourne un identifiant de cellule, attends cette même cellule avec `functions.wait`, par fenêtres de 60 secondes maximum. Fais un point sur un changement utile et évite les sondages parallèles du journal. Si la fenêtre expire, continue d’attendre la cellule. Le code dans la cellule gère lui-même les attentes du processus. Les arguments de la commande et les autorisations éventuelles suivent les règles habituelles de l’environnement.
 
-- `awaiting_decisions` indique une demande de curation ou de sous-titres. Traite la demande dans `sources`, puis reprends le même lot.
+- `awaiting_decisions` indique une demande de curation, de relecture ou de sous-titres. Traite la demande dans `sources`, puis reprends le même lot.
 - `failed` indique un blocage. Lis l’étape et le message dans `sources`, puis le journal si nécessaire.
 - `incomplete` indique que les exports validés sont sous le quota. Cherche de nouveaux passages ou ajoute une source autorisée.
-- `completed` indique que le quota est atteint. Livre les MP4 indiqués dans `exports`.
+- `completed` indique que le quota est atteint. Regarde chaque clip avec le fichier `checklist` de sa source, qui reprend toutes les règles de la campagne. Coche ce que tu as vérifié à l’image et au son, corrige le reste, puis livre les MP4 indiqués dans `exports`.
 - Si la commande se termine sans réponse structurée, traite le code de sortie et le diagnostic comme un échec d’exécution.
 
 ## Identifier la source et le brief
@@ -105,6 +105,8 @@ Ajoute au profil les préférences utiles à la sélection. Voici un exemple de 
 }
 ~~~
 
+Les règles du profil (`rules`, durées, mentions, hashtags) arrivent à trois endroits : le prompt du curateur, celui du relecteur, et `rules` dans la réponse de `campaign run`, pour l’agent qui monte. Écris donc dans `rules` toute règle du brief qui concerne la fabrication du clip. Laisse de côté ce qui ne la concerne pas, comme le paiement ou l’engagement minimal après publication.
+
 Renseigne uniquement les clés de l’exemple qui s’appliquent à la campagne avec un texte non vide. Le prompt du curateur et la vue éditoriale reprennent ces préférences. `duration_hint` remplace le repère général lié au genre. Les bornes obligatoires viennent de `min_duration`, `max_duration`, des options CLI et de la durée source.
 
 ### Acquérir une vidéo à partir d’une URL
@@ -152,12 +154,12 @@ Pour le divertissement et les scènes où l’image donne le sens, prépare les 
 & $shortyPython shorty.py curate-check $shortyPlan --video $shortySource @shortyCampaignArgs --fix
 ~~~
 
-`--fix` règle les métadonnées et les ajustements de mots pris en charge. Corrige les erreurs bloquantes. Pour une alerte éditoriale, revois le passage signalé avec le curateur. Le score technique ne mesure pas la rétention du public. Utilise `--json` pour lire les codes. Le score signale des passages à revoir. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
+`--fix` règle les métadonnées et les ajustements de mots pris en charge. Corrige les erreurs bloquantes. Pour une alerte éditoriale, revois le passage signalé avec le curateur. Utilise `--json` pour lire les codes. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
 
 ### 4. Préparer les sous-titres si le style le demande
 
-- Avec un style simple, le rendu génère les sous-titres à partir des mots horodatés. `templates` liste les styles et `formats` les modes. Sans profil, les réglages du moteur sont accessibles avec `batch --help`.
-- Pour une composition contrôlée en Editorial, Cinétique ou Motion, exécute `prepare-captions PLAN --style editorial|kinetic|motion` en choisissant une seule valeur. Le pack `captions_handoff/` contient le prompt, la charte et les mots en temps relatif au clip. Délègue au [sous-agent shorty-editorial-director](docs/agents/shorty-editorial-director.md), ajoute la référence `editorial_plan` à chaque clip concerné et valide avec `curate-check ... --require-editorial`. Si la coupe change, régénère le plan de sous-titres correspondant.
+- Avec un style simple, ou avec `motion`, `kinetic`, `editorial` et `spatial`, le rendu génère les sous-titres à partir des mots horodatés. `templates` liste les styles et `formats` les modes. Sans profil, les réglages du moteur sont accessibles avec `batch --help`.
+- Pour écrire toi-même chaque scène en Editorial, Kinetic ou Motion, sur demande, exécute `prepare-captions PLAN --style editorial|kinetic|motion` en choisissant une seule valeur. Le pack `captions_handoff/` contient le prompt, la charte et les mots en temps relatif au clip. Délègue au [sous-agent shorty-editorial-director](docs/agents/shorty-editorial-director.md), ajoute la référence `editorial_plan` à chaque clip concerné et valide avec `curate-check ... --require-editorial`. Si la coupe change, régénère le plan de sous-titres correspondant.
 - `--source-captions complement` complète les passages sans incrustation détectée. C’est le mode par défaut, sauf préférence du profil. `preserve` conserve les incrustations détectées sur l’extrait. `detect-subs VIDEO` aide au diagnostic. Utilise `--no-subs` sur demande et `--force-subs` uniquement après avoir vérifié l’image.
 
 ### 5. Rendre les clips dans un dossier identifié

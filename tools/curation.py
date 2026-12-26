@@ -6,7 +6,8 @@ import math
 from pathlib import Path
 from typing import Optional
 
-from tools.editorial_policy import editorial_guidance
+from tools.campaign_rules import campaign_rules
+from tools.editorial_policy import HOOK_AND_RETENTION, editorial_guidance
 from tools.emoji import EMOJI_REGEX
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,19 +64,10 @@ def build_curation_view_markdown(
         lines.append(f"- **Campagne** : `{campaign.get('name') or campaign.get('id', 'custom')}` (Sponsor : `{campaign.get('sponsor', 'N/A')}`)")
         if campaign.get("default_mode"):
             lines.append(f"- **Format conseillé** : `{campaign.get('default_mode')}` | **Sous-titres** : `{campaign.get('sub_template', 'auto')}`")
-        if campaign.get("mentions"):
-            lines.append(f"- **Mentions obligatoires** : `{' '.join(campaign.get('mentions', []))}`")
-        if campaign.get("hashtags"):
-            lines.append(f"- **Hashtags** : `{' '.join(campaign.get('hashtags', []))}`")
-        rules = campaign.get("rules")
-        if isinstance(rules, dict) and rules:
-            lines.append("- **Règles de campagne** :")
-            for k, v in rules.items():
-                lines.append(f"  - `{k}` : `{v}`")
-        elif isinstance(rules, list) and rules:
-            lines.append("- **Règles de campagne** :")
-            for r_item in rules:
-                lines.append(f"  - {r_item}")
+        rules = campaign_rules(campaign)
+        if rules:
+            lines.append("- **Règles de campagne, toutes obligatoires** :")
+            lines.extend(f"  - {rule}" for rule in rules)
 
     lines.extend([
         "",
@@ -190,17 +182,9 @@ def build_curator_delegation_prompt(
     camp_lines = []
     if campaign:
         camp_lines.append(f"- **Campagne active** : {campaign.get('name') or campaign.get('id', 'custom')} (Sponsor : {campaign.get('sponsor', 'N/A')})")
-        if campaign.get("mentions"):
-            camp_lines.append(f"- **Mentions obligatoires** : {' '.join(campaign.get('mentions', []))}")
         if campaign.get("default_mode"):
             camp_lines.append(f"- **Format de sortie prévu** : `{campaign.get('default_mode')}` | Style sous-titres : `{campaign.get('sub_template', 'auto')}`")
-        rules = campaign.get("rules")
-        if isinstance(rules, dict):
-            for k, v in rules.items():
-                camp_lines.append(f"- **Règle `{k}`** : {v}")
-        elif isinstance(rules, list):
-            for r in rules:
-                camp_lines.append(f"- **Règle campagne** : {r}")
+        camp_lines.extend(f"- **Règle obligatoire** : {rule}" for rule in campaign_rules(campaign))
     else:
         camp_lines.append("- **Campagne** : Aucune campagne sponsor spécifique (standards viraux short-form).")
 
@@ -208,7 +192,7 @@ def build_curator_delegation_prompt(
         "# Mission de délégation — Sous-Agent `shortform-curator` (Clipping Viral • Zéro Algorithme)",
         "",
         "> **Pour l'Agent Principal (Orchestrateur)** : délègue cette mission à un sous-agent dédié (`shortform-curator`) avec un contexte propre.",
-        "> Ne sélectionne PAS les clips toi-même dans le fil principal et n'utilise JAMAIS de score heuristique comme critère final.",
+        "> Ne sélectionne PAS les clips toi-même dans le fil principal et ne remplace JAMAIS ton jugement par un calcul automatique.",
         "",
         "## 1. Sources pour la sélection",
         f"1. `{view_path}` — Vue éditoriale complète chapitrée avec pauses et balises (à lire du début à la fin).",
@@ -224,7 +208,7 @@ def build_curator_delegation_prompt(
         *camp_lines,
         "",
         "## 3. Règles Éditoriales Réalistes de Clipping (Fond & Rétention)",
-        "- Cherche une accroche immédiatement lisible à l’image ou à l’écoute et une progression qui soutient l’attention.",
+        *HOOK_AND_RETENTION,
         editorial_guidance(genre, campaign),
         "",
         "## 4. Choix en deux passes",
@@ -235,6 +219,7 @@ def build_curator_delegation_prompt(
         "- **Passe 2** : compare le hook, la progression et la fin adaptée au format. Justifie chaque choix avec un instant observable.",
         "- Pour chaque finaliste, examine la source autour des deux bornes. Identifie le premier instant qui donne envie de regarder et l’effet obtenu à la coupe finale.",
         "- Vérifie à l'écoute les noms douteux et les variantes signalées. En humour et en TV, vérifie à l'image si une pause, un geste ou un contrechamp fait partie de la chute.",
+        "- Si le relecteur refuse un clip, recoupe-le ou choisis un autre passage. S’il se trompe parce que l’image porte la scène, garde le clip et ajoute `reader_answer` avec l’instant et ce qu’on y voit.",
         "- Note dans chaque finaliste l'accroche réellement prononcée ou visible et l'instant source de la chute. Un titre ne remplace jamais une entrée compréhensible.",
         "- Retiens des passages distincts et indique ce que chacun apporte au lot. Si le quota manque, examine aussi les séquences visuelles et les coupes plus courtes compatibles avec le brief.",
         "",
@@ -277,7 +262,7 @@ def build_curator_delegation_prompt(
         "}",
         "```",
         "",
-        "*(Note : l'Agent Principal lancera ensuite `python shorty.py curate-check <plan.json> --video <VIDEO> --fix` pour synchroniser automatiquement le SHA-256 et contrôler le score qualité éditoriale.)*",
+        "*(Note : l'Agent Principal lancera ensuite `python shorty.py curate-check <plan.json> --video <VIDEO> --fix` pour synchroniser automatiquement le SHA-256 et signaler les coupes à revoir.)*",
         "",
     ])
 
@@ -606,6 +591,7 @@ def prepare_curation(video, transcript, directory, count, minimum, maximum, genr
         "count_target": count, "min_duration": minimum, "max_duration": maximum,
         "genre": genre, "authority": "semantic_subagent",
         "campaign": campaign,
+        "reader_required": True,
         "render_options": render_options or {},
         "instructions_path": "instructions.md",
         "instruction_sha256": file_digest(folder / "instructions.md"),

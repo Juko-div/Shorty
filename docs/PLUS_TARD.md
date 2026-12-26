@@ -9,6 +9,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Sous-titres qui combinent texte, B-roll et motion design | Dépend du motion design |
 | Musique, B-roll, transitions | Après les SFX et la couleur, qui prouvent la modularité |
 | Kinetic et Editorial encodés en une seule passe | Gain mesuré d'environ 30 % sur un extrait de 4 s. À confirmer sur trois sources, une fois le rendu découpé |
+| Texte des styles animés qui touche le bord d'une webcam incrustée | Vu le 26 décembre 2026 sur un clip GTA en Kinetic : le visage est évité, mais pas le cadre de la webcam |
 | Empreinte de rendu limitée aux effets utilisés | Possible depuis le catalogue du chantier 4 |
 | Édition de la durée d'un titre et annulation ciblée | Spécification détaillée dans l'ancienne feuille de route, `git show 2a52b0b:docs/ROADMAP.md` |
 | Téléchargement par extraits et cache de sources partagé | Idem |
@@ -27,6 +28,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Zones de crop dans le profil | Le chantier 14 les accepte dans le plan de montage, clip par clip. Les donner une seule fois pour toute une source reste à faire |
 | Hauteur des sous-titres | Elle dépend du style et du format. Impossible de la choisir pour éviter un visage. Vu au chantier 7 |
 | Mots coupés par Whisper | « ma'am » arrive en deux mots, « ma » et « 'am ». Et `clip edit` ne sait pas retirer un mot. Vu au chantier 7 |
+| Couleurs des sous-titres simples | Les fichiers de `captions.written` ne disent pas la norme de couleur de la vidéo : en HD, le rouge et l'orange sortent un peu faux. Corrigé pour les styles animés. Le corriger ici change des vidéos de référence |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

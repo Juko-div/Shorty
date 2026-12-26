@@ -18,8 +18,9 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 9 | Étalonnage avancé et LUT | À écrire dans sa fiche | À faire |
 | 10 | SFX : trouver, placer et fondre les sons | L'utilisateur valide à l'écoute | À faire |
 | 11 | B-roll et motion graphics | À écrire dans sa fiche | À faire |
+| 12 | [Contenu : accroche, rétention, règles de campagne](chantiers/12-contenu-et-retention.md) | Les clips d'une vraie campagne, relus et validés par l'utilisateur | À faire |
 
-Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md).
+Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 
 ## Où trouver le reste
 

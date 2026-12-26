@@ -300,7 +300,7 @@ def cmd_curate_fix(args):
 
 
 def cmd_curate_check(args):
-    """Valide rigoureusement le contrat d'un plan avec diagnostics IA et score qualité éditoriale."""
+    """Valide rigoureusement le contrat d'un plan avec diagnostics IA."""
     from tools.cli import resolve_video_path
 
     video_path = resolve_video_path(args.video)
@@ -349,9 +349,7 @@ def cmd_curate_check(args):
         minimum=min_dur or 0,
         maximum=max_dur or float("inf"),
     )
-    score = report.get("plan_quality_score")
-    score_str = f" | Score qualité éditoriale : {score}/100" if score is not None else ""
-    print(f"✅ Plan valide : {len(clips)} clips approuvés{score_str} (transcript: {transcript}).")
+    print(f"✅ Plan valide : {len(clips)} clips approuvés (transcript: {transcript}).")
     warnings = [d for d in report.get("diagnostics", []) if d.get("severity") == "warning"]
     if warnings:
         print(f"⚠️ {len(warnings)} recommandation(s) éditoriale(s) non bloquante(s) :")
@@ -436,7 +434,6 @@ def cmd_curate(args):
             "status": "approved" if report["valid"] else "invalid_plan",
             "valid": report["valid"],
             "plan_path": str(plan_path.resolve()),
-            "plan_quality_score": report.get("plan_quality_score"),
             "clips_count": len(report.get("clips_summary", [])),
             "error_count": report.get("error_count", 0),
             "warning_count": report.get("warning_count", 0),
@@ -446,7 +443,7 @@ def cmd_curate(args):
             print(json.dumps(result, indent=2, ensure_ascii=False))
         elif not is_json:
             if report["valid"]:
-                print(f"\n✅ Plan sous-agent validé : {result['clips_count']} clip(s) | Score qualité : {result['plan_quality_score']}/100")
+                print(f"\n✅ Plan sous-agent validé : {result['clips_count']} clip(s)")
             else:
                 print(f"\n❌ Plan sous-agent invalide ({result['error_count']} erreur(s)) :")
                 for d in result["diagnostics"]:

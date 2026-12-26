@@ -13,7 +13,7 @@ from typing import Optional, List
 from tools.boundary import load_all_words, snap_short_boundaries
 from tools.decide import captions, dressing, extras, framing, sound, sound_design
 from tools.decide.words import MARGIN, heard
-from tools.editorial_plan import COMPOSED_CAPTION_STYLES
+from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
 from tools.engine import caption_styles
 from tools.decide.picture import complete
 from tools.engine.capabilities import node
@@ -75,7 +75,8 @@ def cut_and_reframe(
     """
     if podcast_sfx and not is_podcast:
         raise ValueError("Les effets audio podcast nécessitent le mode podcast.")
-    if caption_choices and sub_template not in caption_styles.names():
+    animated = ANIMATED.get(sub_template, sub_template)
+    if caption_choices and animated not in caption_styles.names():
         raise ValueError(f"« captions » règle les styles animés : {', '.join(caption_styles.names())}. « {sub_template} » n'en est pas un.")
     v_path = Path(video_path)
     if editorial_plan is not None:
@@ -177,11 +178,12 @@ def cut_and_reframe(
 
         # Sous-titres
         drawn, caption_starts = None, []
-        if enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES:
+        composed = enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES and not caption_choices
+        if composed and (editorial_plan or not has_words):  # A plan written for the old drawing keeps it.
             drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
                                    hidden=source_caption_intervals, plan=editorial_plan)
-        elif enable_subtitles and sub_template in caption_styles.names() and has_words:
-            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals,
+        elif enable_subtitles and animated in caption_styles.names() and has_words:
+            nodes.append(node("captions.animated", style=animated, layout=mode, masked=bleep, hidden=source_caption_intervals,
                               **extras.captions(caption_choices, words, start_time, duration)))
         elif enable_subtitles and sub_template != "none" and has_words:
             nodes.append(captions.written(

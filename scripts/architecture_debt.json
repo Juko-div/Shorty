@@ -8,17 +8,16 @@
   ],
   "long_functions": {
     "tools/cli.py:build_parser": 393,
-    "tools/curation_guard.py:validate_curated_plan_strict": 283,
     "tools/editorial_subtitles.py:get_frame_elements": 441,
     "tools/editorial_subtitles.py:plan_from_words_deterministic": 266,
-    "tools/podcast_studio.py:create_app": 260,
+    "tools/podcast_studio.py:create_app": 259,
     "tools/reframer.py:analyze_hybrid_segments": 359,
     "tools/reframer.py:detect_camera_cuts_and_crops": 255,
     "tools/reframer.py:track_active_speaker_two_shot": 289,
     "tools/subtitles.py:generate_subtitles_ass": 488,
     "tools/title.py:create_title_overlay": 415
   },
-  "tests": 208,
+  "tests": 222,
   "tests_removed_with_agreement": {
     "docs/chantiers/07-moteur-unique.md": 83
   }

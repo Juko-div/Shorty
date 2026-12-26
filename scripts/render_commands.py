@@ -180,12 +180,12 @@ CASES = {
     "spatial_plan": dict(mode="full", sub_template="spatial", _plan="editorial", _clip=SHORT),
     "kinetic": dict(mode="full", sub_template="kinetic", text_sfx="keyboard", _clip=SHORT),
     "kinetic_plan": dict(mode="card", sub_template="kinetic_stack", _plan="kinetic", bleep=True, _clip=(1.0, 2.2)),
-    "kinetic_excluded": dict(mode="full", sub_template="kinetic", source_caption_policy="complement",
+    "kinetic_excluded": dict(mode="full", sub_template="kinetic", _plan="kinetic", source_caption_policy="complement",
                              _source_captions=[(0.2, 0.6)], _clip=SHORT),
     "motion": dict(mode="full", sub_template="motion", _clip=SHORT),
     "motion_card": dict(mode="card", sub_template="motion_broll", source_caption_policy="complement",
                         _source_captions=[(0.2, 0.4)], _clip=SHORT),
-    "motion_shots": dict(mode="full", sub_template="motion", _clip=SHORT,
+    "motion_shots": dict(mode="full", sub_template="motion", _plan="motion", _clip=SHORT,
                          edit_plan=shots((0, 0.9, "focus", dict(x=0.4)), montage_version=6)),
     "drawn_no_words": dict(mode="full", sub_template="kinetic", _transcript=False),
     "drawn_wrong_plan": dict(mode="full", sub_template="motion", _plan="kinetic"),
@@ -194,22 +194,22 @@ CASES = {
     "very_short": dict(mode="blur", _clip=(1.0, 1.1)),
     "default_folder": dict(mode="blur", _output=False),
     "kept_files": dict(mode="full", hook_title=TITLE, keep_intermediates=True, edit_plan=SPECIAL),
-    "kept_base": dict(mode="full", sub_template="kinetic", keep_intermediates=True, _clip=SHORT),
+    "kept_base": dict(mode="full", sub_template="kinetic", _plan="kinetic", keep_intermediates=True, _clip=SHORT),
     "source_in_input": dict(mode="blur", _source="input"),
     "missing_source": dict(mode="full", _source="absent"),
     "encoder_nvenc": dict(mode="blur", encoder="nvenc", _hardware=["h264_nvenc"]),
     "encoder_auto_none": dict(mode="full", encoder="auto", edit_plan=CUTS),
     "encoder_auto_qsv": dict(mode="full", encoder="auto", edit_plan=CUTS, _hardware=["h264_qsv"]),
     "encoder_refused": dict(mode="full", encoder="qsv", edit_plan=CUTS, _hardware=["h264_qsv"], _refused=["h264_qsv"]),
-    "encoder_refused_kinetic": dict(mode="full", sub_template="kinetic", encoder="qsv", _hardware=["h264_qsv"],
+    "encoder_refused_kinetic": dict(mode="full", sub_template="kinetic", _plan="kinetic", encoder="qsv", _hardware=["h264_qsv"],
                                     _refused=["h264_qsv"], _clip=SHORT),
-    "encoder_refused_editorial": dict(mode="full", sub_template="editorial", encoder="nvenc", _hardware=["h264_nvenc"],
+    "encoder_refused_editorial": dict(mode="full", sub_template="editorial", _plan="editorial", encoder="nvenc", _hardware=["h264_nvenc"],
                                       _refused=["h264_nvenc"], _clip=SHORT),
-    "encoder_refused_motion": dict(mode="full", sub_template="motion", encoder="qsv", _hardware=["h264_qsv"],
+    "encoder_refused_motion": dict(mode="full", sub_template="motion", _plan="motion", encoder="qsv", _hardware=["h264_qsv"],
                                    _refused=["h264_qsv"], _clip=SHORT),
-    "encoding_fails_kinetic": dict(mode="full", sub_template="kinetic", hook_title=TITLE, _refused_pictures=True,
+    "encoding_fails_kinetic": dict(mode="full", sub_template="kinetic", _plan="kinetic", hook_title=TITLE, _refused_pictures=True,
                                    _clip=SHORT),
-    "encoding_fails_motion": dict(mode="full", sub_template="motion", _refused_pictures=True, _clip=SHORT),
+    "encoding_fails_motion": dict(mode="full", sub_template="motion", _plan="motion", _refused_pictures=True, _clip=SHORT),
     "encoding_fails": dict(mode="full", hook_title=TITLE, _refused=["libx264"]),
     "encoding_writes_nothing": dict(mode="full", _empty=True),
     # The commands that caption a whole video.
@@ -281,8 +281,9 @@ class FakeProcess:
         else:
             trace.commands.append(trace.readable(arguments))
             if arguments[-1] == "-":
-                width, height = map(int, re.search(r"scale=(\d+):(\d+)\[thumb\]", " ".join(arguments)).groups())
-                output = bytes(int(arguments[arguments.index("-frames:v") + 1]) * width * height * 3)
+                width, height = map(int, re.search(r"scale=(\d+):(\d+)(?::flags=area,format=rgb24)?\[(?:thumb|look)\]", " ".join(arguments)).groups())
+                count = int(arguments[arguments.index("-frames:v") + 1]) if "-frames:v" in arguments else 2
+                output = bytes(count * width * height * 3)
             elif codecs[0] in trace.refused or (trace.refused_pictures and options.get("stdin") == subprocess.PIPE):
                 self.returncode = 1
             elif trace.empty:

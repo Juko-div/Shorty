@@ -13,17 +13,18 @@ Repérer dans la transcription, avec leurs secondes : l'accroche (3 premières s
 
 ## 2. Sous-titres
 
-- Deux mots par ligne, trois au plus. Couleur crème du style, un seul accent.
 - Choisir selon la place libre autour de la personne :
 
 | Image | Styles |
 |---|---|
-| La personne remplit le cadre | `net`, `titre`, `rebond`, `pastille`, `impact` : ils évitent le visage |
-| Vide au-dessus ou sur un côté | `pile`, `contraste`, `cinema`, `escalier` : ils évitent toute la personne |
-| Vide des deux côtés de la tête | `cotes` |
+| La personne remplit le cadre | `net`, `kinetic`, `editorial`, `rebond`, `pastille`, `impact` : ils évitent le visage |
+| Vide au-dessus ou sur un côté | `motion`, `spatial`, `cinema`, `escalier` : ils cherchent une place hors de la personne, sinon hors du visage |
 
 - Laisser `position` vide : Shorty regarde l'image et place le bloc. Une valeur écrite est respectée, même sur un visage.
-- `titre` : une phrase entièrement forte passe sur une carte pleine qui cache l'image. Une seule par clip.
+- `motion`, `kinetic`, `editorial` et `spatial` composent eux-mêmes leurs scènes : tailles, retours à la ligne et mots forts. `strong` ajoute les tiens. `motion` peut couvrir l'image d'une carte rouge.
+- `duo` : deux mots sur une seule ligne, un mot long seul, sans effet ni accent. À prendre pour un écran partagé visage et jeu, avec `"position": 0.54` quand le jeu est en bas.
+- `net`, `cinema`, `escalier`, `impact`, `rebond` et `pastille` : deux mots par ligne, trois au plus, un seul accent.
+- Le bloc évite aussi le titre, le logo, les fonds blancs et le bord d'une image large entre deux bandes noires.
 
 ## 3. Sons
 
