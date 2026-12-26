@@ -10,11 +10,13 @@ const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 const SHELL_CONNU = /^"?c:\\+(?:program files\\+powershell\\+7\\+pwsh|windows\\+system32\\+windowspowershell\\+v1\.0\\+powershell)\.exe"?(?: -NoProfile)? -Command (['"])((?:(?!\1)[^])*)\1$/i;
 window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return m ? m[2] : String(c); };
 window.direCommande = c => { const m = sansShell(c).trim().match(/^[^;&|<>`$(){}\r\n]*shorty\.py["']?\s+([^;&|<>`$(){}\r\n]+)$/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, 'Utilise Shorty'])[1] : 'Lance une commande'; };
-/* Une seule commande de Shorty, sans rien accroché derrière. « clean » supprime des fichiers : il se demande toujours. */
+/* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, et tout mot absent d'ici se demandent. */
+const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list podcast-studio prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
+/* Une seule commande de Shorty, sans rien accroché derrière. */
 window.commandeShorty = (c, dossier) => {
   const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), chez = plat(SHORTY.maison);
-  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +(?!clean\b)[^;&|<>`$(){}\r\n]+$/i);
-  return !!m && plat(dossier) === chez && ['', '.', chez].includes(plat(m[2]));
+  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +([^\s;&|<>`$(){}]+)(?: [^;&|<>`$(){}\r\n]*)?$/i);
+  return !!m && PERMISES.includes(m[3]) && plat(dossier) === chez && ['', '.', chez].includes(plat(m[2]));
 };
 const direOutil = (o, e) => ({ Bash: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', PowerShell: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', Read: () => `Lit ${nomFichier(e.file_path)}`, Write: () => `Écrit ${nomFichier(e.file_path)}`, Edit: () => `Modifie ${nomFichier(e.file_path)}`, Glob: () => 'Cherche un fichier', Grep: () => 'Cherche dans les fichiers', WebFetch: () => 'Lit une page web', WebSearch: () => 'Cherche sur le web', Task: () => e.description || 'Confie une partie du travail', Agent: () => e.description || 'Confie une partie du travail', Skill: () => 'Ouvre un guide' }[o] || (() => o))();
 const detailOutil = e => e.command || e.file_path || e.url || e.query || e.pattern || e.description || JSON.stringify(e);

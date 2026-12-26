@@ -1,9 +1,12 @@
 """What the desktop app lets an assistant run without asking."""
+import argparse
 import json
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+
+from tools.cli import build_parser
 
 ROOT = Path(__file__).resolve().parent.parent
 SHELL = r'"C:\Program Files\PowerShell\7\pwsh.exe" -Command '
@@ -33,6 +36,8 @@ ASKED = [
     SHELL + "'Remove-Item output' './.venv/Scripts/python.exe -B shorty.py list'",
     "./.venv/Scripts/python.exe\n-B shorty.py list",
 ]
+# Other ways to write « clean », which deletes files.
+CLEANS = ["clean", " clean", "clean --all", '"clean"', "'clean'", "cl''ean", 'cl""ean', "\u2018clean\u2019", "-- clean", "--version clean", "CLEAN", "clean-all"]
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
@@ -51,6 +56,16 @@ class ChatRightsTests(unittest.TestCase):
         home = r"C:\Shorty"
         self.assertEqual(self.decide([[c, home] for c in ALLOWED]), [True] * len(ALLOWED))
         self.assertEqual(self.decide([[c, home] for c in ASKED]), [False] * len(ASKED))
+
+    def test_deleting_files_is_asked_however_it_is_written(self):
+        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}", r"C:\Shorty"] for c in CLEANS]
+        cases += [[f"{SHELL}'./.venv/Scripts/python.exe -B shorty.py {c}'", r"C:\Shorty"] for c in CLEANS if "'" not in c]
+        self.assertEqual([c for (c, _), alone in zip(cases, self.decide(cases)) if alone], [])
+
+    def test_every_other_command_of_shorty_runs_without_asking(self):
+        commands = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)).choices
+        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}{end}", r"C:\Shorty"] for c in commands if c != "clean" for end in ("", " x")]
+        self.assertEqual([c for (c, _), alone in zip(cases, self.decide(cases)) if not alone], [])
 
     def test_a_request_shows_the_whole_command(self):
         hidden = "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'"
