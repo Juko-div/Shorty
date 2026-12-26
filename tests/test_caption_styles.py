@@ -128,6 +128,26 @@ class CaptionStyles(unittest.TestCase):
             self.assertFalse(any(one and other for one, other in zip(alone, alone[1:])), scene)  # Never small words one under the other.
         self.assertEqual(written("they love me and you", strong=(3,))[1], ["and"])  # The author decides.
 
+    def test_duo_shows_two_words_and_a_long_one_alone(self):
+        from tools.caption_styles import Word, duo
+
+        def shown(text, pause=None):
+            words = [Word(f"w{rank}", said, rank * 0.3 + (1.0 if pause and rank >= pause else 0), rank * 0.3 + 0.25 + (1.0 if pause and rank >= pause else 0))
+                     for rank, said in enumerate(text.split())]
+            return [" ".join(word.text for word in group.words) for group in duo.plan(words)]
+
+        for text, expected in (("We're gonna cross the street.", ["We're gonna", "cross the", "street."]),
+                               ("Is he following me?", ["Is he", "following", "me?"]),
+                               ("I play GTA 6 now", ["I play", "GTA 6", "now"]),
+                               ("Oh no. He won", ["Oh no.", "He won"])):
+            with self.subTest(text=text):
+                self.assertEqual(shown(text), expected)
+        self.assertEqual(shown("go now", pause=1), ["go", "now"])
+        self.assertEqual(shown(""), [])
+        found = lines(captioned("duo", position=0.54))
+        self.assertEqual(len({line[3] for line in found}), 1)  # Always on one line, at the same height.
+        self.assertLessEqual(max(sum(other[0] <= line[0] < other[1] for other in found) for line in found), 2)
+
     def test_composed_names_use_the_animated_drawing(self):
         from tools import cutter
         from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
