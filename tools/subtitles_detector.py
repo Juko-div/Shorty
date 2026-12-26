@@ -120,11 +120,24 @@ def detect_caption_intervals(video_path, start, end, step=0.2):
     intervals = []
     run_start = None
     count = 0
+    # One jump to the start, then every picture in order: a jump per sample decodes the same pictures again and again.
+    # The place of a picture comes from its own time, because a screen recording has no steady rate.
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
+    ok, frame = cap.read()
+
+    def place():
+        return int(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 * fps + 0.5)
+
     try:
         for rel in np.arange(0, duration + step / 2, step):
             pos = min(float(rel), max(0, duration - 0.035))
-            cap.set(cv2.CAP_PROP_POS_MSEC, (start + pos) * 1000)
-            ok, frame = cap.read()
+            wanted = int((start + pos) * fps + 0.5)
+            moved = False
+            while ok and place() < wanted:
+                ok = moved = cap.grab()
+            if moved:
+                ok, frame = cap.retrieve()
             if ok and count_subtitle_characters_in_frame(frame) >= 2:
                 if run_start is None:
                     run_start = pos

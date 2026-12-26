@@ -459,7 +459,7 @@ def validate_curated_plan_strict(
             from tools.edit_plan import load_edit_plan
 
             try:
-                load_edit_plan(base_dir / str(clip["edit_plan"]), float(clip["start"]), float(clip["end"]))
+                load_edit_plan(base_dir / str(clip["edit_plan"]), float(clip["start"]), float(clip["end"]), source)
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 clip_diags.append({
                     "clip_index": idx, "code": "INVALID_EDIT_PLAN", "field": "edit_plan", "message": str(exc),

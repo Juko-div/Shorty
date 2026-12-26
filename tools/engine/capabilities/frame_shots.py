@@ -2,12 +2,13 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import Effect, capability
+from .frame_duo import AREA
 from ..crops import moving
 from ..settings import Choice, Fields, File, Kind, Number, PassageTime, Several
 
 STILLS = (".png", ".jpg", ".jpeg", ".webp")
 NEEDS = {"wide": (), "typography": (), "focus": ("x",), "split": ("x", "second_x"), "panels": ("x", "seam"),
-         "broll": ("media",)}
+         "areas": ("top", "bottom"), "broll": ("media",)}
 
 
 class Track(Kind):
@@ -29,6 +30,8 @@ SHOT = Fields(
     {"x": Number(0, 1, help="Centre of the person, for focus, split and panels."),
      "second_x": Number(0, 1, help="Centre of the second person, for split."),
      "seam": Number(0.2, 0.8, help="Limit between the person and the graphic, for panels."),
+     "top": AREA,
+     "bottom": AREA,
      "track": Track("Moves of the person, for focus: [time, centre] points in order."),
      "media": File("Picture or video, for broll."),
      "motion": Choice("none", "pan_left", "pan_right", help="For broll.")})
@@ -38,9 +41,9 @@ SHOT = Fields(
 class Shots:
     """Shots chosen one by one, each with a start, an end and a composition.
 
-    wide shows the whole source, focus one person, split two people, panels a person and a graphic, broll another
-    media, typography a plain background for captions. With a `base` framing, the shots are laid over it. Without
-    one they follow each other and cover the whole passage.
+    wide shows the whole source, focus one person, split two people, panels a person and a graphic, areas two
+    parts of the source chosen by the author, broll another media, typography a plain background for captions.
+    With a `base` framing, the shots are laid over it. Without one they follow each other and cover the whole passage.
     """
     shots: Several(SHOT, least=1)
     source_size: Several(Number(whole=True, least=2), 2, help="Width and height of the source.")
@@ -56,6 +59,10 @@ class Shots:
                 raise ValueError(f"a {shot['frame']} shot needs {', '.join(missing)}")
             if shot["frame"] == "broll" and not self.base:
                 raise ValueError("a broll shot needs a base framing")
+            for name in NEEDS["areas"] if shot["frame"] == "areas" else ():
+                x, y, width, height = shot[name]
+                if min(width, height) < 2 or x + width > self.source_size[0] or y + height > self.source_size[1]:
+                    raise ValueError(f"the {name} area is empty or leaves the source, which is {self.source_size[0]}x{self.source_size[1]}")
 
     def arrange(self, clock):
         if not clock.moved:
@@ -122,6 +129,18 @@ class Shots:
         graph.add(f"{first}{top}{above}")
         graph.add(f"{second}{bottom}{below}")
         return f"{above}{below}vstack"
+
+    def _areas(self, graph, shot, source):
+        """Each area fills its half. What does not fit is cut on the sides, so that nothing is stretched."""
+        width, half = self.size[0], self.size[1] // 2
+
+        def filled(area):
+            x, y, wide, high = area
+            crop_w = max(2, int(min(wide, high * width / half)) // 2 * 2)
+            crop_h = max(2, int(min(high, wide * half / width)) // 2 * 2)
+            return f"crop={crop_w}:{crop_h}:{x + (wide - crop_w) // 2}:{y + (high - crop_h) // 2},scale={width}:{half}"
+
+        return self._stacked(graph, source, filled(shot["top"]), filled(shot["bottom"]))
 
     def _around(self, center, height, track=(), end=0):
         """Fill the width with the part of the source centred on a position between 0 and 1."""

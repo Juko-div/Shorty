@@ -174,6 +174,28 @@ if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du 
 - `window_…` montre la source dans une forme posée sur un fond noir vertical : `window_3x4`, `window_1x1`, `window_4x3`, `window_16x9`, `window_cinema`, `window_ultrawide`, `window_stack2`, `window_stack3`, `window_slices`, `window_side`, `window_circle`, `window_film`, `window_keyhole`, `window_arch`, `window_binoculars`. Utiliser un style de sous-titres animé, placé selon le cadre.
 - `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
 
+#### Split jeu et visage, ou vidéo horizontale
+
+Une fois les extraits choisis, l'agent qui lance le montage regarde la vidéo et décide du format.
+
+**Split avec des zones mesurées.** Extraire quelques images de chaque extrait, mesurer la zone du jeu et celle de la webcam, puis écrire un fichier à côté du plan, par exemple `edit_1.json`, et le citer dans le clip : `"edit_plan": "edit_1.json"`.
+
+~~~json
+{"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": 379.35, "intervals": [
+  {"start": 0, "end": 6.2, "frame": "areas", "top": [550, 210, 980, 870], "bottom": [42, 38, 416, 370]},
+  {"start": 6.2, "end": 7.6, "frame": "wide"},
+  {"start": 7.6, "end": 16.55, "frame": "focus", "x": 0.45}
+]}
+~~~
+
+- `top` et `bottom` sont des zones `[gauche, haut, largeur, hauteur]`, en pixels de la source. Chacune remplit sa moitié. Viser une largeur de 1,125 fois la hauteur, sinon les bords qui dépassent sont coupés. Rien n'est déformé.
+- `source_start` est le `start` du clip. Les temps partent de 0 et couvrent tout le clip, sans trou.
+- Quand la source passe en plein écran, la webcam disparaît : mettre `focus` ou `wide` sur ce passage, sinon la moitié basse montre du décor. Regarder les images autour de chaque changement.
+- `curate-check --video VIDEO` refuse une zone qui sort de l'image.
+- Garder le mode `full`.
+
+**Vidéo horizontale entière.** `--mode window_16x9` la montre avec des bords arrondis sur fond noir, sans `edit_plan`. Pour un passage seulement, ou sans arrondi, utiliser `wide` dans le plan de montage.
+
 #### Sous-titres autour du sujet
 
 Utiliser `--sub-template spatial` dans un rendu ou un lot, ou `"sub_template": "spatial"` dans un profil. Shorty utilise la transcription synchronisée et analyse le plan après recadrage. Chaque petit groupe reste ancré pendant que ses mots apparaissent. Le texte blanc en SF Pro est associé à une seconde ligne crème en Instrument Serif italique.

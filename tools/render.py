@@ -1,5 +1,6 @@
 """Turn a montage into a clip. Every decision is already taken."""
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -22,12 +23,23 @@ def render(montage: Montage, output: Path, workspace: Path, keep_intermediates: 
             _draw_captions(montage, base, part)
         if not part.is_file() or part.stat().st_size == 0:
             raise RuntimeError("Le moteur n’a pas produit de vidéo exploitable.")
-        os.replace(part, output)
+        deliver(part, output)
     finally:
         part.unlink(missing_ok=True)
         if not keep_intermediates:
             for path in (*files, *([base] if base else [])):
                 path.unlink(missing_ok=True)
+
+
+def deliver(part, output):
+    """Put a finished clip in place. On Windows another program can hold a new file for a moment: wait up to 15 s."""
+    for attempt in range(31):
+        try:
+            return os.replace(part, output)
+        except PermissionError:
+            if attempt == 30:
+                raise
+            time.sleep(0.5)
 
 
 def preview(montage: Montage, folder: Path, moments=(), excerpt=None) -> list[Path]:

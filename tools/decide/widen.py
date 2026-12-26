@@ -267,11 +267,11 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
             shots.append({**shot, "start": left, "end": right})
     # The shots follow each other without a hole, up to the one that was already there.
     before = piece[0] < montage.known[0]
-    # The camera shot goes on past the old limit of the clip: a wide view does not turn into a close-up in the middle of it.
+    # The camera shot goes on past the old limit of the clip: a wide view or two chosen areas do not turn into a close-up in the middle of it.
     beside = min(old.shots, key=lambda shot: shot["start"]) if before else max(old.shots, key=lambda shot: shot["end"])
     touching = -1 if before else 0
-    if beside["frame"] == "wide" and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
-        shots[touching] = {"start": shots[touching]["start"], "end": shots[touching]["end"], "frame": "wide"}
+    if beside["frame"] in ("wide", "areas") and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
+        shots[touching] = {**thaw(beside), "start": shots[touching]["start"], "end": shots[touching]["end"]}
     # Where the clip has no shot, its base framing shows: that part was chosen too.
     shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in old.shots)
     shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in old.shots)

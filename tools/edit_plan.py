@@ -11,10 +11,35 @@ CARD_MODES = CARD_TITLE_MODES | {"card", "rounded", "rounded_corners", "crop_car
 PODCAST_MODES = CARD_MODES | {"full", "smart", "split"}
 
 
-def load_edit_plan(path, start, end):
+def load_edit_plan(path, start, end, video=None):
+    """Read a plan. With the video, also refuse an area that leaves its picture."""
     path = Path(path)
-    plan = json.loads(path.read_text(encoding="utf-8"))
-    return validate_edit_plan(plan, start, end, path.parent)
+    plan = validate_edit_plan(json.loads(path.read_text(encoding="utf-8")), start, end, path.parent)
+    if video and Path(video).is_file() and any(item["frame"] == "areas" for item in plan["intervals"]):
+        from tools.ffmpeg import get_video_metadata
+
+        meta = get_video_metadata(video)
+        _check_areas(plan, meta["width"], meta["height"])
+    return plan
+
+
+def _read_area(item, name):
+    """Part of the source in pixels: left edge, top edge, width and height. The encoder needs even numbers."""
+    try:
+        area = [int(value) // 2 * 2 for value in item.get(name)]
+    except (TypeError, ValueError, OverflowError):
+        area = []
+    if len(area) != 4 or min(area) < 0 or min(area[2:]) < 2:
+        raise ValueError(f"Zone « {name} » invalide : écrire [gauche, haut, largeur, hauteur] en pixels de la source")
+    return area
+
+
+def _check_areas(plan, width, height):
+    for item in plan["intervals"]:
+        for name in ("top", "bottom") if item["frame"] == "areas" else ():
+            x, y, wide, high = item[name]
+            if x + wide > width or y + high > height:
+                raise ValueError(f"La zone « {name} » {item[name]} sort de la source, qui fait {width}x{height}")
 
 
 def validate_edit_plan(plan, start, end, media_root=None):
@@ -55,6 +80,8 @@ def validate_edit_plan(plan, start, end, media_root=None):
             if not 0 <= x <= 1 or not 0.2 <= seam <= 0.8 or abs(x - seam) < 0.1:
                 raise ValueError("Panneaux source invalides")
             entry.update(x=x, seam=seam)
+        elif frame == "areas":
+            entry.update(top=_read_area(item, "top"), bottom=_read_area(item, "bottom"))
         elif frame == "broll":
             media = Path(item["media"])
             if media_root is not None:
@@ -82,3 +109,4 @@ def validate_edit_layout(plan, mode, width, height):
             raise ValueError("Les compositions de montage demandent un format vertical plein écran")
         if width / height <= 0.65 and any(item["frame"] in ("focus", "split", "panels") for item in plan["intervals"]):
             raise ValueError("Utiliser auto ou wide pour préserver le cadrage d'une source verticale")
+        _check_areas(plan, width, height)
