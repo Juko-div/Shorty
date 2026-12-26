@@ -1,0 +1,117 @@
+//! La fenêtre de Shorty. Elle affiche `app/ui`, lit les médias du projet et garde le moteur Python ouvert.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ia;
+mod memoire;
+mod moteur;
+mod sorties;
+
+use std::path::PathBuf;
+use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// Le dossier qui contient le code de Shorty : celui où l'application a été compilée.
+fn code() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().map(sans_prefixe).expect("dossier de Shorty")
+}
+
+/// Le dossier qui contient les vidéos et les ressources. `SHORTY_HOME` le change, pour une copie de travail.
+fn maison() -> PathBuf {
+    std::env::var_os("SHORTY_HOME").map(PathBuf::from).unwrap_or_else(code)
+}
+
+/// Windows ajoute `\\?\` aux chemins complets, ni Python ni la page ne l'attendent.
+fn sans_prefixe(chemin: PathBuf) -> PathBuf {
+    match chemin.to_string_lossy().strip_prefix(r"\\?\") {
+        Some(court) => PathBuf::from(court),
+        None => chemin,
+    }
+}
+
+#[tauri::command]
+async fn moteur(etat: tauri::State<'_, moteur::Moteur>, demande: serde_json::Value) -> Result<serde_json::Value, String> {
+    etat.demander(demande)
+}
+
+/// Les dossiers des vidéos à monter. Une campagne peut garder les siennes à côté de son profil.
+const SOURCES: [&str; 3] = ["input", "experiments/inputs", "campaigns"];
+
+/// Montre une vidéo dans l'Explorateur. Seuls les dossiers des sorties et des sources sont acceptés.
+#[tauri::command]
+fn montrer(fichier: String) -> Result<(), String> {
+    let introuvable = |_| "Ce fichier n'est plus là".to_string();
+    let permis = std::iter::once("output").chain(SOURCES).filter_map(|d| maison().join(d).canonicalize().ok()).collect::<Vec<_>>();
+    let clip = maison().join(fichier).canonicalize().map_err(introuvable)?;
+    if !permis.iter().any(|d| clip.starts_with(d)) || !clip.is_file() {
+        return Err("Ce fichier n'est pas une vidéo de Shorty".into());
+    }
+    let mut explorateur = std::process::Command::new("explorer.exe");
+    // L'Explorateur attend les guillemets autour du chemin seul.
+    std::os::windows::process::CommandExt::raw_arg(&mut explorateur, format!("/select,\"{}\"", sans_prefixe(clip).display()));
+    explorateur.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// La page est prête : la fenêtre se montre, déjà à la bonne couleur.
+#[tauri::command]
+fn pret(fenetre: WebviewWindow, sombre: bool, plein: bool) {
+    let fond = if sombre { (22, 23, 23) } else { (208, 209, 209) };
+    let _ = fenetre.set_background_color(Some(tauri::window::Color(fond.0, fond.1, fond.2, 255)));
+    if plein {
+        let _ = fenetre.maximize();
+    }
+    let _ = fenetre.show();
+    let _ = fenetre.set_focus();
+}
+
+/// Une taille qui tient dans l'écran, barre des tâches déduite.
+fn taille(app: &tauri::App) -> LogicalSize<f64> {
+    let libre = app.primary_monitor().ok().flatten().map(|e| e.work_area().size.to_logical::<f64>(e.scale_factor()));
+    libre.map_or(LogicalSize::new(1180.0, 660.0), |l| LogicalSize::new((l.width * 0.92).min(1360.0), (l.height * 0.92).min(860.0)))
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![moteur, montrer, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer])
+        .setup(|app| {
+            let (code, maison) = (code(), maison());
+            let lisible = app.asset_protocol_scope();
+            for dossier in ["output", "assets", "temp/app", "temp/clip_previews"].into_iter().chain(SOURCES) {
+                lisible.allow_directory(maison.join(dossier), true)?;
+            }
+            app.manage(moteur::Moteur::nouveau(code));
+            app.manage(ia::Ias::default());
+            moteur::reposer(app.handle().clone());
+            let _ = std::fs::create_dir_all(maison.join("output"));
+            sorties::surveiller(app.handle().clone(), maison.join("output"), "sorties");
+            for dossier in SOURCES {
+                sorties::surveiller(app.handle().clone(), maison.join(dossier), "sources");
+            }
+            let depart = format!("window.SHORTY={}", serde_json::json!({ "maison": maison }));
+            let LogicalSize { width, height } = taille(app);
+            let fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title("Shorty")
+                .inner_size(width, height)
+                .min_inner_size(720.0, 500.0)
+                .visible(false)
+                .decorations(false)
+                .shadow(true)
+                .center()
+                .initialization_script(&depart)
+                .build()?;
+            memoire::suivre(&fenetre);
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4)); // Si la page a un problème, on voit au moins lequel.
+                if !fenetre.is_visible().unwrap_or(true) {
+                    let _ = fenetre.show();
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("ouverture de Shorty")
+        .run(|app, moment| {
+            if let tauri::RunEvent::Exit = moment {
+                app.state::<ia::Ias>().tout_fermer();
+            }
+        });
+}

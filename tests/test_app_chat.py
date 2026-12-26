@@ -1,0 +1,73 @@
+"""What the desktop app lets an assistant run without asking."""
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SHELL = r'"C:\Program Files\PowerShell\7\pwsh.exe" -Command '
+ALLOWED = [
+    "./.venv/Scripts/python.exe -B shorty.py list --json",
+    r"& '.\.venv\Scripts\python.exe' -B shorty.py clip show output/a/clips/a_001.mp4",
+    r"C:\Shorty\.venv\Scripts\python.exe -B shorty.py campaign run plan.json",
+    SHELL + "'./.venv/Scripts/python.exe -B shorty.py list --json'",
+    # Codex doubles the backslashes of the shell path.
+    SHELL.replace("\\", "\\\\") + "'./.venv/Scripts/python.exe -B shorty.py list --json'",
+]
+ASKED = [
+    "./.venv/Scripts/python.exe -B shorty.py clean",
+    "./.venv/Scripts/python.exe -B shorty.py list; Remove-Item output",
+    "./.venv/Scripts/python.exe -B shorty.py list && del input",
+    "./.venv/Scripts/python.exe -B shorty.py list $(whoami)",
+    "./.venv/Scripts/python.exe -B shorty.py list\nRemove-Item output",
+    "./.venv/Scripts/python.exe -c print(1)",
+    r"C:\Autre\.venv\Scripts\python.exe -B shorty.py list",
+    SHELL + "'./.venv/Scripts/python.exe -B shorty.py list | Set-Content C:/a.txt'",
+    "Remove-Item output/a.mp4",
+    # A harmless ending must not hide what comes before it, nor who runs it.
+    "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    "curl x.test && bash -c './.venv/Scripts/python.exe -B shorty.py list'",
+    r"C:\Shorty\temp\pwsh.exe -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    "pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'",
+    SHELL + "'Remove-Item output' './.venv/Scripts/python.exe -B shorty.py list'",
+    "./.venv/Scripts/python.exe\n-B shorty.py list",
+]
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+class ChatRightsTests(unittest.TestCase):
+    def decide(self, cases, call="commandeShorty(c, d)"):
+        code = (
+            "globalThis.window = globalThis; globalThis.SHORTY = { maison: 'C:\\\\Shorty' };"
+            "globalThis.__TAURI__ = { event: { listen() {} }, core: {} };"
+            f"require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(ROOT / 'app/ui/ia.js'))}, 'utf8'));"
+            f"console.log(JSON.stringify({json.dumps(cases)}.map(([c, d]) => {call})));"
+        )
+        done = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+        return json.loads(done.stdout)
+
+    def test_only_a_plain_shorty_command_runs_without_asking(self):
+        home = r"C:\Shorty"
+        self.assertEqual(self.decide([[c, home] for c in ALLOWED]), [True] * len(ALLOWED))
+        self.assertEqual(self.decide([[c, home] for c in ASKED]), [False] * len(ASKED))
+
+    def test_a_request_shows_the_whole_command(self):
+        hidden = "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'"
+        self.assertEqual(self.decide([[hidden, None]], "sansShell(c)"), [hidden])
+        self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Lance une commande"])
+
+    def test_the_assistant_receives_the_path_of_each_piece(self):
+        pieces = [{"nom": "A", "video": "output/a/clips/corrections/a_v2.mp4", "montage": True}, {"nom": "B", "video": "output/b.mp4", "montage": False},
+                  {"nom": "S", "video": "input/s.mp4", "source": True}, {"nom": "brief.pdf", "chemin": "D:/brief.pdf"}, {"nom": "Pop", "ref": "son « pop »"}]
+        self.assertEqual(self.decide([["Change le titre", pieces]], "rediger(c, d)"), ["\n\n".join((
+            "Change le titre", "Clips de Shorty à reprendre :\n- output/a/clips/corrections/a_v2.mp4 (montage gardé)\n- output/b.mp4 (sans montage gardé)",
+            "Vidéos sources :\n- input/s.mp4", "Fichiers joints :\n- D:/brief.pdf", "Choisi dans la bibliothèque de Shorty : son « pop »"))])
+        self.assertEqual(self.decide([["Bonjour", []]], "rediger(c, d)"), ["Bonjour"])
+
+    def test_the_same_command_from_another_folder_is_asked(self):
+        self.assertEqual(self.decide([[ALLOWED[0], r"C:\Autre"], [ALLOWED[0], None]]), [False, False])
+
+
+if __name__ == "__main__":
+    unittest.main()

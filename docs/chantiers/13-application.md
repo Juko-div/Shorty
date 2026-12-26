@@ -1,6 +1,6 @@
 # Chantier 13 · L'application Shorty
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 24 décembre 2026 (« je valide »). Travail sur la branche `c13-application`, fusionnée ensuite.
 
 Demandé par l'utilisateur le 24 décembre 2026. Il a validé la direction visuelle de la maquette le même jour (« ça me va carrément »). La maquette est dans `output/maquette_studio/`, hors de git.
 
@@ -59,21 +59,122 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 ## Preuve attendue
 
-- [ ] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
+- [x] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
 - [ ] Étape 0 : la même phrase dans le même style, image de l'application et image rendue par Shorty côte à côte, jugées identiques par l'utilisateur.
-- [ ] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
+- [x] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
 - [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
-- [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie. Une commande hors de Shorty est bloquée et demande l'accord.
-- [ ] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
+- [x] Étape 3, sécurité : une commande hors de Shorty est bloquée et demande l'accord.
+- [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie.
+- [x] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
 - [ ] `scripts/check.py full` réussit, et les tests de rendu donnent les mêmes images qu'avant.
 - [ ] L'utilisateur utilise l'application pour une campagne et dit ce qu'il garde.
 
 ## Non vérifié à ce jour
 
-- La fluidité et la mémoire de Tauri sur ce PC. C'est le but de l'étape 0.
-- L'affichage du fichier ASS dans la page, avec les mêmes polices et les mêmes flous. Si l'essai échoue, l'aperçu viendra d'une image rendue par Shorty, moins rapide.
-- La façon de demander l'accord de l'utilisateur quand `claude` est piloté par l'application.
+- L'étape 1 est faite, l'utilisateur ne l'a pas encore jugée.
+
+- Une campagne complète lancée depuis le chat, et une vidéo source jointe puis vraiment montée par l'IA.
+- En parlant, seul un changement de titre a été essayé.
+- Glisser un fichier sur la fenêtre, et le bouton « + » qui ouvre le choix de fichier : écrits, non essayés à la main.
 
 ## Résultats
 
-À remplir.
+### Étape 0, le 25 décembre 2026
+
+Une fenêtre Tauri 2.13.1 affiche la galerie de la maquette et de vrais sous-titres de Shorty. L'exécutable pèse 8,5 Mo. Les clips et le chat sont encore ceux de la maquette.
+
+| Mesure | Résultat | Conditions |
+|---|---|---|
+| Ouverture jusqu'à la galerie | 1,84, 1,74 et 1,78 s | Trois essais de suite, processeur entre 1 et 14 % |
+| Ouverture, PC chargé ou premier lancement | jusqu'à 4,4 s | Processeur à 76 % |
+| Défilement de la galerie | 60, 60 et 60 images par seconde | Trois passages de 3 s, 24 clips, fenêtre de 1360 × 779 |
+| Défilement de Sous-titres et Polices | 60 images par seconde | Deux passages de 3 s chacun |
+| Mémoire, galerie ouverte | 513 Mo en RAM, dont 256 Mo propres à l'application | WebView2 et Python compris. La somme compte plusieurs fois les parties partagées |
+| Mémoire après trois pages | 595 Mo en RAM, dont 382 Mo propres | Idem |
+
+**Sous-titres** : `tools/app_service.py` écrit le fichier ASS avec le code de Shorty, libass (JASSUB 2.5.39) le dessine dans la page. Comparés à FFmpeg sur une vidéo BT.709, au même instant, les dix styles diffèrent en moyenne de 0,31 sur 255 au plus. Une phrase, un instant par style. L'animation tourne à 60 images par seconde, un style à la fois.
+
+**Limites connues**
+
+- Une lettre absente de la police du style vient d'une police de secours différente de celle de FFmpeg. Cela ne concerne qu'Escalier, avec les accents.
+- L'aperçu ne sait pas où est la personne sur l'image de fond : certains styles passent sur le visage, alors que le rendu les déplace. À faire à l'étape 2.
+- Les clips, les couleurs, les cadres et les sons viennent encore de la maquette. L'étape 1 puis l'étape 2 les remplacent.
+
+**Remarques de l'utilisateur, le 25 décembre 2026** : trop de mémoire, fond sombre à revoir, menu sans structure, bouton pour un nouveau montage, barre rouge des sons à remplacer, galerie à jour toute seule. Tout est repris à l'étape 1.
+
+**Lecture des fichiers** : `config.py` est refusé (403), aussi par `assets/../config.py`. Fermer la fenêtre arrête le processus Python.
+
+### Étape 1, le 25 décembre 2026
+
+**Galerie** : 92 clips, 102 fichiers avec les versions corrigées, dont 47 clips de campagne et 45 essais. Sur le disque : 199 vidéos, dont 105 fichiers uniques hors bancs d'essai, maquette, sources et dossiers cachés. Les 3 derniers sont des extraits de relecture d'une campagne. `tests/test_app_service.py` compare la liste et le dossier.
+
+- Seules de petites images sont affichées. Elles sont préparées une fois, dans `temp/app` (1,8 Mo pour 102 vidéos). La vidéo se charge quand on ouvre un clip.
+- Le dossier est surveillé, sans lecture répétée. Dans un dossier d'essai : nouveau clip affiché avec son image en 3,1 s, version corrigée en 0,4 s, clip retiré en 1,4 s. Un essai de chaque.
+- « Ouvrir le dossier » ouvre le dossier du clip dans l’Explorateur. La sélection du fichier est non vérifiée. Un fichier hors de `output/` est refusé.
+
+**Mémoire**, WebView2 et Python compris, un essai par mesure, PC utilisé à côté :
+
+| Moment | RAM | Propre à l'application |
+|---|---|---|
+| Fenêtre vide, sans aucune page | 443 à 454 Mo | 184 à 189 Mo |
+| Galerie | 479 à 492 Mo | 226 à 231 Mo |
+| Après 7 clips regardés | 641 Mo | 371 Mo |
+| Sous-titres, puis retour à la galerie | 721, puis 674 Mo | 455, puis 341 Mo |
+| Fenêtre réduite depuis 80 s | 135 Mo | 161 Mo |
+
+Le moteur web de Windows prend l'essentiel. La page, ses images et ses animations ajoutent environ 40 Mo. L'application rend donc la mémoire dès qu'elle le peut : vidéo retirée à la fermeture, moteur de sous-titres fermé en quittant sa page, Python arrêté après une minute sans demande, niveau bas de WebView2 quand la fenêtre n'est pas devant.
+
+Avec les vrais clips : 60 images par seconde dans la galerie, Sous-titres et Polices (passages de 3 s). Ouverture en 2,6 s, un essai, processeur à 20 %.
+
+**Compte pour l'IA**, lu dans la documentation officielle le 25 décembre 2026 : une application ne peut pas proposer sa propre connexion Claude.ai, ni garder les identifiants. Elle peut lancer le programme Claude Code non modifié, où chaque personne se connecte elle-même. `claude` et `codex` sont déjà connectés sur ce PC, avec les abonnements de l'utilisateur. Distribuer l'application à d'autres demande de relire ces conditions.
+
+**Limites connues** : les couleurs, les cadres et les sons viennent encore de la maquette, et les conversations sont des exemples. C'est le contenu des étapes 2 et 3.
+
+**Remarques de l'utilisateur, le 25 décembre 2026** : éléments mal affichés hors plein écran, pas de vraie barre de titre, sons mal rangés, boîte qui part du coin à l'ouverture, chat à brancher. L'étape 3 est faite avant l'étape 2, à sa demande.
+
+### Étape 3 et reprise de l'affichage, le 25 décembre 2026
+
+**Affichage** : une barre de titre de 40 px porte les boutons de la fenêtre, toutes les pages commencent dessous. Photos de chaque page à 720 × 500, 900 × 600 et 1360 × 720, sans erreur. Le menu montre ce qui tient dans la hauteur et devient un tiroir sous 900 px de large. La boîte se réduit hors de l'accueil et des conversations. La fenêtre s'ouvre à une taille qui tient dans l'écran.
+
+**Sons** : six types, des cases identiques sur une même grille, un filtre par type.
+
+**Ouverture** : la fenêtre s'affiche sur le mot « Shorty », puis l'application apparaît en place. Mot visible en 1,1 à 1,25 s, application prête en 1,4 à 3,1 s sur six essais. Juste après une compilation : 4,5 s.
+
+**Chat** : l'application lance `claude` ou `codex app-server`, non modifiés, avec les abonnements déjà connectés. Le module Rust `ia.rs` fixe le programme et ses droits, `ia.js` traduit leurs messages, `fil.js` les affiche.
+
+| Essai réel | Claude | ChatGPT |
+|---|---|---|
+| Lire des clips de la campagne et les afficher dans la réponse | Réussi, 55 s | Réussi, 52 s |
+| Faire travailler le moteur vidéo (`clip preview`, 3 s d'extrait) | Non essayé | Réussi, 72 s |
+| Réponse d'un mot, conversation neuve | 5,8 s | 13,7 s |
+| Commande hors de Shorty | Accord demandé dans l'application, puis exécutée | Idem |
+| Fermer l'application, la rouvrir, continuer la conversation | Réussi | Réussi |
+| Arrêter une réponse | 0,2 s | 0,2 s |
+| Mémoire en plus pendant la conversation | 130 Mo | 255 Mo |
+
+Un essai de chaque. Une IA au repos est fermée après 90 s, et la conversation reprend au message suivant.
+
+**Droits** : Claude lance les commandes `shorty.py` et écrit dans `campaigns/`, `input/`, `output/` et `temp/` sans demander. ChatGPT tourne dans le bac à sable de Codex, limité à ces quatre dossiers : une écriture à la racine de Shorty a été refusée par Windows. Seule une commande simple de Shorty peut en sortir sans accord, `tests/test_app_chat.py` le vérifie. Une relecture de sécurité a trouvé deux failles, corrigées le même jour : une commande piégée passait si elle finissait par une commande de Shorty, et une très longue demande pouvait s'afficher coupée. Une demande d'accord montre maintenant toujours la commande entière. `shorty.py clean` demande toujours. Les connexions et les automatismes personnels de Codex ne sont pas démarrés, et son fichier de réglages n'est pas modifié.
+
+**Limites connues** : ChatGPT passe par `codex app-server`, que l'aide de Codex dit encore expérimental. Les conversations sont gardées dans l'application, sans moyen de les supprimer pour l'instant.
+
+### Vidéos sources et étape 4, le 26 décembre 2026
+
+Demandé par l'utilisateur le 26 décembre 2026 : regarder les vidéos sources dans l'application, et les ajouter au chat comme les autres ressources, ainsi que les clips déjà rendus.
+
+**Vidéos sources** : une page montre les 56 vidéos de `input/`, de `experiments/inputs/` et des dossiers de campagne, rangées par dossier ou par campagne. 19 d'entre elles sont dans `campaigns/` : `shorty.py list` ne les montre pas. Les 56 s'ouvrent dans l'application. Aller à la dixième minute d'un fichier de 739 Mo fonctionne. Une vidéo copiée dans `input/` apparaît seule, avec son image, en 5,0 s, un essai.
+
+**Ajouter au chat** : un bouton sur chaque clip et chaque source, et dans la lecture. On peut en joindre plusieurs, et choisir la version d'un clip. La boîte dit quelle conversation recevra le message, même depuis la galerie. L'IA reçoit le chemin exact et sait si le montage est gardé.
+
+**Revenir en arrière** : `clip edit` part du montage gardé dans `.manifests/`, sans nouvelle analyse, et rend une nouvelle version. L'image est donc encodée à nouveau, pas remontée. Partir d'une ancienne version revient en arrière. Sur les 94 clips de l'utilisateur, `load_montage` accepte 29 dernières versions, dont les 23 de Caylus GTA 6. 62 n'ont pas de montage, car ils datent d'avant cette fonction ou viennent d'un autre outil, et 3 utilisent un son ou un réglage retiré depuis. L'application l'indique sur chaque clip, et compte les mêmes 29.
+
+| Essai réel, dans une copie isolée, clip de 36 s | Résultat | Durée |
+|---|---|---|
+| Joindre un clip depuis la galerie, changer son titre, avec ChatGPT | Réussi, version 3 | 211 s, avec une reprise due à un logo absent de la copie |
+| Depuis la galerie, joindre la version 2 et repartir d'elle, même conversation | Réussi, version 4, versions 2 et 3 intactes | 107 s |
+| Changer le titre avec Claude | Clip réussi, version 6. La phrase finale n'était pas arrivée après 400 s | 79 s pour la commande, le reste en attente de Claude |
+| `clip edit` seul, sans IA | Réussi | 58 s |
+
+Un essai de chaque. Claude était lent ce jour-là : 34 s pour répondre un mot, contre 5,8 s la veille. La cause n'est pas établie. Un premier essai avec Claude a été coupé en plein rendu par la limite de temps du script.
+
+**Défaut trouvé et corrigé** : le fichier provisoire d'un rendu en cours apparaissait dans la galerie comme un clip.

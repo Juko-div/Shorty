@@ -1,0 +1,26 @@
+[package]
+name = "shorty-app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+resolver = "3"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+notify = "8"
+serde_json = "1"
+tauri = { version = "2.12", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+opt-level = "s"
+strip = true
+incremental = true

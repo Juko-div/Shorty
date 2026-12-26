@@ -1,0 +1,114 @@
+/* Le lien avec Claude et ChatGPT. Chacun parle sa langue : ce fichier en fait les mêmes nouvelles pour la conversation.
+   Nouvelles : session(id), texte(cle, ajout), entier(cle, texte), etape(id, nom, detail), fini(id, bien), accord(id, quoi, detail, repondre), range(id), fin(souci). */
+window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
+
+/* Une commande de Shorty dite en mots simples. */
+const GESTES = [[/^campaign run/, 'Fabrique les clips'], [/^campaign/, 'Lit la campagne'], [/^clip show/, 'Regarde le clip'], [/^clip preview/, 'Prépare un aperçu'], [/^clip edit/, 'Corrige le clip'], [/^list/, 'Cherche les vidéos'], [/^download/, 'Télécharge la vidéo'], [/^(auto|transcribe|analyze)/, 'Transcrit la vidéo'], [/^(render|batch)/, 'Fabrique les clips'], [/^curat|^prepare-captions/, 'Prépare le choix des extraits'], [/^qa/, 'Vérifie les clips'], [/^inspect/, 'Regarde les images'], [/^captions/, 'Écrit la légende'], [/^(templates|formats|effects|sounds)/, 'Consulte les styles'], [/^clean/, 'Nettoie les fichiers temporaires']];
+const nomFichier = f => String(f || '').split(/[\\/]/).pop();
+/* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
+   ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
+const SHELL_CONNU = /^"?c:\\+(?:program files\\+powershell\\+7\\+pwsh|windows\\+system32\\+windowspowershell\\+v1\.0\\+powershell)\.exe"?(?: -NoProfile)? -Command (['"])((?:(?!\1)[^])*)\1$/i;
+window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return m ? m[2] : String(c); };
+window.direCommande = c => { const m = sansShell(c).trim().match(/^[^;&|<>`$(){}\r\n]*shorty\.py["']?\s+([^;&|<>`$(){}\r\n]+)$/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, 'Utilise Shorty'])[1] : 'Lance une commande'; };
+/* Une seule commande de Shorty, sans rien accroché derrière. « clean » supprime des fichiers : il se demande toujours. */
+window.commandeShorty = (c, dossier) => {
+  const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), chez = plat(SHORTY.maison);
+  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +(?!clean\b)[^;&|<>`$(){}\r\n]+$/i);
+  return !!m && plat(dossier) === chez && ['', '.', chez].includes(plat(m[2]));
+};
+const direOutil = (o, e) => ({ Bash: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', PowerShell: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || 'Lance une commande', Read: () => `Lit ${nomFichier(e.file_path)}`, Write: () => `Écrit ${nomFichier(e.file_path)}`, Edit: () => `Modifie ${nomFichier(e.file_path)}`, Glob: () => 'Cherche un fichier', Grep: () => 'Cherche dans les fichiers', WebFetch: () => 'Lit une page web', WebSearch: () => 'Cherche sur le web', Task: () => e.description || 'Confie une partie du travail', Agent: () => e.description || 'Confie une partie du travail', Skill: () => 'Ouvre un guide' }[o] || (() => o))();
+const detailOutil = e => e.command || e.file_path || e.url || e.query || e.pattern || e.description || JSON.stringify(e);
+
+const ias = new Map(); // Les conversations ouvertes, par identifiant.
+const lancer = (nom, args) => window.__TAURI__.core.invoke(nom, args);
+const ecrire = (cle, message) => lancer('ia_ecrire', { cle, message });
+
+/* ---------- Claude Code ---------- */
+function parlerClaude(s) {
+  let n = 0, ici = null;
+  return {
+    async envoyer(texte) { await ecrire(s.cle, { type: 'user', message: { role: 'user', content: texte } }); },
+    arreter() { ecrire(s.cle, { type: 'control_request', request_id: 'stop' + Date.now(), request: { subtype: 'interrupt' } }).catch(() => {}); },
+    recevoir(m) {
+      const dit = s.dit;
+      if (m.type === 'system' && m.subtype === 'init') return dit.session(m.session_id);
+      if (m.type === 'control_request' && m.request?.subtype === 'can_use_tool') {
+        const r = m.request, rendre = oui => ecrire(s.cle, { type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: oui ? { behavior: 'allow', updatedInput: r.input } : { behavior: 'deny', message: 'La personne a refusé cette action. Continue sans elle, ou explique ce qui bloque.' } } });
+        return dit.accord(m.request_id, direOutil(r.tool_name, r.input), detailOutil(r.input), rendre);
+      }
+      if (m.type === 'control_cancel_request') return dit.range(m.request_id);
+      if (m.type === 'user') return [m.message?.content].flat().forEach(c => { if (c?.type === 'tool_result') dit.fini(c.tool_use_id, !c.is_error); });
+      if (m.type === 'result') { ici = null; return dit.fin(m.is_error && m.subtype !== 'error_during_execution' ? String(m.result || m.subtype) : ''); }
+      if (m.parent_tool_use_id) return; // Ce que dit un assistant de l'assistant reste entre eux.
+      if (m.type === 'stream_event') { const e = m.event; if (e.type === 'content_block_start' && e.content_block.type === 'text') ici = 't' + ++n; if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') dit.texte(ici ||= 't' + ++n, e.delta.text); return; }
+      if (m.type === 'assistant') m.message.content.forEach(c => { if (c.type === 'text') { dit.entier(ici || 't' + ++n, c.text); ici = null; } if (c.type === 'tool_use') dit.etape(c.id, direOutil(c.name, c.input), detailOutil(c.input)); });
+    }
+  };
+}
+
+/* ---------- ChatGPT, par Codex ---------- */
+function parlerChatgpt(s) {
+  let n = 0, tour = null; const attend = new Map(), demander = (method, params) => new Promise((ok, non) => { const id = ++n; attend.set(id, [ok, non]); ecrire(s.cle, { method, id, params }).catch(non); });
+  const pret = (async () => {
+    await 0; await demander('initialize', { clientInfo: { name: 'shorty_app', title: 'Shorty', version: '0.1.0' } }); await ecrire(s.cle, { method: 'initialized', params: {} });
+    /* Les connexions personnelles de Codex ne servent pas à Shorty : on ne les démarre pas. */
+    const { config } = await demander('config/read', { includeLayers: false }), eteints = Object.fromEntries(Object.keys(config.mcp_servers || {}).map(x => [`mcp_servers.${x}.enabled`, false]));
+    const base = { cwd: `${s.place.maison}\\temp`, approvalPolicy: 'on-request', sandbox: 'workspace-write', config: eteints, developerInstructions: `${s.place.consigne}\nTes commandes partent du dossier de Shorty : donne-le comme dossier de travail à chaque commande.` };
+    const { thread } = await (s.reprise ? demander('thread/resume', { ...base, threadId: s.reprise, excludeTurns: true }) : demander('thread/start', base)); s.dit.session(thread.id); return thread.id;
+  })();
+  pret.catch(() => {});
+  const fait = { commandExecution: i => [direCommande(i.command), sansShell(i.command)], fileChange: i => [`Modifie ${nomFichier(i.changes?.[0]?.path) || 'un fichier'}`, (i.changes || []).map(c => c.path).join('\n')], webSearch: i => ['Cherche sur le web', i.query], mcpToolCall: i => [`Utilise ${i.tool}`, ''], imageView: i => [`Regarde ${nomFichier(i.path)}`, i.path], collabToolCall: () => ['Confie une partie du travail', ''] };
+  const chemins = new Map();
+  return {
+    async envoyer(texte) {
+      const threadId = await pret, r = await demander('turn/start', { threadId, input: [{ type: 'text', text: texte }], approvalPolicy: 'on-request', sandboxPolicy: { type: 'workspaceWrite', writableRoots: s.place.ecrire, networkAccess: true } }); tour = { threadId, turnId: r.turn.id };
+    },
+    arreter() { if (tour) demander('turn/interrupt', tour).catch(() => {}); },
+    recevoir(m) {
+      const dit = s.dit, p = m.params || {};
+      if (m.id != null && !m.method) { const a = attend.get(m.id); attend.delete(m.id); return m.error ? a?.[1](new Error(m.error.message)) : a?.[0](m.result); }
+      if (m.id != null) { // Codex demande quelque chose.
+        const rendre = oui => ecrire(s.cle, { id: m.id, result: { decision: oui ? 'accept' : 'decline' } });
+        if (m.method === 'item/commandExecution/requestApproval') return p.command && !p.networkApprovalContext && commandeShorty(p.command, p.cwd) ? rendre(true) : dit.accord(m.id, p.reason || direCommande(p.command || ''), p.networkApprovalContext ? `Accès à ${p.networkApprovalContext.host}` : sansShell(p.command || 'Commande non communiquée'), rendre);
+        if (m.method === 'item/fileChange/requestApproval') return dit.accord(m.id, p.reason || 'Modifie un fichier hors des dossiers de travail', chemins.get(p.itemId) || p.grantRoot || '', rendre);
+        return ecrire(s.cle, { id: m.id, error: { code: -32601, message: 'Non disponible dans Shorty' } });
+      }
+      if (m.method === 'serverRequest/resolved') return dit.range(p.requestId);
+      if (m.method === 'item/agentMessage/delta') return dit.texte(p.itemId, p.delta);
+      if (m.method === 'item/started' && fait[p.item.type]) { const [nom, detail] = fait[p.item.type](p.item); if (p.item.type === 'fileChange') chemins.set(p.item.id, detail); return dit.etape(p.item.id, nom, detail); }
+      if (m.method === 'item/completed') { if (p.item.type === 'agentMessage') return dit.entier(p.item.id, p.item.text); if (fait[p.item.type]) dit.fini(p.item.id, !/failed|declined/.test(p.item.status || '')); return; }
+      if (m.method === 'turn/completed') { tour = null; return dit.fin(p.turn.status === 'failed' ? p.turn.error?.message || 'La demande a échoué' : ''); }
+    }
+  };
+}
+
+const clairSouci = (ia, t) => /log ?in|unauthori|authenticat|401/i.test(t) ? `${NOMS_IA[ia]} n’est pas connecté sur ce PC. Ouvre un terminal, lance « ${ia === 'claude' ? 'claude' : 'codex login'} », connecte-toi, puis renvoie ta demande.` : /limit|quota/i.test(t) ? `La limite de ton abonnement ${NOMS_IA[ia]} est atteinte. Message reçu : ${t}` : t;
+window.IA = {
+  occupe: cle => !!ias.get(cle)?.enCours,
+  /* Envoie un message. `dit` reçoit les nouvelles. La conversation reprend là où elle en était, même après une fermeture. */
+  async envoyer({ cle, ia, session, texte, dit }) {
+    let s = ias.get(cle);
+    const finir = souci => { if (!s.enCours) return; s.enCours = false; clearTimeout(s.butoir); clearTimeout(s.repos); s.repos = setTimeout(() => IA.fermer(cle, false), 90000); dit.fin(souci ? clairSouci(ia, souci) : '', s.stoppe); s.stoppe = false; };
+    try {
+      if (!s) {
+        s = { cle, reprise: session, tot: [], enCours: true, dit }; ias.set(cle, s);
+        s.dit = { ...dit, fin: finir }; s.place = await lancer('ia_ouvrir', { cle, ia, reprise: session || null });
+        s.voix = (ia === 'claude' ? parlerClaude : parlerChatgpt)(s); s.tot.splice(0).forEach(m => s.voix.recevoir(m));
+      }
+      clearTimeout(s.repos); s.enCours = true; s.dit = { ...dit, fin: finir }; await s.voix.envoyer(texte);
+    } catch (e) { finir(String(e.message || e)); IA.fermer(cle, true); }
+  },
+  /* D'abord poliment. Si rien ne se passe en quatre secondes, le programme est arrêté, rendu compris. */
+  arreter(cle) { const s = ias.get(cle); if (!s?.enCours) return; s.stoppe = true; s.voix?.arreter(); s.butoir = setTimeout(() => { if (s.enCours) { s.dit.fin(''); IA.fermer(cle, true); } }, 4000); },
+  fermer(cle, net) { const s = ias.get(cle); if (!s) return; ias.delete(cle); clearTimeout(s.repos); lancer('ia_fermer', { cle, net }).catch(() => {}); }
+};
+window.__TAURI__.event.listen('ia', ({ payload: { cle, pid, message } }) => { const s = ias.get(cle); if (!s || (s.place && s.place.pid !== pid)) return; s.voix ? s.voix.recevoir(message) : s.tot.push(message); });
+window.__TAURI__.event.listen('ia-fin', ({ payload: { cle, pid, erreur } }) => { const s = ias.get(cle); if (!s || s.place?.pid !== pid) return; ias.delete(cle); if (s.enCours) s.dit.fin(erreur.trim().split('\n').pop() || 'Le programme s’est arrêté sans prévenir'); });
+
+/* Ce que l'IA reçoit : la demande, puis chaque pièce avec son chemin. */
+const lignes = l => l.map(j => `- ${j}`).join('\n');
+function rediger(demande, joints) {
+  const clips = joints.filter(j => j.video && !j.source), sources = joints.filter(j => j.source), fichiers = joints.filter(j => j.chemin), choix = joints.filter(j => !j.video && !j.chemin);
+  return [demande, clips.length && `Clips de Shorty à reprendre :\n${lignes(clips.map(j => `${j.video} (${j.montage ? 'montage gardé' : 'sans montage gardé'})`))}`, sources.length && `Vidéos sources :\n${lignes(sources.map(j => j.video))}`,
+    fichiers.length && `Fichiers joints :\n${lignes(fichiers.map(j => j.chemin))}`, choix.length && `Choisi dans la bibliothèque de Shorty : ${choix.map(j => j.ref || j.nom).join(', ')}`].filter(Boolean).join('\n\n');
+}
