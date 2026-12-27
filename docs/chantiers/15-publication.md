@@ -2,6 +2,8 @@
 
 Validée par l'utilisateur le : 27 décembre 2026.
 
+Étape 6, dans l'application, ajoutée et validée par l'utilisateur le même jour.
+
 ## But
 
 L'utilisateur dit : « Publie la campagne Caylus, la première moitié sur TikTok, l'autre sur Instagram. » Un sous-agent relit les règles de la campagne, contrôle les légendes, propose un calendrier, programme les posts après accord, puis rend les liens à soumettre à la campagne.
@@ -49,10 +51,24 @@ Ajouté le 27 décembre 2026 à la demande de l'utilisateur : `POSTS.md` ne suff
 | 3 · Contrôle | `shorty.py publish check` refuse, avant tout envoi : fichier absent, plateforme non autorisée, mention ou hashtag manquant ou au mauvais endroit pour cette plateforme, texte trop long pour elle, date passée, clip déjà programmé sur ce compte |
 | 4 · Programmation | `shorty.py publish send` n'accepte qu'un plan approuvé et inchangé depuis l'accord. Une reprise après une coupure ne crée pas de doublon |
 | 5 · Liens | `shorty.py publish links` relève l'état et le lien de chaque post, et écrit un tableau par campagne : clip, plateforme, compte, date, lien, et date jusqu'à laquelle le post doit rester en ligne |
+| 6 · Dans l'application | La galerie montre ce qui est posté, donne les liens et prévient quand un lien arrive. Détail ci-dessous |
 
 Le registre des publications vit dans le dossier de la campagne, pas dans `output/`. Il sert à la reprise, aux doublons et aux liens.
 
 Le code tient dans un nouveau module et sa commande. Le runbook explique le parcours.
+
+### Étape 6 · Dans l'application
+
+Elle vient en dernier, car elle lit le registre rempli par les étapes 4 et 5.
+
+- **Filtre** : Tous, À poster, Programmés, Postés. Il s'ajoute au tri par campagne.
+- **Clip posté** : une pastille par plateforme et par compte, la date, « Ouvrir » et « Copier le lien ». Un post en échec se voit aussi.
+- **Campagne** : « Copier tous les liens ».
+- **Relevé automatique** : tant que l'application est ouverte, elle relève les posts dont l'heure est passée et qui n'ont pas encore de lien, puis s'arrête pour ceux qui l'ont. À l'ouverture, elle rattrape ce qui s'est passé pendant qu'elle était fermée. Aucune IA n'intervient.
+- **Notification Windows** : quand un lien arrive et quand un post échoue. Une seule fois par post, et une seule notification si plusieurs liens arrivent ensemble.
+- **Lien collé à la main** : « Déjà posté, coller le lien » pour un clip publié hors de Shorty. L'adresse doit être celle de la plateforme choisie. Elle entre dans le registre, marquée « à la main ».
+
+L'application affiche et relève. Elle ne programme, ne modifie et ne supprime aucun post.
 
 ## Règles de sécurité
 
@@ -63,7 +79,9 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 ## Limites connues
 
-- Un lien n'existe qu'une fois le post en ligne. Il faut relancer `publish links` après, à la demande ou par une tâche programmée de Claude.
+- Un lien n'existe qu'une fois le post en ligne. Il faut relancer `publish links` après, à la demande ou par l'application quand elle est ouverte.
+- Application fermée, aucun relevé ni notification. Elle rattrape à l'ouverture.
+- Un post publié à la main n'est pas reconnu tout seul : le clip reste « À poster » jusqu'à ce que son lien soit collé.
 - Schedchie annonce que certains posts TikTok n'auront jamais de lien public. Ils sont marqués « à copier depuis TikTok ».
 - TikTok et Instagram ont des réglages de partenariat rémunéré. L'étape 0 dit si Schedchie les propose. Sinon, le sous-agent signale les clips à régler à la main.
 
@@ -71,7 +89,7 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 - Le rendu, les clips et les légendes que Shorty génère.
 - `POSTS.md` : les corrections vont dans le plan, pas dans ce fichier.
-- L'application du chantier 13. Un bouton « Publier » viendra plus tard si besoin.
+- L'application du chantier 13, en dehors de l'étape 6. Un bouton « Publier » viendra plus tard si besoin.
 - Le dépôt des liens sur le site de la campagne, les réponses aux commentaires et les statistiques.
 
 ## À trancher par l'utilisateur
@@ -80,7 +98,7 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 |---|---|
 | Visibilité des posts | Publique partout, sauf les essais |
 | Rythme sans consigne | 3 posts par jour et par compte, heures proposées dans le calendrier |
-| Fuseau horaire | Le PC est réglé sur UTC : l'utilisateur donne le sien |
+| Fuseau horaire | **Tranché le 27 décembre 2026** : GMT 0, comme le PC |
 | Premier essai réel | Les 20 clips Caylus |
 
 ## Preuve attendue
@@ -95,6 +113,9 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 - [ ] Une règle propre à une plateforme l'emporte sur la règle commune, et une plateforme sans règle propre est signalée.
 - [ ] Un vrai post par plateforme reliée, accepté par l'utilisateur, et son lien ouvert dans un navigateur.
 - [ ] Le tableau des liens d'une vraie campagne, validé par l'utilisateur.
+- [ ] Étape 6 : des tests pour les quatre filtres, le lien collé à la main accepté ou refusé, et la notification envoyée une seule fois.
+- [ ] Étape 6 : un vrai lien arrive dans l'application ouverte, avec sa notification Windows, puis un autre est rattrapé après une fermeture.
+- [ ] Étape 6 : l'utilisateur regarde la galerie et dit ce qu'il garde.
 - [ ] Relecture par un agent sans contexte.
 - [ ] `scripts/check.py full` réussit.
 

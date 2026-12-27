@@ -49,7 +49,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 - Le rendu, les styles, les sons et les commandes actuelles.
 - Les vidéos : l'application ne supprime et ne remplace jamais un fichier.
 - L'édition à la main (pistes, poignées, titre à la souris) : plus tard, à la demande de l'utilisateur.
-- La publication sur les réseaux.
+- La publication sur les réseaux. L'affichage des posts et de leurs liens est l'étape 6 du [chantier 15](15-publication.md).
 
 ## Règles de sécurité
 
