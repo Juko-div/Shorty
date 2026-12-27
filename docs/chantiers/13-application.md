@@ -156,7 +156,7 @@ Un essai de chaque. Une IA au repos est fermée après 90 s, et la conversation 
 
 **Droits** : Claude lance les commandes `shorty.py` et écrit dans `campaigns/`, `input/`, `output/` et `temp/` sans demander. ChatGPT tourne dans le bac à sable de Codex, limité à ces quatre dossiers : une écriture à la racine de Shorty a été refusée par Windows. Seule une commande simple de Shorty peut en sortir sans accord, `tests/test_app_chat.py` le vérifie. Une relecture de sécurité a trouvé deux failles, corrigées le même jour : une commande piégée passait si elle finissait par une commande de Shorty, et une très longue demande pouvait s'afficher coupée. Une demande d'accord montre maintenant toujours la commande entière. `shorty.py clean` demande toujours. Une troisième faille a été corrigée le 26 décembre 2026 : avec ChatGPT, `clean` passait sans accord s'il était écrit avec deux espaces ou des guillemets. L'application n'accepte plus que les commandes d'une liste, et une nouvelle commande de Shorty se demande tant qu'elle n'y est pas. Les droits de Claude n'avaient pas ce défaut : onze essais d'écriture de `clean` avec Claude Code 2.1.355, dix demandés, et le onzième, `-- clean`, refusé par Shorty. Les connexions et les automatismes personnels de Codex ne sont pas démarrés, et son fichier de réglages n'est pas modifié.
 
-**Limites connues** : ChatGPT passe par `codex app-server`, que l'aide de Codex dit encore expérimental. Les conversations sont gardées dans l'application, sans moyen de les supprimer pour l'instant.
+**Limites connues** : ChatGPT passe par `codex app-server`, que l'aide de Codex dit encore expérimental. Les conversations sont gardées dans l'application. On peut les supprimer depuis le 27 décembre 2026.
 
 ### Vidéos sources et étape 4, le 26 décembre 2026
 
@@ -212,3 +212,15 @@ Photos de chaque page à 1360 × 720 en clair et 720 × 500 en sombre, sans erre
 - Shorty ne sait pas poser une musique sur un clip. L'IA a pour consigne de le dire. Une police choisie ne sert qu'au titre.
 - « Cadres » montre les 15 fenêtres, pas les formats complets comme l'écran partagé.
 - La table « orange_teal » de la maquette n'est plus montrée : elle est dans un dossier d'essai de `output/`, pas dans les ressources.
+
+### Galerie et conversations, le 27 décembre 2026
+
+Demandé par l'utilisateur après avoir regardé l'application.
+
+**Galerie sans texte** : la galerie principale ne montre que les vidéos, sans titre, campagne, durée ni en-tête. Tout se lit en ouvrant un clip, et la campagne affichée reste marquée dans le menu. Le titre est gardé pour les lecteurs d'écran. Les vidéos sources et les clips cités dans une réponse gardent leur nom.
+
+**Supprimer une conversation** : une corbeille apparaît au survol dans le menu. La conversation part tout de suite, avec un bouton « Annuler » pendant 7 s. Une IA au travail n'est arrêtée qu'après ce délai, donc annuler ne perd rien. Les clips rendus restent dans `output/`.
+
+Essayé dans l'application compilée : supprimer puis annuler, deux suppressions de suite, relancer la page, et supprimer une conversation pendant que Claude écrit. Dans ce dernier cas, Claude travaillait encore après l'annulation, et son programme était arrêté 8,5 s après la seconde suppression. Même essai avec ChatGPT : non vérifié.
+
+**Limite connue** : Claude Code et Codex gardent leur propre copie des conversations dans leurs dossiers. L'application n'y touche pas.

@@ -16,11 +16,17 @@ const etat = { vue: 'accueil', fil: null, clip: null, phrase: 'Personne ne savai
 const attente = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 
 /* ---------- Annonce ---------- */
-function annonce(t) { $('#annonce').textContent = t; gsap.timeline({ overwrite: true }).to('#annonce', { y: 0, duration: .3, ease: 'power3.out' }).to('#annonce', { y: -110, duration: .25, ease: 'power2.in' }, 2); }
+/* Avec `retour`, elle propose d'annuler. `adieu` se fait quand ce n'est plus possible : elle est partie, ou une autre l'a remplacée. */
+let bulle, dernier;
+function annonce(t, retour, adieu) {
+  const h = $('#annonce'), partir = () => { const f = dernier; dernier = null; f?.(); }; bulle?.kill(); partir(); dernier = adieu; h.textContent = t;
+  if (retour) { const b = el('button', '', 'Annuler'); b.onclick = () => { dernier = null; bulle.kill(); bulle = gsap.to(h, { y: -110, duration: .25, ease: 'power2.in', onComplete: () => b.remove() }); retour(); }; h.append(b); }
+  bulle = gsap.timeline().to(h, { y: 0, duration: .3, ease: 'power3.out' }).to(h, { y: -110, duration: .25, ease: 'power2.in' }, retour ? 7 : 2).call(() => { h.textContent = ''; partir(); });
+}
 
 /* ---------- La boîte : une seule, qui suit la vue ---------- */
 const boite = $('#boite'), saisie = $('#saisie'), BARRE = 40;
-const hauteur = () => $('#main').clientHeight, depart = () => $('#heros').offsetHeight; // La page commence sous la barre de titre.
+const hauteur = () => $('#main').clientHeight, depart = () => $('#heros').offsetHeight, galerie = () => depart() - 18; // La page commence sous la barre de titre.
 const occupee = () => boite.contains(document.activeElement) || saisie.value || jetons.length;
 function cible() {
   const m = $('#main').getBoundingClientRect(), H = innerHeight;
@@ -72,9 +78,9 @@ $('#joindre').onclick = async () => { const f = await window.__TAURI__.core.invo
 for (const [nom, geste] of [['drag-enter', () => boite.classList.add('survol')], ['drag-leave', () => boite.classList.remove('survol')], ['drag-drop', e => { boite.classList.remove('survol'); e.payload.paths.forEach(fichier); saisie.focus(); }]]) window.__TAURI__.event.listen('tauri://' + nom, geste);
 
 /* ---------- Cartes de clips : une image légère, la vidéo se charge seulement quand on ouvre le clip ---------- */
-const combien = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
-function carte(c, detail) {
-  const p = el('div', 'pose', `<button class="utiliser" aria-label="Ajouter ${net(c.titre)} au chat">Ajouter</button>`), b = el('button', 'carte', `<span class="media">${c.vignette ? `<img src="${c.vignette}" alt="" loading="lazy" decoding="async" draggable="false">` : '<span class="attend">Pas encore lisible</span>'}<span class="lire">${LIRE}</span></span><span class="nom"><span>${net(c.titre)}</span><i>${c.duree ? temps(c.duree) : ''}</i></span>${detail ? `<span class="quoi">${net(c.campagne)}${c.versions.length > 1 ? `<br>${combien(c.versions.length, 'version')}` : ''}</span>` : ''}`);
+function carte(c, nue) { // Nue, elle ne montre que l'image : son titre reste dit aux lecteurs d'écran.
+  const p = el('div', 'pose', `<button class="utiliser" aria-label="Ajouter ${net(c.titre)} au chat">Ajouter</button>`), b = el('button', 'carte', `<span class="media">${c.vignette ? `<img src="${c.vignette}" alt="" loading="lazy" decoding="async" draggable="false">` : '<span class="attend">Pas encore lisible</span>'}<span class="lire">${LIRE}</span></span>${nue ? '' : `<span class="nom"><span>${net(c.titre)}</span><i>${c.duree ? temps(c.duree) : ''}</i></span>`}`);
+  if (nue) b.setAttribute('aria-label', `${c.titre}, ${c.campagne}`);
   b.dataset.id = c.id; p.dataset.flipId = c.id; p.prepend(b); p.lastChild.onclick = () => util(jeton(clip(c.id) || c), b.firstChild);
   b.onclick = () => ouvrir(clip(c.id), b.firstChild, $$('.carte', b.closest('.colonnes,.resultats,#sources')).map(x => x.dataset.id));
   return p;
@@ -97,7 +103,6 @@ function mur(premiere) {
     const signe = JSON.stringify(c), connue = cartes.get(c.id); if (connue?.signe === signe) return connue.carte;
     const neuve = carte(c, true); cartes.set(c.id, { signe, carte: neuve }); return neuve;
   });
-  $('#entete-nom').textContent = filtre; $('#entete-nb').textContent = combien(vues.length, 'clip');
   $('#vide').hidden = vues.length > 0; $('#vide').textContent = 'Aucun clip ici pour le moment. Le prochain rendu de Shorty apparaîtra tout seul.';
   const ins = colonnes($('#mur'), vues, n), scroller = $('#v-accueil');
   ScrollTrigger.getAll().filter(t => t.vars.id === 'mur').forEach(t => t.kill());
@@ -142,7 +147,7 @@ $('#v-accueil').addEventListener('scroll', () => {
   const p = Math.min(1, $('#v-accueil').scrollTop / (depart() * .72));
   if (p > .5 && document.activeElement === saisie && !saisie.value && !jetons.length) saisie.blur();
   if (etat.vue === 'accueil' && !etat.clip) placer(gsap.isTweening(boite) && !gsap.isTweening('#v-accueil'));
-  gsap.set('#heros h1', { opacity: 1 - p * 1.8, y: -p * 40 }); gsap.set('#entete', { opacity: Math.max(0, p * 3 - 2) }); curseur();
+  gsap.set('#heros h1', { opacity: 1 - p * 1.8, y: -p * 40 }); curseur();
 }, { passive: true });
 if (!calme) addEventListener('mousemove', e => { // Profondeur à la souris, seulement sur l'éventail.
   if (etat.vue !== 'accueil' || etat.clip || $('#v-accueil').scrollTop > depart() * .7) return;
@@ -220,7 +225,7 @@ const phrase = attente(() => { construire.phrase?.(); $$('.police .ligne').forEa
 /* Le menu tient dans la fenêtre : on montre ce qui rentre, le reste s'ouvre d'un clic. */
 const deplie = new Set();
 function tenir() {
-  const a = $('#campagnes'), b = $('#fils'), rangs = h => $$('button:not(.plus-de)', h), na = rangs(a).length, nb = rangs(b).length;
+  const a = $('#campagnes'), b = $('#fils'), rangs = h => [...h.children].filter(x => !x.matches('.plus-de')), na = rangs(a).length, nb = rangs(b).length;
   const place = Math.floor((innerHeight - BARRE - 412) / 32), pb = Math.min(nb, Math.max(2, Math.round(place * .4))), pa = Math.max(2, place - pb);
   for (const [h, n, max] of [[a, na, pa], [b, nb, Math.max(pb, place - Math.min(na, pa))]]) {
     h.querySelector('.plus-de')?.remove(); const coupe = n > max && !deplie.has(h.id), vus = coupe ? Math.max(1, max - 1) : n; rangs(h).forEach((x, i) => { x.hidden = i >= vus; });
@@ -239,7 +244,7 @@ function curseur(suivre) { // La pastille glisse vers la ligne ouverte. En haut 
   const bas = etat.vue === 'accueil' && $('#v-accueil').scrollTop > depart() * .5;
   let b = etat.vue === 'fil' ? $$('#fils button').find(x => x.dataset.fil === etat.fil) : etat.vue === 'accueil' ? bas && $$('#campagnes button').find(x => x.dataset.campagne === filtre) : $(`#menu [data-vue="${etat.vue}"]`);
   $$('#menu .rangs button').forEach(x => x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
-  if (b && (b.closest('.rangs').inert || b.hidden)) b = null;
+  if (b && (b.closest('.rangs').inert || b.closest('[hidden]'))) b = null;
   if (curseur.b === b && !suivre) return; const vient = !curseur.b; curseur.b = b;
   gsap.to('#curseur', b ? { x: b.offsetLeft, y: b.offsetTop, width: b.offsetWidth, height: b.offsetHeight, opacity: 1, duration: calme || suivre || vient ? 0 : .32, ease: 'power3.out', overwrite: true } : { opacity: 0, duration: .2, overwrite: true });
 }
@@ -248,7 +253,7 @@ function aller(v) {
   if (etat.clip) { $('#vis').hidden = true; etat.clip = null; rendre(); jour(); }
   document.documentElement.removeAttribute('data-tiroir'); if (v !== 'accueil' && document.activeElement === saisie && !saisie.value && v !== 'fil') saisie.blur();
   if (etat.vue === 'soustitres' && v !== 'soustitres') libererApercus();
-  const but = v === 'sorties' ? depart() - 8 : 0, vue = v === 'sorties' ? 'accueil' : v, neuve = vue !== etat.vue; if (neuve) arreter();
+  const but = v === 'sorties' ? galerie() : 0, vue = v === 'sorties' ? 'accueil' : v, neuve = vue !== etat.vue; if (neuve) arreter();
   etat.vue = vue; $$('.vue').forEach(s => s.classList.toggle('active', s.id === 'v-' + vue));
   if (construire[vue] && !faites.has(vue)) { faites.add(vue); construire[vue](); ScrollTrigger.refresh(); } else if (neuve) construire.relire?.(vue);
   if (vue === 'accueil') gsap.to('#v-accueil', { scrollTop: but, duration: calme || neuve ? 0 : .8, ease: 'power3.inOut', overwrite: true });
@@ -270,7 +275,7 @@ $('#anim').setAttribute('aria-pressed', !calme); $('#anim').title = calme ? 'Act
 /* La boîte et le clip suivent la fenêtre pendant qu'on la tire, les colonnes se refont une fois arrêtée. */
 function refaire() {
   const haut = $('#v-accueil').scrollTop > depart() * .5; mur(true); construire.ranger?.(); construire.tout?.(); tenir(); if (etat.clip) poser(); placer(); ScrollTrigger.refresh();
-  if (haut && etat.vue === 'accueil' && $('#v-accueil').scrollTop < depart() - 8) $('#v-accueil').scrollTop = depart() - 8;
+  if (haut && etat.vue === 'accueil' && $('#v-accueil').scrollTop < galerie()) $('#v-accueil').scrollTop = galerie();
 }
 const tard = attente(async () => { refaire(); garder({ plein: await ecran.isMaximized().catch(() => false) }); }, 160);
 addEventListener('resize', () => { if (etat.clip) poser(); placer(); tard(); });

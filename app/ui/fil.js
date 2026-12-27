@@ -7,8 +7,20 @@ const filDe = id => FILS.find(f => f.id === id), actif = () => filDe(etat.fil); 
 
 function menuFils() {
   const section = $('#menu [data-nom="montages"]'); section.hidden = !FILS.length;
-  $('#fils').replaceChildren(...FILS.map(f => { const b = el('button', IA.occupe(f.id) ? 'vif' : '', `<span>${net(f.nom)}</span>`); b.dataset.fil = f.id; b.title = f.nom; b.onclick = () => ouvrirFil(f.id); return b; })); curseur.b = null; tenir();
+  $('#fils').replaceChildren(...FILS.map(f => {
+    const l = el('div', 'ligne'), b = el('button', IA.occupe(f.id) ? 'vif' : '', `<span>${net(f.nom)}</span>`), o = el('button', 'oter', CORBEILLE);
+    b.dataset.fil = f.id; b.title = f.nom; b.onclick = () => ouvrirFil(f.id); o.title = 'Supprimer'; o.setAttribute('aria-label', `Supprimer la conversation ${f.nom}`); o.onclick = () => supprimer(f, l); l.append(b, o); return l;
+  })); curseur.b = null; tenir();
 }
+const CORBEILLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.3 4.5V2.8h3.4v1.7M4.4 4.5l.6 8.7h6l.6-8.7"/></svg>';
+/* Elle quitte le menu tout de suite. L'IA qui y travaille n'est arrêtée qu'une fois le retour impossible : annuler ne perd rien. */
+function supprimer(f, ligne) {
+  const ouverte = etat.fil === f.id, devant = ouverte && etat.vue === 'fil'; FILS = FILS.filter(x => x !== f); garderFils();
+  if (ouverte) etat.fil = null; if (devant) { aller('accueil'); filHote.replaceChildren(); } else { choixIa(); bouton(); placer(); }
+  if (calme) menuFils(); else gsap.to(ligne, { height: 0, opacity: 0, duration: .2, ease: 'power2.inOut', onComplete: menuFils });
+  annonce('Conversation supprimée, les clips restent', () => { FILS.push(f); garderFils(); menuFils(); if (devant && etat.vue === 'accueil' && !etat.fil) ouvrirFil(f.id); }, () => { f._file = null; IA.fermer(f.id, true); });
+}
+const ailleurs = f => filDe(f.id) && (etat.fil !== f.id || etat.vue !== 'fil'); // Une conversation supprimée ne prévient plus.
 
 /* ---------- Le choix de l'IA, gardé d'une fois sur l'autre et fixé dans une conversation commencée ---------- */
 function choixIa() { const f = actif(), nom = f ? f.ia : garde.ia || 'claude'; $('#ia').toggleAttribute('data-fixe', !!f); $$('#ia button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ia === nom)); }
@@ -76,12 +88,12 @@ function demander(f, q) {
     entier(c, v) { if (v.trim()) texte(c).v = v; vit(); },
     etape(id, nom, detail) { let b = dernier(); if (b?.t !== 'etapes') m.blocs.push(b = { t: 'etapes', l: [] }); const x = { nom, detail: String(detail || '').slice(0, 400), etat: 'ici', debut: Date.now() }; gestes.set(id, x); b.l.push(x); vit(); },
     fini(id, bien) { const x = gestes.get(id); if (x) x.etat = bien ? 'ok' : 'non'; vit(); },
-    accord(id, quoi, detail, rendre) { m.blocs.push({ t: 'accord', id, quoi, detail, _rendre: oui => { rendre(oui).catch(() => {}); sansAccord(id); vit(); } }); if (etat.fil !== f.id || etat.vue !== 'fil') annonce(`${NOMS_IA[f.ia]} demande ton accord`); maj(); },
+    accord(id, quoi, detail, rendre) { m.blocs.push({ t: 'accord', id, quoi, detail, _rendre: oui => { rendre(oui).catch(() => {}); sansAccord(id); vit(); } }); if (ailleurs(f)) annonce(`${NOMS_IA[f.ia]} demande ton accord`); maj(); },
     range(id) { sansAccord(id); maj(); },
     fin(souci, stoppe) {
       clearTimeout(calmeur); m._vit = false; m.blocs = m.blocs.filter(b => b.t !== 'accord' && (b.t !== 'texte' || b.v.trim())); gestes.forEach(x => { if (x.etat === 'ici') x.etat = stoppe ? 'non' : 'ok'; });
       if (stoppe) m.blocs.push({ t: 'texte', v: 'Arrêté.' }); else if (souci) m.blocs.push({ t: 'souci', v: souci });
-      f.date = Date.now(); garderFils(); maj(); menuFils(); bouton(); if (etat.fil !== f.id || etat.vue !== 'fil') annonce(`${f.nom} : réponse prête`);
+      f.date = Date.now(); garderFils(); maj(); menuFils(); bouton(); if (ailleurs(f)) annonce(`${f.nom} : réponse prête`);
       const p = f._file; f._file = null; if (p) { p.m.file = false; p.m._place?.classList.remove('file'); f.messages.push(f.messages.splice(f.messages.indexOf(p.m), 1)[0]); filHote.append(p.m._place || ''); demander(f, p.q); }
     }
   } }); menuFils(); bouton(); return suite;

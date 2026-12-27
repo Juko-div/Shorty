@@ -50,6 +50,10 @@ img{display:block}
 .rangs .plus-de{color:var(--doux);font-size:14px;padding-left:39px}#fils .plus-de{padding-left:10px}
 .rangs .vif::after{content:"";margin-left:auto;flex:none;width:7px;height:7px;border-radius:50%;background:var(--tete);animation:lever .8s ease-in-out infinite alternate}
 .rangs button>i{margin-left:auto;font-style:normal;font-size:13px;font-variant-numeric:tabular-nums;color:var(--doux)}
+.ligne{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}.ligne[hidden]{display:none}.ligne>*{grid-area:1/1}
+.rangs .oter{z-index:2;justify-self:end;align-self:center;justify-content:center;width:26px;height:26px;margin-right:3px;padding:0;opacity:0}.oter svg{width:15px;height:15px;stroke-width:1.35}
+.rangs .oter:hover{color:var(--tete)}.ligne:hover .oter,.oter:focus-visible{opacity:1}
+.ligne:hover>[data-fil],.ligne:focus-within>[data-fil]{padding-right:34px}.ligne:hover .vif::after{opacity:0;animation:none}
 .curseur{position:absolute;left:0;top:0;width:100%;height:32px;border-radius:9px;background:var(--haut);opacity:0}
 .mini,.pile{flex:none;width:19px;height:24px;position:relative}
 .mini img,.pile img{width:100%;height:100%;object-fit:cover;border-radius:5px;background:var(--creux)}
@@ -78,16 +82,13 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 
 .heros{height:max(58cqh,318px);display:flex;justify-content:center;align-items:flex-start;padding-top:13cqh;text-align:center}
 #v-accueil{padding-top:0}
-.entete{position:sticky;top:0;z-index:4;display:flex;align-items:baseline;gap:12px;padding:16px 36px 14px;margin:0 -36px;opacity:0;background:var(--fond)}
-.entete h2{font-size:24px;font-weight:500;letter-spacing:-.025em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.entete span{color:var(--doux);white-space:nowrap;font-variant-numeric:tabular-nums}
 /* Une page qui attend Shorty le dit, sans clignoter quand la réponse est rapide. */
 .vue.attend::after{content:'Shorty prépare les aperçus…';display:block;color:var(--doux);padding:30px 0;animation:dit .2s .5s both}@keyframes dit{from{opacity:0}}
 #v-couleurs.attend::after{content:none}
 .vide{color:var(--doux);padding:30px 0}.grille .vide{grid-column:1/-1;padding:0}
 .colonnes{display:flex;gap:18px;align-items:flex-start}
 .col{flex:1 1 0;min-width:0}
-.col-in{display:grid;gap:26px}
+.col-in{display:grid;gap:26px}#mur .col-in{gap:18px}
 
 .pose{position:relative;min-width:0}
 .carte{display:block;width:100%;text-align:left}
@@ -104,7 +105,6 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 @keyframes neuve{0%{transform:scale(.86);box-shadow:0 0 0 3px var(--tete)}60%{transform:none;box-shadow:0 0 0 3px var(--tete)}100%{box-shadow:0 0 0 3px transparent}}
 .carte .nom{display:flex;justify-content:space-between;gap:10px;padding:9px 2px 0;font-size:14px;line-height:1.3}
 .carte .nom i{font-style:normal;color:var(--doux);font-variant-numeric:tabular-nums}
-.carte .quoi{display:block;padding:2px 2px 0;color:var(--doux);font-size:13.5px;line-height:1.35}
 
 .boite{position:fixed;left:0;top:0;z-index:40;width:680px;background:var(--haut);border-radius:20px;padding:16px;display:grid;grid-template:"o o o" auto "j j j" auto "t t t" auto "p i e" 36px/36px 1fr 36px;gap:0 8px;box-shadow:0 1px 0 var(--trait),0 18px 50px -18px rgba(0,0,0,.35);will-change:transform}
 :root[data-theme=sombre] .boite{box-shadow:inset 0 0 0 1px var(--trait),0 18px 50px -14px rgba(0,0,0,.6)}
@@ -266,13 +266,15 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;b
 .visionneuse :focus-visible{outline-color:#fff}
 .actions button:hover{background:rgba(255,255,255,.24)}
 .v-ferme{position:absolute;left:18px;top:14px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14)}
-.annonce{position:fixed;left:50%;top:52px;transform:translate(-50%,-110px);background:var(--plein);color:var(--surplein);border-radius:99px;padding:8px 18px;z-index:70;font-size:14px}
+.visionneuse:not([hidden])~.annonce{left:50%}
+.annonce{position:fixed;left:calc(50% + var(--cote)/2);top:52px;transform:translate(-50%,-110px);background:var(--plein);color:var(--surplein);border-radius:99px;padding:8px 18px;z-index:70;font-size:14px}
+.annonce button{margin:-3px -9px -3px 12px;padding:3px 10px;border-radius:99px;font-weight:500;background:color-mix(in srgb,var(--surplein) 18%,transparent)}.annonce button:hover{background:color-mix(in srgb,var(--surplein) 30%,transparent)}
 .vole{position:fixed;z-index:50;pointer-events:none;border-radius:10px;object-fit:cover;background:var(--haut)}
 
 #mur{min-height:100cqh}
 /* Fenêtre étroite : le menu devient un tiroir, le contenu garde toute la place. */
 .voile{position:fixed;inset:var(--barre) 0 0;z-index:44;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}
-@media(max-width:899px){:root{--cote:0px}main{border-radius:0}.cote,[data-replie] .cote{visibility:visible;z-index:45;background:var(--mur);transform:translateX(-101%);transition:transform .28s cubic-bezier(.3,.9,.3,1)}[data-tiroir] .cote{transform:none}[data-tiroir] .voile{opacity:1;pointer-events:auto}.vue{padding-inline:24px}.entete{margin-inline:-24px;padding-inline:24px}.etalon{margin-inline:24px}.lutbar,.bande{padding-inline:24px}}
+@media(max-width:899px){:root{--cote:0px}main{border-radius:0}.cote,[data-replie] .cote{visibility:visible;z-index:45;background:var(--mur);transform:translateX(-101%);transition:transform .28s cubic-bezier(.3,.9,.3,1)}[data-tiroir] .cote{transform:none}[data-tiroir] .voile{opacity:1;pointer-events:auto}.vue{padding-inline:24px}.etalon{margin-inline:24px}.lutbar,.bande{padding-inline:24px}}
 @media(max-height:560px){.menu h2{padding:9px 0 1px}.neuf{height:36px}}
 @media(max-height:620px){.v-infos dl>:nth-child(n+5){display:none}}
 @container(max-width:620px){.force{font-size:0;gap:8px}.force output{font-size:14px}}
