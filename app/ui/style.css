@@ -42,7 +42,7 @@ img{display:block}
 .plier[aria-expanded=false] svg{transform:rotate(-90deg)}
 .rangs{overflow:hidden}
 .rangs.deux{display:grid;grid-template-columns:1fr 1fr}.rangs.deux button{padding:0 8px;gap:8px}.rangs.deux .entier{grid-column:1/-1;padding-right:10px}
-.rangs button{position:relative;z-index:1;display:flex;align-items:center;gap:10px;width:100%;height:32px;text-align:left;padding:0 10px;border-radius:9px;color:var(--doux);transition:color .15s}
+.rangs button{position:relative;z-index:1;display:flex;align-items:center;gap:10px;width:100%;height:36px;text-align:left;padding:0 10px;border-radius:9px;color:var(--doux);transition:color .15s}
 .rangs button>span:not(.mini,.pile){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;transition:transform .25s var(--glisse)}
 .rangs button:hover,.rangs button[aria-current]{color:var(--encre)}
 .rangs button:hover>span:not(.mini,.pile){transform:translateX(2px)}
@@ -80,7 +80,7 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 .tete{padding:36px 0 30px;display:grid;gap:20px}
 .tete p{color:var(--doux);max-width:60ch}
 
-.heros{height:max(58cqh,318px);display:flex;justify-content:center;align-items:flex-start;padding-top:13cqh;text-align:center}
+.heros{height:max(50cqh + 110px,356px);display:flex;justify-content:center;align-items:flex-start;padding-top:13cqh;text-align:center}
 #v-accueil{padding-top:0}
 /* Une page qui attend Shorty le dit, sans clignoter quand la réponse est rapide. */
 .vue.attend::after{content:'Shorty prépare les aperçus…';display:block;color:var(--doux);padding:30px 0;animation:dit .2s .5s both}@keyframes dit{from{opacity:0}}

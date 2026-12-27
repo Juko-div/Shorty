@@ -224,3 +224,5 @@ Demandé par l'utilisateur après avoir regardé l'application.
 Essayé dans l'application compilée : supprimer puis annuler, deux suppressions de suite, relancer la page, et supprimer une conversation pendant que Claude écrit. Dans ce dernier cas, Claude travaillait encore après l'annulation, et son programme était arrêté 8,5 s après la seconde suppression. Même essai avec ChatGPT : non vérifié.
 
 **Limite connue** : Claude Code et Codex gardent leur propre copie des conversations dans leurs dossiers. L'application n'y touche pas.
+
+**Espacements** : les lignes du menu passent de 32 à 36 px, et les vidéos de l’accueil commencent plus bas sous la boîte. À 1360 × 720, l’écart passe de 92 à 148 px. Mesuré dans l’application compilée à quatre tailles de fenêtre, de 720 × 500 à 1920 × 1040.
