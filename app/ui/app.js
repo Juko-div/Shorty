@@ -209,107 +209,8 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') fermer(); if (e.key === 'ArrowRight') voisin(1); if (e.key === 'ArrowLeft') voisin(-1); if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('#vmedia').click(); }
 });
 
-/* ---------- Bibliothèque ---------- */
-const util = (j, d) => joindre(j, d);
-const construire = {
-  async soustitres() {
-    const g = $('#styles'); let STYLES; g.replaceChildren(el('p', 'vide', 'Shorty prépare les aperçus…')); try { STYLES = await stylesDeShorty(); } catch (e) { faites.delete('soustitres'); g.textContent = String(e); return; }
-    g.replaceChildren(); const cartesS = STYLES.map(s => {
-      const c = el('article', 'style', `<div class="media"><img alt=""><div class="scene"></div><button class="utiliser">Utiliser</button></div><span class="nom" style="display:block;padding:10px 2px 0">${s.nom}</span><span class="quoi" style="color:var(--doux);font-size:13.5px;line-height:1.35;display:block;padding:2px">${s.quoi}</span>`);
-      c.s = s; c.querySelector('.utiliser').onclick = () => util({ nom: `Sous-titres ${s.nom}`, ref: `style de sous-titres « ${s.nom} »`, pic: 'Aa', css: 'font-weight:500' }, c.firstChild);
-      c.onmouseenter = () => { chef.main = c; chef.joue(c); }; c.onmouseleave = () => { chef.main = null; }; return c;
-    }); g.append(...cartesS);
-    const vues = new Set(), oeil = new IntersectionObserver(l => l.forEach(x => x.isIntersecting ? vues.add(x.target) : vues.delete(x.target)), { root: $('#v-soustitres'), threshold: .6 }); cartesS.forEach(c => oeil.observe(c));
-    /* Un seul aperçu bouge à la fois : léger pour le PC, calme pour l'œil. */
-    const chef = { main: null, ici: null, i: -1, joue(c) { if (chef.ici && chef.ici !== c) chef.ici.tl?.repos(); chef.ici = c; c.tl?.restart(); },
-      suite() { if (etat.vue !== 'soustitres') return chef.ici?.tl?.stop(); if (etat.clip || document.hidden || calme) return; if (chef.ici?.tl?.isActive()) return; if (chef.main) return chef.joue(chef.main); const t = cartesS.filter(c => vues.has(c)); if (!t.length) return; chef.i = (t.indexOf(chef.ici) + 1) % t.length; chef.joue(t[chef.i]); } };
-    setInterval(() => chef.suite(), 350);
-    const tout = () => cartesS.forEach(c => { c.tl?.kill(); c.tl = composer(c.querySelector('.scene'), c.s, etat.phrase || 'Écris une phrase', etat.fort); });
-    const forts = () => { const m = etat.phrase.trim().split(/\s+/); $('#forts').replaceChildren(...m.map((w, i) => { const b = el('button', '', net(w)); b.setAttribute('aria-pressed', i === etat.fort); b.onclick = () => { etat.fort = i; forts(); tout(); }; return b; })); };
-    const fond = f => { etat.fond = f; cartesS.forEach(c => c.querySelector('img').src = `${MEDIA}img/fond_${f}.webp`); $$('#fonds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === f)); };
-    ['homme', 'femme', 'gars'].forEach((f, i) => { const b = el('button', '', `<img src="${MEDIA}img/fond_${f}.webp" alt="">`); b.dataset.f = f; b.setAttribute('aria-label', `Fond ${i + 1}`); b.onclick = () => fond(f); $('#fonds').append(b); });
-    construire.phrase = () => { const m = etat.phrase.trim().split(/\s+/); etat.fort = m.reduce((a, w, i) => w.length >= m[a].length ? i : a, 0); forts(); tout(); };
-    construire.tout = tout; fond('homme'); forts();
-    tout();
-    if (!calme) cartesS.forEach(c => gsap.fromTo(c.querySelector('img'), { yPercent: -5 }, { yPercent: 5, ease: 'none', scrollTrigger: { trigger: c, scroller: '#v-soustitres', start: 'top bottom', end: 'bottom top', scrub: true } }));
-    ScrollTrigger.refresh();
-  },
-  polices() {
-    const file = POLICES.map(([, s]) => s[0][1]); (function suite() { const f = file.shift(); if (f) document.fonts.load(`20px ${nomPolice(f)}`).finally(() => setTimeout(suite, 30)); })(); // Une police à la fois, avant qu'on y arrive.
-    const h = $('#polices'), oeil = new IntersectionObserver(l => l.forEach(x => { if (x.isIntersecting) { x.target.choisir(0); oeil.unobserve(x.target); } }), { root: $('#v-polices'), rootMargin: '300px' });
-    POLICES.forEach(([nom, st], k) => {
-      const r = el('div', 'police', `<div class="info"><span>${nom}</span><span class="graisses">${st.map(([n]) => `<button>${n}</button>`).join('')}</span><button class="prendre">Utiliser</button></div><div class="ligne"></div>`), l = r.lastChild, b = $$('.graisses button', r); let i = 0;
-      r.choisir = n => { i = n; l.style.fontFamily = `${nomPolice(st[n][1])},Haas`; b.forEach((x, q) => x.setAttribute('aria-pressed', q === n)); }; b.forEach((x, n) => x.onclick = () => r.choisir(n));
-      l.textContent = etat.phrase; r.querySelector('.prendre').onclick = () => util({ nom: `${nom} ${st[i][0]}`, ref: `police ${nom} ${st[i][0]} (assets/fonts/${st[i][1]})`, pic: 'Aa', css: `font-family:${nomPolice(st[i][1])}` }, l); h.append(r); oeil.observe(r);
-      if (!calme) gsap.fromTo(l, { x: k % 2 ? 110 : 0 }, { x: k % 2 ? 0 : 80, ease: 'none', scrollTrigger: { trigger: r, scroller: '#v-polices', start: 'top bottom', end: 'bottom top', scrub: .4 } });
-    });
-  },
-  couleurs() {
-    let i = 9, scene = 'bureau'; const apres = $('#apres'), pos = { p: 100 }, pose = () => { apres.style.clipPath = `inset(0 0 0 ${pos.p}%)`; $('#lame').style.left = pos.p + '%'; };
-    const vers = gsap.quickTo(pos, 'p', { duration: calme ? 0 : .35, ease: 'power3', onUpdate: pose });
-    const maj = () => { $('#avant').src = `${MEDIA}img/lut_${scene}_0.webp`; apres.src = `${MEDIA}img/lut_${scene}_${i}.webp`; $('#lutnom').textContent = LUTS[i - 1].replace('-STD', '').replace('orange_teal', 'Orange teal'); $$('#luts button').forEach((b, k) => { b.setAttribute('aria-pressed', k + 1 === i); b.querySelector('img').src = `${MEDIA}img/lut_${scene}_${k + 1}_p.webp`; }); $$('#scenes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === scene)); };
-    LUTS.forEach((n, k) => { const b = el('button', '', `<span class="vig"><img alt=""></span>${n.replace('-STD', '').replace('orange_teal', 'Orange teal')}`); b.onclick = () => { i = k + 1; maj(); }; $('#luts').append(b); });
-    ['bureau', 'plateau', 'bateau'].forEach((s, k) => { const b = el('button', '', `<img src="${MEDIA}img/lut_${s}_0_p.webp" alt="">`); b.dataset.f = s; b.setAttribute('aria-label', `Image ${k + 1}`); b.onclick = () => { scene = s; maj(); }; $('#scenes').append(b); });
-    $('#etalon').addEventListener('pointermove', e => { const r = $('#etalon').getBoundingClientRect(); vers((e.clientX - r.left) / r.width * 100); });
-    $('#force').oninput = e => { apres.style.opacity = e.target.value / 100; $('#forceval').textContent = e.target.value; };
-    $('#lututil').onclick = () => util({ nom: `${$('#lutnom').textContent} à ${$('#force').value} %`, ref: `couleur (LUT) ${LUTS[i - 1]}, intensité ${$('#force').value} %`, img: `${MEDIA}img/lut_${scene}_${i}_p.webp` }, $$('#luts button')[i - 1].firstChild);
-    const glisse = () => { const b = $('#luts'), W = b.clientWidth; $$('img', b).forEach(m => { const r = m.parentNode.getBoundingClientRect(); m.style.transform = `translateX(${-19 * Math.max(0, Math.min(1, (r.left - b.getBoundingClientRect().left) / W))}%)`; }); }; $('#luts').addEventListener('scroll', glisse, { passive: true });
-    $('#luts').addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $('#luts').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-    maj(); glisse(); pose(); vers(50);
-  },
-  cadres() {
-    const n = nbCol(), ins = colonnes($('#cadres'), CADRES.map(c => { const e = el('article', 'cadre', `<div class="media"><img src="${MEDIA}img/cadre_${c}.webp" alt="" loading="lazy"><button class="utiliser">Utiliser</button></div><span style="display:block;padding:9px 2px">${CADRE_NOMS[c] || c}</span>`); e.querySelector('button').onclick = () => util({ nom: `Cadre ${CADRE_NOMS[c]}`, ref: `format ${c} (${CADRE_NOMS[c]})`, img: `${MEDIA}img/cadre_${c}.webp` }, e.firstChild); return e; }), n);
-    if (!calme) ins.forEach((c, i) => gsap.fromTo(c, { y: VITESSE[i % 5] * .7 }, { y: 0, ease: 'none', scrollTrigger: { scroller: '#v-cadres', trigger: '#cadres', start: 'top bottom', end: 'max', scrub: true } }));
-  },
-  sons() { // Un rayon par type de son, des cases toutes pareilles, rangées sur la même grille.
-    const h = $('#sons'), t = $('#types'), nomme = n => { n = n.replace(/ 0+1$/, ''); return n[0].toUpperCase() + n.slice(1); };
-    const rayons = RAYONS.map(([nom, g]) => [nom, SFX.filter(s => g.includes(s.groupe))]), ranges = RAYONS.flatMap(([, g]) => g); rayons.push(['Autres', SFX.filter(s => !ranges.includes(s.groupe))]);
-    const pleins = rayons.filter(([, l]) => l.length); pleins.forEach(([nom, l]) => {
-      const p = el('section', 'rayon', `<h2>${nom}</h2><div class="blocs"></div>`); p.dataset.type = nom; l.forEach(s => {
-        const n = net(nomme(s.nom)), b = el('div', 'son', `<button class="onde" aria-label="Écouter ${n}">${onde(s.onde)}<i class="moment" title="L’instant qui tombe sur le mot" style="left:calc(9px + (100% - 18px) * ${s.moment / s.duree})"></i></button><div class="nom"><span>${n}</span><i>${s.duree.toFixed(s.duree < .1 ? 2 : 1).replace('.', ',')} s</i></div><button class="plus" aria-label="Utiliser ${n}">${PLUS}</button>`);
-        b.firstChild.onclick = () => ecouter(s, b); b.querySelector('.plus').onclick = () => util({ nom: nomme(s.nom), pic: '♪', ref: `son « ${s.nom} »` }, b.firstChild); p.lastChild.append(b);
-      }); h.append(p);
-    });
-    const choisir = nom => { arreter(); $$('button', t).forEach(b => b.setAttribute('aria-pressed', b.dataset.type === nom)); $$('.rayon', h).forEach(r => { r.hidden = nom !== 'Tous' && r.dataset.type !== nom; }); $('#v-sons').scrollTop = 0; };
-    [['Tous', SFX], ...pleins].forEach(([nom, l]) => { const b = el('button', '', `${nom}<i>${l.length}</i>`); b.dataset.type = nom; b.onclick = () => { choisir(nom); if (!calme) gsap.fromTo($$('.rayon:not([hidden]) .son', h), { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .25, stagger: .015, ease: 'power2.out', clearProps: 'all' }); }; t.append(b); }); choisir('Tous');
-  },
-  musique() {
-    const h = $('#musiques'); MUSIQUES.forEach(s => {
-      const nom = s.boucle ? s.nom.replace(/^\d+ /, '').replace(' - 45s', '') : s.nom, r = el('div', 'titre', `<button class="jouer" aria-label="Écouter ${net(nom)}">${LIRE}</button><b>${net(nom)}</b><div class="onde">${onde(s.onde, 1)}</div><i>${temps(s.duree)}</i><button class="util" aria-label="Utiliser ${net(nom)}">${PLUS}</button>`);
-      r.firstChild.onclick = () => ecouter(s, r); r.querySelector('.onde').onpointerdown = e => { const o = e.currentTarget, va = x => { const b = o.getBoundingClientRect(); son.currentTime = Math.max(0, Math.min(.999, (x - b.left) / b.width)) * s.duree; }; if (hote !== r) ecouter(s, r); va(e.clientX); o.setPointerCapture(e.pointerId); o.onpointermove = m => va(m.clientX); o.onpointerup = () => o.onpointermove = null; }; r.querySelector('.util').onclick = () => util({ nom, ref: `musique « ${s.nom} »`, pic: '♪' }, r.querySelector('b')); r.cle = nom.toLowerCase(); h.append(r);
-    });
-    $('#cherche').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('.titre', h).forEach(r => r.style.display = r.cle.includes(q) ? '' : 'none'); };
-  }
-};
-function onde(o, fin) { const n = o.length; return `<svg viewBox="0 0 ${n * 3} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${o.map((v, i) => { const h = Math.max(3, v * .82); return `M${i * 3 + .6} ${50 - h / 2}h${fin ? 1.5 : 1.8}v${h}h-${fin ? 1.5 : 1.8}z`; }).join('')}"/></svg>`; }
-
-/* ---------- Écoute : l'onde se remplit, et les barres se lèvent là où le son passe ---------- */
-const son = new Audio(), toile = el('canvas', 'joueur'); let hote, piste, force;
-function arreter() {
-  son.pause(); if (!hote) return; const h = hote; hote = null; h.classList.remove('joue', 'frappe');
-  const j = h.querySelector('.jouer'), t = h.querySelector(':scope > i'); if (j) j.innerHTML = LIRE; if (t) t.textContent = temps(piste.duree); toile.remove();
-}
-function ecouter(s, h) {
-  if (hote === h) { const j = h.querySelector('.jouer'); if (son.paused) son.play(); else son.pause(); if (j) j.innerHTML = son.paused ? LIRE : PAUSE; return; }
-  arreter(); hote = h; piste = s; force = new Float32Array(s.onde.length); son.src = s.src; h.classList.add('joue'); h.querySelector('.onde').append(toile);
-  const j = h.querySelector('.jouer'); if (j) j.innerHTML = PAUSE; son.play().catch(e => { if (e.name === 'AbortError') return; arreter(); annonce('Fichier introuvable'); });
-}
-son.onended = arreter;
-function dessiner() {
-  const o = piste.onde, n = o.length, L = toile.clientWidth, H = toile.clientHeight, d = devicePixelRatio; if (!L) return;
-  if (toile.width !== Math.round(L * d)) toile.width = Math.round(L * d); if (toile.height !== Math.round(H * d)) toile.height = Math.round(H * d);
-  const x = toile.getContext('2d'), pas = L / n, large = Math.max(1.5, Math.min(4, pas * .56)), t = son.currentTime / (son.duration || piste.duree), ici = t * n, encre = getComputedStyle(toile).color;
-  x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, L, H); x.fillStyle = encre;
-  const portee = Math.max(1.6, 11 / pas); // La vague fait la même largeur sur un son court et sur une musique.
-  for (let i = 0; i < n; i++) {
-    const e = (i + .5 - ici) / portee, but = son.paused ? 0 : Math.exp(-e * e); force[i] += (but - force[i]) * (but > force[i] ? .5 : .12);
-    const h = Math.min(H, Math.max(2.5, o[i] / 100 * H * (.62 + force[i] * .38) + force[i] * 5)), plein = Math.max(0, Math.min(1, ici - i));
-    x.globalAlpha = .26 + .74 * plein; x.beginPath(); x.roundRect(i * pas + (pas - large) / 2, (H - h) / 2, large, h, large / 2); x.fill();
-  }
-  if (piste.moment != null) hote.classList.toggle('frappe', son.currentTime >= piste.moment && son.currentTime < piste.moment + .22);
-  const c = hote.querySelector(':scope > i'), s = temps(son.currentTime); if (c && c.textContent !== s) c.textContent = s;
-}
-gsap.ticker.add(() => { if (hote) dessiner(); const v = $('#vvid'); if (!etat.clip || !v.duration) return; $('#vpos').style.transform = `scaleX(${v.currentTime / v.duration})`; if (etat.clip.source) { const t = `${temps(v.currentTime)} sur ${temps(v.duration)}`; if ($('#vdur').textContent !== t) $('#vdur').textContent = t; } });
+gsap.ticker.add(() => { const v = $('#vvid'); if (!etat.clip || !v.duration) return; $('#vpos').style.transform = `scaleX(${v.currentTime / v.duration})`; if (etat.clip.source) { const t = `${temps(v.currentTime)} sur ${temps(v.duration)}`; if ($('#vdur').textContent !== t) $('#vdur').textContent = t; } });
+const construire = {}; // Une page de la bibliothèque se construit quand on l'ouvre : voir bibliotheque.js.
 
 /* ---------- Textes d'aperçu partagés ---------- */
 const phrase = attente(() => { construire.phrase?.(); $$('.police .ligne').forEach(l => l.textContent = etat.phrase || 'Écris une phrase'); }, 160);
@@ -349,7 +250,7 @@ function aller(v) {
   if (etat.vue === 'soustitres' && v !== 'soustitres') libererApercus();
   const but = v === 'sorties' ? depart() - 8 : 0, vue = v === 'sorties' ? 'accueil' : v, neuve = vue !== etat.vue; if (neuve) arreter();
   etat.vue = vue; $$('.vue').forEach(s => s.classList.toggle('active', s.id === 'v-' + vue));
-  if (construire[vue] && !faites.has(vue)) { faites.add(vue); construire[vue](); ScrollTrigger.refresh(); }
+  if (construire[vue] && !faites.has(vue)) { faites.add(vue); construire[vue](); ScrollTrigger.refresh(); } else if (neuve) construire.relire?.(vue);
   if (vue === 'accueil') gsap.to('#v-accueil', { scrollTop: but, duration: calme || neuve ? 0 : .8, ease: 'power3.inOut', overwrite: true });
   if (neuve && !calme) gsap.fromTo('#v-' + vue, { opacity: 0 }, { opacity: 1, duration: .25, clearProps: 'opacity' });
   curseur(); choixIa(); bouton(); placer(true); if (v === 'accueil') saisie.focus({ preventScroll: true });
@@ -368,7 +269,7 @@ $('#theme').onclick = () => { // Le nouveau fond s'étend depuis le bouton.
 $('#anim').setAttribute('aria-pressed', !calme); $('#anim').title = calme ? 'Activer les animations' : 'Couper les animations'; $('#anim').onclick = () => { garder({ calme: !calme }); location.reload(); };
 /* La boîte et le clip suivent la fenêtre pendant qu'on la tire, les colonnes se refont une fois arrêtée. */
 function refaire() {
-  const haut = $('#v-accueil').scrollTop > depart() * .5; mur(true); if (faites.has('cadres')) construire.cadres(); construire.tout?.(); tenir(); if (etat.clip) poser(); placer(); ScrollTrigger.refresh();
+  const haut = $('#v-accueil').scrollTop > depart() * .5; mur(true); construire.ranger?.(); construire.tout?.(); tenir(); if (etat.clip) poser(); placer(); ScrollTrigger.refresh();
   if (haut && etat.vue === 'accueil' && $('#v-accueil').scrollTop < depart() - 8) $('#v-accueil').scrollTop = depart() - 8;
 }
 const tard = attente(async () => { refaire(); garder({ plein: await ecran.isMaximized().catch(() => false) }); }, 160);

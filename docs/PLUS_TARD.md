@@ -35,6 +35,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Inventaire de `shorty.py list` | Il oublie les vidéos gardées dans `campaigns/*/input/`, 19 le 26 décembre 2026. L'application les montre. Vu au chantier 13 |
 | Avancement d'un rendu | `campaign run` ne dit pas où il en est dans un format lisible par l'application. On ne voit que l'étape et son temps. Vu au chantier 13 |
 | Lettres inversées et passages en gris dans l'aperçu de l'application | Editorial et Motion inversent parfois l'image sous les lettres. Le clip le fait, l'application montre ces mots en couleur unie. Vu le 26 décembre 2026, en réunissant les branches |
+| Poser une musique sur un clip | Aucune commande ne le fait. L'application montre 69 musiques, l'IA doit dire qu'elle ne peut pas encore les utiliser. Vu au chantier 13 |
+| Formats complets dans la page « Cadres » | Écran partagé, carte, fond flou : seules les 15 fenêtres sont montrées. Vu au chantier 13 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes

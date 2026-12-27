@@ -1,17 +1,21 @@
 """Answer the desktop application: one JSON request per line, one JSON answer per line. It stays open between requests.
 
-Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, a video added to input
-or a clip added to output appears here without any change. The service only writes small pictures in temp/app.
+Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, a sound, a font, a colour
+table, a video added to input or a clip added to output appears here without any change. The service only writes in temp/app,
+where it keeps the previews: the engine draws them once, in the background, and « None » means that one is not ready.
 """
+import csv
 import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
+from threading import Lock
 
 HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
 TRIALS = "Essais"
@@ -19,6 +23,7 @@ TRIALS = "Essais"
 PACE, SPOKEN = 0.34, 0.3  # Seconds from one word to the next, and seconds to say one, in a preview.
 SIZE = (1080, 1920)
 LONGEST = 200  # Letters of a sentence to preview.
+WEIGHTS = ("black", "extrabold", "bold", "semibold", "medium", "regular", "roman", "light", "thin", "xthin", "xxthin")
 
 
 @lru_cache(maxsize=1)
@@ -40,8 +45,8 @@ def styles():
     return [{"name": name, "description": caption_styles.description(name)} for name in caption_styles.names()]
 
 
-def captions(style, text, strong=()):
-    """The real subtitle file of a style for a sentence, with the fonts that it needs."""
+def captions(style, text, strong=(), scene=None):
+    """The real subtitle file of a style for a sentence, with the fonts that it needs. The text stays off the person of the scene."""
     from tools import caption_styles as drawing
     from tools.engine import caption_styles
     from tools.engine.capabilities import node
@@ -52,11 +57,12 @@ def captions(style, text, strong=()):
     said = str(text)[:LONGEST].split()
     words = [drawing.Word(f"w{rank}", word, rank * PACE, rank * PACE + SPOKEN) for rank, word in enumerate(said)]
     duration = len(words) * PACE + 1.0
+    subject = next((item["subject"] for item in _json(_place() / "scenes.json", {}).get("scenes", ()) if item["id"] == scene), ())
     effect = node("captions.animated", style=style, strong=tuple(f"w{rank}" for rank in strong if rank in range(len(words))))
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "preview.ass"
         inverted = file.with_name("inverted.ass")
-        drawing.write(file, inverted, effect, words, SIZE, duration)
+        drawing.write(file, inverted, effect, words, SIZE, duration, subject=subject)
         content = file.read_text(encoding="utf-8")
         if inverted.is_file():  # Letters that invert the picture in the clip. The preview shows them in their plain colour.
             content += "".join(line for line in inverted.read_text(encoding="utf-8").splitlines(True) if line.startswith("Dialogue: "))
@@ -183,67 +189,328 @@ def sources():
     return sorted(found, key=lambda source: -source["date"])
 
 
-_workers, _asked = ThreadPoolExecutor(2), set()
+_workers, _lock, _turn = ThreadPoolExecutor(2), Lock(), [0]
+_asked = {}  # What is prepared in the background: when it was last asked and how to do it, then None once it has begun.
+
+
+def _later(key, prepare):
+    """Prepare something once. The page that is open goes first, from its top: it asks again until it has everything."""
+    with _lock:
+        if key not in _asked:
+            _workers.submit(_next)
+        if _asked.get(key, True):
+            _asked[key] = (_turn[0], prepare)
+
+
+def _next():
+    with _lock:
+        key = max((key for key, waiting in _asked.items() if waiting), key=lambda key: _asked[key][0])
+        prepare, _asked[key] = _asked[key][1], None
+    prepare(key)
+
+
+def _place():
+    return HOME / "temp" / "app"
+
+
+def _ready(about, prepare):
+    """What is kept in temp/app about something, and its key. The first time, « prepare » is called in the background."""
+    key = hashlib.sha1("|".join(map(str, about)).encode()).hexdigest()[:20]
+    known = _json(_place() / f"{key}.json", None)
+    if known is None:
+        _later(key, prepare)
+    return key, known
+
+
+def _keep(key, facts):
+    """Write the facts whole, and last: the pictures of the key are there when they appear."""
+    _place().mkdir(parents=True, exist_ok=True)
+    draft = _place() / f"{key}.draft"
+    draft.write_text(json.dumps(facts), encoding="utf-8")
+    draft.replace(_place() / f"{key}.json")
+
+
+def _save(picture, name, quality=80):
+    _place().mkdir(parents=True, exist_ok=True)
+    picture.convert("RGB").save(_place() / f"{name}.webp", "WEBP", quality=quality)
+
+
+def _state(file):
+    state = file.stat()
+    return file.resolve(), state.st_size, state.st_mtime_ns
 
 
 def _picture(file, state, whole=False):
-    """The small picture of a video, its duration, colour and size. They are prepared once, in the background."""
-    key = hashlib.sha1(f"{file.resolve()}|{state.st_size}|{state.st_mtime_ns}".encode()).hexdigest()[:20]
-    place = HOME / "temp" / "app"
-    known = _json(place / f"{key}.json", None)
-    if known:
-        return {**known, "picture": f"temp/app/{key}.webp"}
-    if key not in _asked:
-        _asked.add(key)
-        _workers.submit(_prepare, file, place, key, whole)
-    return {"picture": None, "duration": None, "tint": [70, 70, 70]}
+    """The small picture of a video, its duration, colour and size."""
+    key, known = _ready((file.resolve(), state.st_size, state.st_mtime_ns), partial(_prepare, file, whole))
+    return {**known, "picture": f"temp/app/{key}.webp"} if known else {"picture": None, "duration": None, "tint": [70, 70, 70]}
 
 
-def _prepare(file, place, key, whole=False):
+def _frame(file, part, most=1e9):
+    """An upright picture of a video, its moment and the duration. The moment is a part of the duration, or « most » seconds."""
+    import av
+
+    with av.open(str(file)) as video:
+        duration = float(video.duration / av.time_base)
+        video.streams.video[0].thread_type = "SLICE"
+        video.seek(int(min(most, duration * part) * av.time_base))
+        frame = next(video.decode(video=0))
+        picture = frame.to_image()
+        if frame.rotation % 360:  # A phone films upright and writes the angle beside the image.
+            picture = picture.rotate(frame.rotation, expand=True)
+        return picture, float(frame.time or 0), duration
+
+
+def _prepare(file, whole, key):
     """A clip fills a vertical picture, a source keeps its shape. An unfinished video cannot be read: its file changes when it ends, and it is asked again."""
     import av
-    from PIL import Image, ImageOps
+    from PIL import ImageOps
 
     try:
-        with av.open(str(file)) as video:
-            duration = float(video.duration / av.time_base)
-            video.streams.video[0].thread_type = "SLICE"
-            video.seek(int(min(20.0 if whole else 4.0, duration * 0.3) * av.time_base))
-            frame = next(video.decode(video=0))
-            picture = frame.to_image()
-            if frame.rotation % 360:  # A phone films upright and writes the angle beside the image.
-                picture = picture.rotate(frame.rotation, expand=True)
+        picture, _, duration = _frame(file, 0.3, 20.0 if whole else 4.0)
     except (av.error.FFmpegError, StopIteration, TypeError, OSError):
         return
     data = picture.convert("RGB").resize((24, 42)).tobytes()
     pixels = sorted((pixel for pixel in zip(*[iter(data)] * 3) if max(pixel) > 40), key=lambda pixel: min(pixel) - max(pixel))
     vivid = pixels[:max(1, len(pixels) // 3)] or [(70, 70, 70)]
-    place.mkdir(parents=True, exist_ok=True)
-    draft = place / f"{key}.draft"
-    small = ImageOps.contain(picture, (640, 480)) if whole else ImageOps.fit(picture, (360, 640))
-    small.save(draft, "WEBP", quality=80)
-    draft.replace(place / f"{key}.webp")
-    draft.write_text(json.dumps({"duration": round(duration, 1), "size": picture.size, "tint": [sum(pixel[side] for pixel in vivid) // len(vivid)
-                                                                           for side in range(3)]}), encoding="utf-8")
-    draft.replace(place / f"{key}.json")
+    _save(ImageOps.contain(picture, (640, 480)) if whole else ImageOps.fit(picture, (360, 640)), key)
+    _keep(key, {"duration": round(duration, 1), "size": picture.size, "tint": [sum(pixel[side] for pixel in vivid) // len(vivid) for side in range(3)]})
 
 
-REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources}
+def scenes():
+    """Three moments of the videos of the user, with a person when there is one. The other previews are drawn on them.
+    They stay the same until one of the videos goes away."""
+    kept, videos = _json(_place() / "scenes.json", None), sources()
+    if kept and all((HOME / scene["file"]).is_file() for scene in kept["scenes"]) and (len(kept["scenes"]) == 3 or kept["among"] == len(videos)):
+        return kept["scenes"]
+    _later("scenes", partial(_choose_scenes, videos))
+    return None
+
+
+def _choose_scenes(videos, key):
+    """Look at one video of each folder first, then at the others. A face that is neither far nor too close is preferred."""
+    import av
+
+    first = {source["folder"]: source["file"] for source in reversed(videos)}.values()
+    names, good, others = list(dict.fromkeys([*first, *(source["file"] for source in videos)]))[:16], [], []
+    for name in names:
+        try:
+            for part in (0.3, 0.6):
+                picture, time, _ = _frame(HOME / name, part)
+                if picture.width < picture.height * 1.2:
+                    break
+                face = _face(picture)
+                (good if face and 0.15 < face[1] < 0.6 else others).append((name, time, picture, face[0] if face else 0.5, face[2] if face else 99))
+                if good and good[-1][0] == name:
+                    break
+        except (av.error.FFmpegError, StopIteration, TypeError, OSError):
+            continue
+        if len(good) == 3:
+            break
+    spare = {item[0]: item for item in others if item[0] not in {kept[0] for kept in good}}.values()
+    chosen = sorted([*good, *spare][:3], key=lambda item: item[4])  # Somebody alone first: a frame is easier to judge.
+    _keep(key, {"among": len(videos), "scenes": [_scene(*item[:4]) for item in chosen]})
+    with _lock:
+        del _asked[key]
+
+
+def _face(picture):
+    """Middle of the largest face and its height, in parts of the picture, then how many faces there are. None without a face."""
+    import numpy
+
+    from tools.reframer import _get_yunet_detector
+
+    small = picture.convert("RGB").resize((640, round(640 * picture.height / picture.width)))
+    model = Path(__file__).resolve().parents[1] / "models" / "face_detection_yunet_2023mar.onnx"
+    found = _get_yunet_detector(str(model), *small.size).detect(numpy.asarray(small)[..., ::-1].copy())[1]
+    faces = [face for face in (found if found is not None else ()) if face[14] > 0.6]
+    face = max(faces, key=lambda face: face[3], default=None)
+    return None if face is None else (float(face[0] + face[2] / 2) / small.width, float(face[3]) / small.height, len(faces))
+
+
+def _scene(name, time, picture, middle):
+    """Keep a moment wide for the colours, and vertical for the captions, with what the engine sees in it."""
+    import numpy
+    from PIL import ImageOps
+
+    from tools.decide.picture import brightness, edges, people
+
+    key = hashlib.sha1(f"{name}|{time}".encode()).hexdigest()[:20]
+    wide = picture.height * 9 / 16
+    left = max(0, min(picture.width - wide, middle * picture.width - wide / 2))
+    tall = picture.crop((round(left), 0, round(left + wide), picture.height)).convert("RGB")
+    seen = numpy.asarray(tall.resize((270, 480)))[None]
+    _save(ImageOps.fit(picture, (1280, 720)), f"{key}_wide", 86)
+    _save(tall.resize((540, 960)), f"{key}_tall", 84)
+    return {"id": key, "file": name, "time": round(time, 3), "size": picture.size, "wide": f"temp/app/{key}_wide.webp",
+            "tall": f"temp/app/{key}_tall.webp", "subject": [(0.0, *next(people(seen)), brightness(seen[0]), edges(seen[0]))]}
+
+
+def fonts():
+    """Every font, by family, the heaviest first and the upright ones before the others."""
+    from PIL import ImageFont
+
+    from tools import caption_styles as drawing
+
+    families = {}
+    for path in sorted(drawing.FONTS.iterdir()):
+        if path.suffix.lower() in (".ttf", ".otf"):
+            try:
+                family, style = ImageFont.truetype(str(path), 20).getname()
+            except OSError:  # Not a font, or a damaged one.
+                continue
+            style = re.sub(r"^\d+ ", "", style or "Regular")
+            family = re.sub(rf" {re.escape(style)}$", "", family or path.stem)
+            families.setdefault(family, {}).setdefault(style, path.name)
+
+    def weight(style):
+        words = style.lower().split()
+        return "italic" in words, next((rank for rank, name in enumerate(WEIGHTS) if name in words), WEIGHTS.index("regular"))
+
+    return [{"family": family, "styles": [{"name": style, "file": f"assets/fonts/{files[style]}"} for style in sorted(files, key=weight)]}
+            for family, files in sorted(families.items(), key=lambda item: item[0].lower())]
+
+
+def sounds():
+    """The sounds that a montage can place on a word, by the name that it uses."""
+    from tools.engine import library
+
+    library.sounds.cache_clear()  # The list can have changed since the service started.
+    return [{"name": name, "file": f"assets/audio/{sound['file']}", "duration": sound["duration"], "hit": sound["hit"], "use": sound["use"],
+             "wave": _heard(HOME / "assets" / "audio" / sound["file"])["wave"]}
+            for name, sound in library.sounds().items() if (HOME / "assets" / "audio" / sound["file"]).is_file()]
+
+
+def music():
+    """The music of the user, with the use that its catalogue gives."""
+    folder = HOME / "assets" / "music"
+    try:
+        with open(folder / "Catalogue.csv", encoding="utf-8-sig", newline="") as catalogue:
+            uses = {row.get("Fichier"): row.get("Usage") or "" for row in csv.DictReader(catalogue, delimiter=";")}
+    except OSError:
+        uses = {}
+    files = [file for file in sorted(folder.rglob("*")) if file.suffix.lower() in (".mp3", ".m4a", ".wav", ".flac", ".ogg")] if folder.is_dir() else []
+    names = {file: file.relative_to(folder).as_posix() for file in files}
+    return [{"name": file.stem, "file": f"assets/music/{name}", "uses": [use for use in uses.get(name, "").split(" / ") if use],
+             **_heard(file, 150)} for file, name in names.items() if not name.startswith("references/")]
+
+
+def _heard(file, bars=None):
+    """Duration and shape of a sound."""
+    _, known = _ready((*_state(file), "wave"), partial(_listen, file, bars))
+    return known or {"duration": None, "wave": None}
+
+
+def _listen(file, bars, key):
+    """The peaks of a short sound. For music, the usual level: it shows the parts better."""
+    import numpy
+
+    from tools.ffmpeg import get_ffmpeg_exe
+
+    heard = subprocess.run([get_ffmpeg_exe(), "-v", "error", "-nostdin", "-i", str(file), "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                           capture_output=True).stdout
+    level = numpy.abs(numpy.frombuffer(heard or bytes(16000), "int16").astype("float32"))
+    seconds = len(level) / 8000
+    parts = numpy.array_split(level, bars or max(6, min(120, round(seconds * 40))))
+    shape = numpy.array([(numpy.sqrt((part ** 2).mean()) if bars else part.max()) if len(part) else 0 for part in parts])
+    shape = (shape / max(1.0, float(shape.max()))) ** (1.4 if bars else 0.7)
+    _keep(key, {"duration": round(seconds, 2), "wave": [int(value * 99) for value in shape]})
+
+
+def colours():
+    """The ready looks of the engine, and every colour table of the folders of Shorty, applied to the scenes."""
+    from tools.engine.capabilities.image_color import LOOKS
+
+    shown = scenes()
+    tables = sorted(file for folder in ("input", "assets", "campaigns") for file in (HOME / folder).rglob("*.cube"))
+    found = [(name, {"look": name}, (values,)) for name, values in LOOKS.items()]
+    found += [(file.stem, {"lut": file.relative_to(HOME).as_posix()}, _state(file)) for file in tables]
+    looks = []
+    for name, color, about in found:
+        key, known = _ready(("colour", *about, *(scene["id"] for scene in shown)), partial(_colour, color, shown)) if shown else ("", None)
+        looks.append({"name": name, "color": color, "problem": (known or {}).get("problem"),
+                      "pictures": [f"temp/app/{key}_{rank}" for rank in range(len(shown))] if known and "problem" not in known else None})
+    return {"scenes": shown, "looks": looks}
+
+
+def _colour(color, shown, key):
+    """The filters of the engine, on every scene at once: a table is long to read."""
+    from PIL import Image
+
+    from tools.decide.extras import colors
+    from tools.engine.graph import Graph
+    from tools.ffmpeg import run_ffmpeg
+
+    with tempfile.TemporaryDirectory() as folder:
+        before, after = Path(folder) / "before.png", Path(folder) / "after.png"
+        pile = Image.new("RGB", (1280, 720 * len(shown)))
+        for rank, scene in enumerate(shown):
+            pile.paste(Image.open(HOME / scene["wide"]), (0, 720 * rank))
+        pile.save(before)
+        try:
+            graph = Graph(before)
+            graph.image("scale=out_color_matrix=bt709,format=yuv420p")  # As in a video.
+            for effect in colors({**color, "lut": str(HOME / color["lut"])} if "lut" in color else color):
+                effect.compile(graph)
+            graph.image("scale=in_color_matrix=bt709,format=rgb24")
+            result = graph.video
+            run_ffmpeg(["-y", *graph.inputs, "-filter_complex", graph.picture_text, "-map", result, "-frames:v", "1", after])
+        except (ValueError, RuntimeError) as error:  # A table that FFmpeg cannot read.
+            return _keep(key, {"problem": str(error)})
+        with Image.open(after) as painted:
+            for rank in range(len(shown)):
+                picture = painted.crop((0, 720 * rank, 1280, 720 * rank + 720))
+                _save(picture, f"{key}_{rank}", 84)
+                _save(picture.resize((400, 225)), f"{key}_{rank}_small")
+    _keep(key, {"pictures": len(shown)})
+
+
+def frames():
+    """The windows of the engine, around the person of the first scene."""
+    from tools.engine.windows import WINDOWS
+
+    shown, found = scenes(), []
+    for name, window in WINDOWS.items():
+        key, known = _ready(("frame", name, window, shown[0]["id"]), partial(_window, name, shown[0])) if shown else ("", None)
+        found.append({"name": name, "description": window.help, "picture": f"temp/app/{key}.webp" if known is not None else None})
+    return found
+
+
+def _window(name, scene, key):
+    from PIL import Image
+
+    from tools.decide import windows
+    from tools.engine.montage import Montage
+    from tools.render import preview
+
+    source, start = str(HOME / scene["file"]), scene["time"]
+    chosen, _ = windows.choose(name, source, start, start + 2, *scene["size"])
+    with tempfile.TemporaryDirectory() as folder:
+        drawn, = preview(Montage(source, start, 1.0, (chosen,)), Path(folder), (0.0,))
+        with Image.open(drawn) as picture:
+            _save(picture.resize((432, 768)), key, 84)
+    _keep(key, {})
+
+
+REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
+            "sounds": sounds, "music": music, "colours": colours, "frames": frames}
 
 
 def answer(line):
     try:
-        request = json.loads(line)
+        request, _turn[0] = json.loads(line), _turn[0] + 1
         return {"resultat": REQUESTS[request.pop("demande")](**request)}
     except Exception as error:  # The application shows the reason, and the service stays open.
         return {"erreur": f"{type(error).__name__} : {error}"}
 
 
 def main():
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # NumPy keeps a large buffer per thread: 258 MB instead of 32 for these small pictures.
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8")
+    answers, sys.stdout = sys.stdout, sys.stderr  # The engine sometimes prints what it does: only answers go to the application.
     for line in sys.stdin:
-        print(json.dumps(answer(line), ensure_ascii=False), flush=True)
+        print(json.dumps(answer(line), ensure_ascii=False), file=answers, flush=True)
     _workers.shutdown(cancel_futures=True)
 
 

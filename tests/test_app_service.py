@@ -6,9 +6,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
+
+from PIL import Image
 
 from tools import app_service, caption_styles as drawing
 from tools.engine import caption_styles
@@ -48,7 +53,7 @@ class AppServiceTests(unittest.TestCase):
 
     def shown(self, folder, asked=app_service.outputs):
         """What a folder shows, once its pictures are ready."""
-        with patch.object(app_service, "HOME", Path(folder)), patch.object(app_service, "_asked", set()), \
+        with patch.object(app_service, "HOME", Path(folder)), patch.object(app_service, "_asked", {}), \
                 patch.object(app_service, "_workers", ThreadPoolExecutor(1)) as workers:
             asked()
             workers.shutdown(wait=True)
@@ -118,7 +123,81 @@ class AppServiceTests(unittest.TestCase):
 
     def test_without_a_folder_there_is_nothing(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual((self.shown(folder), self.shown(folder, app_service.sources)), ([], []))
+            self.assertEqual([self.shown(folder, asked) for asked in (app_service.outputs, app_service.sources, app_service.scenes, app_service.music)],
+                             [[], [], [], []])
+
+    def test_the_library_is_the_one_of_the_engine(self):
+        """A sound, a window, a look or a font added to Shorty appears by itself."""
+        from tools.engine.capabilities.image_color import LOOKS
+        from tools.engine.library import sounds
+        from tools.engine.windows import WINDOWS
+
+        with patch.object(app_service, "_workers"), patch.object(app_service, "_asked", {}):
+            self.assertEqual([sound["name"] for sound in app_service.sounds()], list(sounds()))
+            with patch.dict(WINDOWS, {"window_new": WINDOWS["window_1x1"]}), patch.dict(LOOKS, {"new": {"contrast": 1.2}}):
+                self.assertEqual([frame["name"] for frame in app_service.frames()], [*WINDOWS])
+                self.assertIn({"look": "new"}, [look["color"] for look in app_service.colours()["looks"]])
+        shown = [style["file"].split("/")[-1] for family in app_service.fonts() for style in family["styles"]]
+        self.assertEqual(len(shown), len(set(shown)))
+        self.assertTrue(all((drawing.FONTS / file).is_file() for file in shown))
+        families = {app_service._files()[name] for name in app_service._files()}
+        self.assertGreaterEqual(len(shown), len(families) - 1)  # Belgiano Serif has the same style in two files.
+
+    def test_previews_are_painted_by_the_engine_on_the_videos_of_the_user(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tables = Path(folder) / "input" / "luts"
+            tables.mkdir(parents=True)
+            film(Path(folder) / "input" / "wide.mp4", 320, 180)
+            corners = [f"{red} 0 0" for _ in (0, 1) for _ in (0, 1) for red in (0, 1)]  # Only red stays.
+            (tables / "red.cube").write_text("\n".join(["LUT_3D_SIZE 2", *corners]) + "\n", encoding="utf-8")
+            (tables / "broken.cube").write_text("LUT_3D_SIZE 2\n0 0 0\n", encoding="utf-8")
+
+            self.assertEqual([scene["file"] for scene in self.shown(folder, app_service.scenes)], ["input/wide.mp4"])
+            looks = {look["name"]: look for look in self.shown(folder, app_service.colours)["looks"]}
+
+            self.assertEqual(looks["red"]["color"], {"lut": "input/luts/red.cube"})
+            self.assertTrue(looks["broken"]["problem"])
+            self.assertIsNone(looks["broken"]["pictures"])
+            self.assertTrue(looks["warm"]["pictures"])
+            with Image.open(Path(folder) / f"{looks['red']['pictures'][0]}.webp") as painted:
+                red, green, blue = painted.convert("RGB").getpixel((640, 360))
+            self.assertGreater(red, 90)
+            self.assertLess(max(green, blue), 40)
+
+    def test_the_page_that_is_open_is_prepared_first(self):
+        done, one = [], ThreadPoolExecutor(1)
+        with patch.object(app_service, "_asked", {}), patch.object(app_service, "_workers", one), patch.object(app_service, "_turn", [1]), one:
+            held = Event()
+            one.submit(held.wait)
+            for turn, keys in ((1, ("music 1", "music 2")), (2, ("frame 1", "frame 2")), (3, ("music 2",)), (4, ("frame 1", "frame 2"))):
+                app_service._turn[0] = turn
+                for key in keys:
+                    app_service._later(key, done.append)
+            held.set()
+        self.assertEqual(done, ["frame 1", "frame 2", "music 2", "music 1"])
+
+    def test_music_has_its_uses_and_its_shape(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder) / "assets" / "music"
+            (place / "references").mkdir(parents=True)
+            for name in ("One.wav", "Two.wav", "references/Kept_out.wav"):
+                with wave.open(str(place / name), "wb") as sound:
+                    sound.setnchannels(1), sound.setsampwidth(2), sound.setframerate(8000)
+                    sound.writeframes(b"\x00\x00" * 8000 + b"\xff\x3f" * 8000)
+            (place / "Catalogue.csv").write_text("Fichier;Usage\nOne.wav;Emotion / Vlog\n", encoding="utf-8-sig")
+            heard = {track["name"]: track for track in self.shown(folder, app_service.music)}
+            self.assertEqual({name: track["uses"] for name, track in heard.items()}, {"One": ["Emotion", "Vlog"], "Two": []})
+            self.assertEqual((heard["One"]["duration"], heard["One"]["wave"][0], heard["One"]["wave"][-1]), (2.0, 0, 99))
+
+    def test_captions_stay_off_the_person_of_the_scene(self):
+        """The face stands where the style usually writes."""
+        style = import_module("tools.caption_styles.net")
+        face = (0.2, style.POSITION - 0.1, 0.8, style.POSITION + 0.1)
+        scene = {"id": "one", "subject": [(0.0, face, (), ("5" * 9,) * 16, (0.0, 1.0))]}
+        with tempfile.TemporaryDirectory() as folder, patch.object(app_service, "HOME", Path(folder)):
+            app_service._keep("scenes", {"among": 1, "scenes": [scene]})
+            alone, beside = (app_service.captions("net", "Personne ne savait", scene=name)["ass"] for name in (None, "one"))
+        self.assertNotEqual(alone, beside)
 
 
 def film(file, width=90, height=160):

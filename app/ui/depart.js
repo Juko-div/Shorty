@@ -1,8 +1,6 @@
-/* Ouverture : où sont les médias, les vraies sorties, puis l'interface.
-   Les images des couleurs, des cadres et les sons viennent encore de la maquette, jusqu'à l'étape 2. */
+/* Ouverture : où est Shorty, ses sorties, puis l'interface. */
 const { convertFileSrc, invoke } = window.__TAURI__.core;
 window.RACINE = convertFileSrc(window.SHORTY.maison) + '/';
-window.MEDIA = RACINE + 'output/maquette_studio/';
 window.moteur = demande => invoke('moteur', { demande });
 
 /* La fenêtre s'ouvre à la bonne couleur, sur le seul mot « Shorty ». L'application n'apparaît qu'une fois en place. */
@@ -15,11 +13,6 @@ for (const [cls, geste] of [['min', 'minimize'], ['max', 'toggleMaximize'], ['fe
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: [[400, 'Roman'], [500, 'Mediu']].map(([g, f]) => `@font-face{font-family:Haas;font-weight:${g};src:url("${RACINE}assets/fonts/NeueHaasDisplay${f}.ttf")}`).join('') }));
 
-/* Les fichiers de données s'écrivent « window.NOM=[…]; ». On les lit sans les exécuter. */
-async function donnees(fichier) {
-  const r = await fetch(MEDIA + fichier); if (!r.ok) throw new Error(`${fichier} introuvable`);
-  for (const [, nom, liste] of (await r.text()).matchAll(/window\.(\w+)=(\[[^]*?\]);(?=\s*(?:window\.|$))/g)) window[nom] = JSON.parse(liste);
-}
 /* Les sorties de Shorty. La dernière liste connue s'affiche tout de suite, la vraie la remplace. */
 const CONNUES = 'sorties ' + SHORTY.maison;
 const adresse = f => RACINE + f.split('/').map(encodeURIComponent).join('/');
@@ -35,9 +28,8 @@ const script = (src, type) => new Promise((ok, non) => document.body.append(Obje
 (async () => {
   try {
     window.CLIPS = sortiesConnues();
-    await Promise.all([...['images.js', 'sons.js'].map(donnees), CLIPS ? null : lireSorties().then(l => { CLIPS = l; })]);
-    [...SFX, ...MUSIQUES].forEach(s => { s.src = RACINE + encodeURI(s.src.replace(/^(\.\.\/)+/, '')); });
-    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('sources.js'); await script('app.js'); await script('fil.js');
+    CLIPS ??= await lireSorties();
+    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('sources.js'); await script('app.js'); await script('bibliotheque.js'); await script('fil.js');
     await deployer(); ecranPret();
   } catch (e) {
     document.querySelector('#lever').remove(); document.querySelector('#heros h1').textContent = 'Shorty ne trouve pas ses fichiers';

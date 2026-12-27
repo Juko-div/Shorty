@@ -62,7 +62,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 - [x] Étape 0 : fenêtre ouverte en moins de 3 s, défilement de la galerie à 50 images par seconde au moins, mémoire totale mesurée et annoncée (processus WebView2 et Python compris). Trois essais, PC au repos.
 - [ ] Étape 0 : la même phrase dans le même style, image de l'application et image rendue par Shorty côte à côte, jugées identiques par l'utilisateur.
 - [x] Étape 1 : le nombre de clips affichés est égal au nombre de clips trouvés sur le disque par un test.
-- [ ] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
+- [x] Étape 2 : un style ajouté dans `tools/caption_styles/` apparaît dans l'application sans autre changement.
 - [x] Étape 3, sécurité : une commande hors de Shorty est bloquée et demande l'accord.
 - [ ] Étape 3 : une vraie campagne lancée depuis le chat donne des clips visibles dans la galerie.
 - [x] Étape 4 : un titre corrigé en parlant, l'ancienne version toujours présente.
@@ -71,7 +71,7 @@ Chaque étape est montrée à l'utilisateur avant la suivante. L'application vit
 
 ## Non vérifié à ce jour
 
-- L'étape 1 est faite, l'utilisateur ne l'a pas encore jugée.
+- Les étapes 1 et 2 sont faites, l'utilisateur ne les a pas encore jugées.
 
 - Une campagne complète lancée depuis le chat, et une vidéo source jointe puis vraiment montée par l'IA.
 - En parlant, seul un changement de titre a été essayé.
@@ -97,7 +97,7 @@ Une fenêtre Tauri 2.13.1 affiche la galerie de la maquette et de vrais sous-tit
 **Limites connues**
 
 - Une lettre absente de la police du style vient d'une police de secours différente de celle de FFmpeg. Cela ne concerne qu'Escalier, avec les accents.
-- L'aperçu ne sait pas où est la personne sur l'image de fond : certains styles passent sur le visage, alors que le rendu les déplace. À faire à l'étape 2.
+- L'aperçu ne sait pas où est la personne sur l'image de fond : certains styles passent sur le visage, alors que le rendu les déplace. Réglé à l'étape 2.
 - Les clips, les couleurs, les cadres et les sons viennent encore de la maquette. L'étape 1 puis l'étape 2 les remplacent.
 
 **Remarques de l'utilisateur, le 25 décembre 2026** : trop de mémoire, fond sombre à revoir, menu sans structure, bouton pour un nouveau montage, barre rouge des sons à remplacer, galerie à jour toute seule. Tout est repris à l'étape 1.
@@ -178,3 +178,37 @@ Demandé par l'utilisateur le 26 décembre 2026 : regarder les vidéos sources d
 Un essai de chaque. Claude était lent ce jour-là : 34 s pour répondre un mot, contre 5,8 s la veille. La cause n'est pas établie. Un premier essai avec Claude a été coupé en plein rendu par la limite de temps du script.
 
 **Défaut trouvé et corrigé** : le fichier provisoire d'un rendu en cours apparaissait dans la galerie comme un clip.
+
+### Étape 2, le 27 décembre 2026
+
+Repris à la demande de l'utilisateur. L'interface ne lit plus rien de la maquette : la liste et les aperçus de chaque page viennent de Shorty.
+
+| Page | Contenu | Aperçu |
+|---|---|---|
+| Sous-titres | 11 styles | Le vrai fichier ASS, sur trois images prises dans les vidéos de l'utilisateur. Le texte évite la personne, avec la même analyse que le rendu |
+| Polices | 23 familles, 56 graisses | La phrase tapée |
+| Couleurs | 3 ambiances et 9 tables | Avant et après, calculé par le moteur. Une table illisible est montrée sans pouvoir être choisie |
+| Cadres | 15 fenêtres | Dessinés par le moteur sur la même image |
+| Sons | 33 | Leur forme, et l'instant qui tombe sur le mot |
+| Musique | 69 titres, classés par les usages de `Catalogue.csv` | Leur forme |
+
+**Une ressource ajoutée apparaît seule** : Duo, ajouté au moteur par un autre chantier, s'affiche sans qu'aucun fichier de l'interface le cite. `tests/test_app_service.py` le vérifie pour un style, un cadre et une ambiance, et compare les sons à la liste du moteur. Un nom sans traduction s'affiche tel que Shorty l'écrit.
+
+**Vers le chat** : « Utiliser » transmet le nom exact attendu par Shorty, par exemple `{"lut":"input/luts/iwltbap/C-9730-STD.cube","lut_strength":0.6}`. Lu dans le message préparé, pour un style, deux couleurs, un cadre, un son et une musique. Un montage demandé à l'IA avec ces choix est non vérifié.
+
+| Mesure, application compilée, un essai | Résultat |
+|---|---|
+| Défilement de Polices, Cadres, Sons, Musique, Sous-titres | 59 à 60 images par seconde, passages de 2 s |
+| Départ d'un premier son | 0,36 s |
+| Mémoire propre : galerie, puis les six pages, puis galerie | 256, 460 au plus, puis 380 Mo |
+| Première ouverture, sans aucun aperçu gardé | Couleurs complètes 14 s après l'arrivée sur la page, 12 cadres sur 15 en 26 s. Ensuite ils sont gardés dans `temp/app` |
+
+Photos de chaque page à 1360 × 720 en clair et 720 × 500 en sombre, sans erreur.
+
+**Défauts trouvés et corrigés** : Python prenait 258 Mo à cause d'un tampon de calcul par cœur, 33 Mo maintenant. Les 69 musiques faisaient attendre les cadres et les couleurs : la page ouverte passe maintenant devant.
+
+**Limites connues**
+
+- Shorty ne sait pas poser une musique sur un clip. L'IA a pour consigne de le dire. Une police choisie ne sert qu'au titre.
+- « Cadres » montre les 15 fenêtres, pas les formats complets comme l'écran partagé.
+- La table « orange_teal » de la maquette n'est plus montrée : elle est dans un dossier d'essai de `output/`, pas dans les ressources.

@@ -36,14 +36,14 @@ function copier(a) {
 }
 
 /* Même forme que la maquette : repos(), restart(), isActive(), kill(). */
-window.composer = (scene, style, phrase, fort) => {
+window.composer = (scene, style, phrase, fort, fond) => {
   const a = { toile: document.createElement('canvas'), ass: null, polices: [], w: scene.clientWidth, h: scene.clientHeight, duree: 0, mort: false, joue: false };
   a.toile.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; scene.replaceChildren(a.toile);
   const dernier = fort >= phrase.trim().split(/\s+/).length - 1;
   const calme = Math.max(0, fort) * PAS + (dernier ? 0.5 : PAS - 0.02); // Le mot fort est dit, sa phrase est encore là.
   const fixe = () => tour(async () => { if (a.mort || a.joue || !a.ass) return; await poser(a, calme); await image(); await image(); if (!a.mort) copier(a); });
   restent++; // Tous les aperçus d'abord, les animations ensuite.
-  a.pret = moteur({ demande: 'captions', style: style.id, text: phrase, strong: fort < 0 ? [] : [fort] }).then(r => tour(async () => {
+  a.pret = moteur({ demande: 'captions', style: style.id, text: phrase, strong: fort < 0 ? [] : [fort], scene: fond }).then(r => tour(async () => {
     if (a.mort) return; a.polices = r.fonts; a.ass = r.ass; a.duree = fin(r.ass) - 0.02;
   })).then(fixe, e => { if (!a.mort) scene.textContent = String(e); }).finally(() => restent--);
   return {

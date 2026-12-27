@@ -81,6 +81,9 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 .entete{position:sticky;top:0;z-index:4;display:flex;align-items:baseline;gap:12px;padding:16px 36px 14px;margin:0 -36px;opacity:0;background:var(--fond)}
 .entete h2{font-size:24px;font-weight:500;letter-spacing:-.025em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entete span{color:var(--doux);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Une page qui attend Shorty le dit, sans clignoter quand la réponse est rapide. */
+.vue.attend::after{content:'Shorty prépare les aperçus…';display:block;color:var(--doux);padding:30px 0;animation:dit .2s .5s both}@keyframes dit{from{opacity:0}}
+#v-couleurs.attend::after{content:none}
 .vide{color:var(--doux);padding:30px 0}.grille .vide{grid-column:1/-1;padding:0}
 .colonnes{display:flex;gap:18px;align-items:flex-start}
 .col{flex:1 1 0;min-width:0}
@@ -170,7 +173,6 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 .fonds button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--fond),0 0 0 4px var(--encre)}
 .fonds img{width:100%;height:100%;object-fit:cover}
 .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:30px 18px}
-.style .media>img{height:112%;top:-6%}
 .scene{position:absolute;inset:0;overflow:hidden;color:#EDDFD0}
 .groupe{position:absolute;left:0;right:0;visibility:hidden;opacity:0}
 .rang{white-space:nowrap;width:max-content;margin:0 auto;line-height:1;position:relative}
@@ -192,6 +194,7 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 #v-couleurs{padding:0 0 84px}
 .etalon{position:relative;margin:24px 36px 0;border-radius:14px;height:max(190px,min(100cqh - 340px,56cqw));overflow:hidden;cursor:ew-resize;background:#000;touch-action:none}
 .etalon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+.etalon.attend::after{content:'Shorty prépare les couleurs…';position:absolute;inset:0;display:grid;place-items:center;color:#fff}.etalon.attend img:not([src]),.etalon.attend #apres,.etalon.attend .lame,.etalon.attend b{visibility:hidden}
 .lame{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#fff}
 .etalon b{position:absolute;bottom:16px;font-weight:500;color:#fff;font-size:14px;background:rgba(0,0,0,.55);border-radius:99px;padding:3px 11px}
 .etalon .g{left:20px}.etalon .d{right:20px}
@@ -242,7 +245,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;b
 .titre .util{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--plein);color:var(--surplein);opacity:0}.util svg{width:11px;height:11px}.titre:hover .util,.util:focus-visible{opacity:1}
 
 .visionneuse{position:fixed;inset:var(--barre) 0 0;z-index:30;color:#fff}
-.visionneuse[hidden]{display:none}
+.visionneuse[hidden],.titre[hidden],.rayon[hidden],.force[hidden]{display:none}
 .v-fond{position:absolute;inset:0}
 .v-media{position:absolute;border-radius:14px;overflow:hidden;background:#000;transform-origin:0 0;cursor:pointer}
 .v-media>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
