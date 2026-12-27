@@ -20,7 +20,7 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 11 | B-roll et motion graphics | À écrire dans sa fiche | À faire |
 | 12 | [Contenu : accroche, rétention, règles de campagne](chantiers/12-contenu-et-retention.md) | Les clips d'une vraie campagne, relus et validés par l'utilisateur | À faire |
 | 13 | [L'application Shorty](chantiers/13-application.md) | Une vraie campagne faite depuis l'application | À faire |
-| 15 | [Publier une campagne et récupérer les liens](chantiers/15-publication.md) | Une vraie campagne programmée et ses liens relevés | À valider |
+| 15 | [Publier une campagne et récupérer les liens](chantiers/15-publication.md) | Une vraie campagne programmée et ses liens relevés | En cours |
 
 Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 

@@ -1,6 +1,6 @@
 # Chantier 15 · Publier une campagne et récupérer les liens
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 27 décembre 2026.
 
 ## But
 
