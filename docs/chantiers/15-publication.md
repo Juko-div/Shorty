@@ -85,7 +85,7 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 ## Preuve attendue
 
-- [ ] Étape 0 : un clip local envoyé par commande, publié en privé, son état relu.
+- [x] Étape 0 : un clip local envoyé par commande, publié en privé, son état relu.
 - [ ] Des tests pour chaque refus de `publish check`, sans appeler Schedchie.
 - [ ] Un test coupe l'envoi au milieu d'un lot : la reprise ne crée aucun doublon.
 - [ ] Un plan modifié après l'accord est refusé.
@@ -100,4 +100,29 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 ## Résultats
 
-À remplir.
+### Étape 0 · Essai de l'envoi, 27 décembre 2026
+
+Un seul essai, avec le clip Caylus 19 (15,7 Mo, 17 s), sur la chaîne YouTube `quantumclip`, outil `schedchie` 0.1.1.
+
+| Vérifié | Résultat |
+|---|---|
+| `schedchie upload` | Fichier local accepté en 72 s, sans lien public |
+| `schedchie schedule-post` | Programmé pour 14:24 UTC, visibilité privée |
+| Publication | En ligne à 14:25 UTC, 1 réussite, 0 échec |
+| Vidéo privée | Un visiteur sans compte voit « Private video » |
+| Lien | Rendu par `list-live-posts`, avec le numéro du post Schedchie |
+
+Ce que les étapes suivantes doivent en retenir :
+
+- `get-post` donne l'état et l'identifiant de la vidéo, mais pas le lien. `publish links` lit donc aussi `list-live-posts`, après une demande de mise à jour du compte.
+- Cette version de l'outil n'affiche pas d'option de publication immédiate. Un post se programme quelques minutes à l'avance.
+- La relecture YouTube faite par Schedchie a échoué sans donner de raison, alors que la vidéo est bien en ligne. Cette étape ne prouve ni un échec ni une réussite.
+- Sans consigne, Schedchie range la vidéo dans la catégorie YouTube 22 et la déclare « pas pour les enfants ».
+
+Partenariat rémunéré :
+
+| Plateforme | Réglage dans Schedchie |
+|---|---|
+| TikTok | Oui d'après sa documentation : `tiktok_commercial_content_disclosure`, avec `tiktok_brand_content_toggle` ou `tiktok_brand_organic_toggle`. **Non vérifié**, aucun compte TikTok relié. TikTok refuse un post de marque privé |
+| Instagram | Aucun trouvé : à régler à la main |
+| YouTube | Aucun trouvé : à régler à la main |
