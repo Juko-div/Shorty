@@ -10,7 +10,7 @@ const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 const SHELL_CONNU = /^"?c:\\+(?:program files\\+powershell\\+7\\+pwsh|windows\\+system32\\+windowspowershell\\+v1\.0\\+powershell)\.exe"?(?: -NoProfile)? -Command (['"])((?:(?!\1)[^])*)\1$/i;
 window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return m ? m[2] : String(c); };
 window.direCommande = c => { const m = sansShell(c).trim().match(/^[^;&|<>`$(){}\r\n]*shorty\.py["']?\s+([^;&|<>`$(){}\r\n]+)$/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
-/* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, et tout mot absent d'ici se demandent. */
+/* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, « publish », qui sert à publier, et tout mot absent d'ici se demandent. */
 const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list podcast-studio prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
 /* Une seule commande de Shorty, sans rien accroché derrière. */
 window.commandeShorty = (c, dossier) => {

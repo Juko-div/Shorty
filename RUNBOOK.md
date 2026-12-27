@@ -274,6 +274,18 @@ Pour une demande comme « publie la première moitié sur TikTok, l’autre sur 
 
 Montre ensuite à l’utilisateur le calendrier complet, les textes corrigés avec avant et après, les questions et les règles absentes du profil. Reporte ses réponses en redonnant le plan au sous-agent. Une règle s’ajoute au profil seulement après son accord.
 
+Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedchie :
+
+```powershell
+& $shortyPython shorty.py publish check campaigns/ID/publications/DATE-SUJET/plan.json
+```
+
+- `ready` vaut `true` quand rien n’empêche l’envoi. Sinon, `problems` donne chaque refus, sa raison et les posts touchés, et la commande sort avec le code 1.
+- Sont refusés : fichier absent, compte manquant, plateforme non autorisée par le plan ou par le profil, mention ou hashtag manquant ou mal placé, texte trop long, date passée, clip déjà envoyé sur ce compte, règle non jugée et question bloquante sans réponse.
+- `reminders` ne bloque pas : questions facultatives et hashtags du profil absents d’un post.
+- Le contrôle connaît les posts envoyés par Shorty pour cette campagne, pas ceux publiés ailleurs. Le sous-agent les cherche dans Schedchie.
+- Il ne vérifie la place d’une mention que si le plan la décrit dans `check`. Il ne juge ni l’image, ni le son, ni le ton.
+
 Shorty n’envoie pas encore ce plan à Schedchie : voir le [chantier 15](docs/chantiers/15-publication.md).
 
 ## Trouver l’outil adapté
@@ -286,6 +298,7 @@ Shorty n’envoie pas encore ce plan à Schedchie : voir le [chantier 15](docs/c
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
 | Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, `sounds`, [styles/](styles/) et `formats_spec.json` |
 | Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
+| Contrôler un plan de publication | `shorty.py publish check` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
 | Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |
 | Lire les contrats et résoudre un blocage | [Architecture](docs/ARCHITECTURE.md) et [Dépannage](TROUBLESHOOTING.md) |

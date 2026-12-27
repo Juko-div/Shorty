@@ -104,7 +104,7 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 ## Preuve attendue
 
 - [x] Étape 0 : un clip local envoyé par commande, publié en privé, son état relu.
-- [ ] Des tests pour chaque refus de `publish check`, sans appeler Schedchie.
+- [x] Des tests pour chaque refus de `publish check`, sans appeler Schedchie.
 - [ ] Un test coupe l'envoi au milieu d'un lot : la reprise ne crée aucun doublon.
 - [ ] Un plan modifié après l'accord est refusé.
 - [x] Sur les 20 clips Caylus, le sous-agent répartit « première moitié TikTok, l'autre Instagram » : 10 et 10, sans oubli.
@@ -166,3 +166,32 @@ Trouvé pendant les essais, à trancher par l'utilisateur :
 - Le brief Caylus exige des comptes de jeu ou de pop culture. `quantumclip` se présente comme une chaîne de podcasts, `9thasteroid` n'a aucun post, et `32tokens` publie surtout des podcasts.
 - Le brief Caylus contient des règles absentes du profil : un seul compte par plateforme pour un clip, mention en première ligne, premier hashtag imposé, 0,6 % d'engagement minimum.
 - Dans le profil Greg Lav, les pages YouTube `@theicedcoffehour` et `@GregLavI` n'existent pas (erreur 404, vérifié le 27 décembre 2026). Le profil impose aussi sept hashtags, alors qu'Instagram en accepte cinq.
+
+### Étapes 2 et 3 · Plan et contrôle, 27 décembre 2026
+
+Le code est dans `tools/publication.py`, la commande dans `tools/commands/publish.py`. `shorty.py publish check PLAN.json` répond en JSON, n'envoie rien et n'appelle pas Schedchie.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests | 28 tests dans `tests/test_publication.py`, réussis |
+| Les tests servent-ils ? | Chaque refus neutralisé tour à tour, 35 essais : au moins un test échoue à chaque fois |
+| Plan de l'essai D, tel quel | Refusé pour ses trois questions sans réponse, et rien d'autre |
+| Essais A, B et D, complétés dans une copie avec des comptes et sans question bloquante | Acceptés : 20, 5 et 5 posts |
+| Essai B avec ses trois fautes remises | Les trois sont refusées, sur les bons posts |
+| Essai C, Greg Lav | Refusé : sept hashtags sur Instagram, qui en accepte cinq |
+
+Ajouté aux refus prévus, car un tel plan ne peut pas partir : compte manquant, question bloquante sans réponse, règle non jugée, titre YouTube invalide, mention d'une autre plateforme, visibilité impossible, fichier mal formé.
+
+À savoir :
+
+- Le contrôle compare aussi le plan au profil de la campagne : plateformes, mentions et hashtags obligatoires. Un oubli du sous-agent ne passe donc pas, sauf si la règle manque aussi dans le profil.
+- La place d'une mention n'est vérifiée que si le plan la décrit.
+- Le registre `campaigns/<id>/publications/registry.json` est déjà lu pour les doublons. L'étape 4 l'écrira. Un registre illisible bloque le plan.
+- Les plans des essais A, B et C datent d'avant le contrat final. Ils sont refusés tels quels : le champ `blocking` manque.
+- Le contrat du sous-agent a gagné le champ `answer` et l'usage de `publish check`. **Non rejoué** avec un agent neuf.
+
+**Accord dans l'application**, décidé par l'utilisateur le 27 décembre 2026 : toute commande `publish` demande son accord, comme `clean`, avec Claude et avec ChatGPT. Avant, Claude aurait pu lancer un envoi sans demander. Le simple contrôle demande donc aussi un clic.
+
+- Tests : `tests/test_app_chat.py` vérifie les deux listes de droits, et quatorze façons d'écrire `publish` avec ChatGPT.
+- Essai réel avec Claude Code 2.1.355 et les droits de l'application : onze commandes, une fois chacune. Les neuf qui atteignent `publish` ont demandé l'accord. `formats` est passé sans demander, et `-- publish` a été refusé par Shorty.
+- Les droits sont inclus dans le programme : une application déjà construite garde les anciens jusqu'à sa prochaine construction.

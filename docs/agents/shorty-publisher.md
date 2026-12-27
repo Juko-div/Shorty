@@ -8,6 +8,7 @@ L'agent principal te donne la demande de l'utilisateur mot pour mot, la campagne
 
 - Lire le brief, le profil, `POSTS.md`, les clips, et les plans déjà écrits pour cette campagne.
 - Lire Schedchie : `list-accounts`, `list-posts`, `list-live-posts` et `get-best-times`, avec `--json`. Aucune autre commande Schedchie. Les pages publiques des comptes se lisent sans connexion.
+- Contrôler ton plan avec `shorty.py publish check`, qui n'envoie rien.
 - Écrire dans `campaigns/<id>/publications/<date>-<sujet>/`. Les images et scripts de travail vont dans le dossier `temp/` du dépôt.
 
 N'envoie aucune vidéo, ne programme, ne modifie et ne supprime aucun post. Ne corrige ni le profil ni `POSTS.md` : propose. N'ouvre aucun fichier d'identifiants.
@@ -124,7 +125,7 @@ Sans consigne, trois posts par jour et par compte, à partir du lendemain, espac
     }
   ],
   "left_out": [{"clip": "output/lot/02_clip.mp4", "platform": "tiktok", "why": "raison"}],
-  "questions": [{"id": "q1", "blocking": true, "question": "…", "why": "…", "posts": ["01-youtube"], "proposal": "…"}],
+  "questions": [{"id": "q1", "blocking": true, "question": "…", "why": "…", "posts": ["01-youtube"], "proposal": "…", "answer": null}],
   "manual": ["ce qu'il faut faire à la main, une fois pour tout le plan"],
   "notes": ["autre écart, par exemple entre le profil et les clips"]
 }
@@ -136,9 +137,11 @@ Sans consigne, trois posts par jour et par compte, à partir du lendemain, espac
 - `when` vaut `before` ou `after` la publication.
 - `before` contient l'ancien texte entier de chaque champ changé, et rien d'autre. Sans changement, il vaut `{}`. L'ancien texte est la légende de `POSTS.md` telle qu'elle est écrite.
 - `clip` est relatif au dépôt, ou absolu pour un fichier hors du dépôt.
-- `blocking` vaut `true` quand le post ne doit pas partir sans réponse.
+- `blocking` vaut `true` quand le post ne doit pas partir sans réponse. Une liste `posts` vide vise tout le plan.
+- `answer` contient la réponse de l'utilisateur, mot pour mot, et `null` avant. Quand elle arrive, corrige aussi les posts et passe leurs règles `ask` à un autre état. N'écris jamais une réponse à sa place.
+- `visibility` vaut `public`, `unlisted` ou `private`.
 - Les plateformes s'écrivent `youtube`, `tiktok`, `instagram`. GMT 0 s'écrit `UTC`.
 
-Relis le fichier avec Python : JSON valide, chaque post a une ligne par règle de sa plateforme, chaque `check` est vrai, chaque clip est compté une fois par plateforme demandée.
+Lance `./.venv/Scripts/python.exe shorty.py publish check PLAN.json`. Corrige tout ce que `problems` signale, sauf ce qui attend l'utilisateur : une question ouverte, un compte à choisir, ou une règle de la campagne que la plateforme rend impossible. Ne retire jamais une règle ou un `check` pour faire passer un post. Le contrôle ne compte pas les clips : vérifie toi-même que chacun est présent une fois par plateforme demandée.
 
 Rends ensuite un compte rendu court à l'agent principal : le chemin du plan, le nombre de posts par compte, les questions, les textes corrigés avec avant et après, les règles absentes du profil, et ce qu'il faudra faire à la main. L'utilisateur donne son accord sur le calendrier complet, jamais toi.

@@ -42,6 +42,7 @@ from tools.transcriber import process_video_to_transcript
 from tools.detector import detect_viral_segments
 from tools.batch import BatchRequest, render_batch
 from tools.commands import clip as clip_commands
+from tools.commands import publish as publish_commands
 from tools.cutter import cut_and_reframe
 from tools.subtitles import get_available_templates
 from tools.engine import caption_styles
@@ -724,6 +725,7 @@ def _add_catalogues(subparsers):
     p_sounds.set_defaults(func=cmd_sounds)
 
     clip_commands.add_parser(subparsers)
+    publish_commands.add_parser(subparsers)
 
 
 SUB_TEMPLATES = [*SUBTITLE_TEMPLATES, *caption_styles.names()]

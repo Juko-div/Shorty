@@ -37,8 +37,11 @@ ASKED = [
     SHELL + "'Remove-Item output' './.venv/Scripts/python.exe -B shorty.py list'",
     "./.venv/Scripts/python.exe\n-B shorty.py list",
 ]
-# Other ways to write « clean », which deletes files.
+# These always need the person's agreement: one deletes files, the other publishes posts.
+AGREED = {"clean", "publish"}
+# Other ways to write « clean », and the same ones for « publish ».
 CLEANS = ["clean", " clean", "clean --all", '"clean"', "'clean'", "cl''ean", 'cl""ean', "\u2018clean\u2019", "-- clean", "--version clean", "CLEAN", "clean-all"]
+PUBLISHES = [c.replace("clean", "publish").replace("CLEAN", "PUBLISH").replace("cl", "pub").replace("ean", "lish") for c in CLEANS] + ["publish check plan.json", "publish send plan.json"]
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
@@ -58,15 +61,21 @@ class ChatRightsTests(unittest.TestCase):
         self.assertEqual(self.decide([[c, home] for c in ALLOWED]), [True] * len(ALLOWED))
         self.assertEqual(self.decide([[c, home] for c in ASKED]), [False] * len(ASKED))
 
-    def test_deleting_files_is_asked_however_it_is_written(self):
-        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}", r"C:\Shorty"] for c in CLEANS]
-        cases += [[f"{SHELL}'./.venv/Scripts/python.exe -B shorty.py {c}'", r"C:\Shorty"] for c in CLEANS if "'" not in c]
+    def test_deleting_and_publishing_are_asked_however_they_are_written(self):
+        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}", r"C:\Shorty"] for c in CLEANS + PUBLISHES]
+        cases += [[f"{SHELL}'./.venv/Scripts/python.exe -B shorty.py {c}'", r"C:\Shorty"] for c in CLEANS + PUBLISHES if "'" not in c]
         self.assertEqual([c for (c, _), alone in zip(cases, self.decide(cases)) if alone], [])
 
     def test_every_other_command_of_shorty_runs_without_asking(self):
         commands = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)).choices
-        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}{end}", r"C:\Shorty"] for c in commands if c != "clean" for end in ("", " x")]
+        cases = [[f"./.venv/Scripts/python.exe -B shorty.py {c}{end}", r"C:\Shorty"] for c in commands if c not in AGREED for end in ("", " x")]
         self.assertEqual([c for (c, _), alone in zip(cases, self.decide(cases)) if not alone], [])
+
+    def test_claude_asks_too_in_each_way_it_can_run_shorty(self):
+        rights = json.loads((ROOT / "app/src-tauri/src/droits.json").read_text(encoding="utf-8"))["permissions"]
+        ways = [rule.removesuffix("*)") for rule in rights["allow"] if rule.endswith("shorty.py *)")]
+        self.assertEqual(len(ways), 3)
+        self.assertEqual(set(rights["ask"]), {f"{way}{command}*)" for way in ways for command in AGREED})
 
     def test_a_request_shows_the_whole_command(self):
         hidden = "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'"
