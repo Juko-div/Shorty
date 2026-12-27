@@ -1,10 +1,10 @@
 /* Les vidéos à monter : celles de input, de experiments/inputs et des dossiers de campagne. */
-let SOURCES = [], dossier = 'Toutes', essaisSources = 0, relireSources;
-const TOUTES = 'Toutes', enSource = s => {
+let SOURCES = [], dossier = T('All'), essaisSources = 0, relireSources;
+const TOUTES = T('All'), enSource = s => {
   const v = { titre: s.title, chemin: s.file, date: s.date, duree: s.duration, taille: s.size, octets: s.bytes, teinte: s.tint, legende: '', vignette: s.picture && adresse(s.picture), video: `${adresse(s.file)}?t=${Math.round(s.date)}` };
-  return { id: s.id, source: true, campagne: s.folder ? s.folder.replace(/_/g, ' ').replace(/^./, l => l.toUpperCase()) : s.trial ? 'Essais' : 'Vidéos', versions: [v], ...v };
+  return { id: s.id, source: true, campagne: s.folder ? s.folder.replace(/_/g, ' ').replace(/^./, l => l.toUpperCase()) : T(s.trial ? 'Tests' : 'Videos'), versions: [v], ...v };
 };
-const poids = o => o >= 1e9 ? `${(o / 1e9).toFixed(1).replace('.', ',')} Go` : `${Math.max(1, Math.round(o / 1e6))} Mo`;
+const poids = o => o >= 1e9 ? `${virgule((o / 1e9).toFixed(1))} ${LANGUE === 'fr' ? 'Go' : 'GB'}` : `${Math.max(1, Math.round(o / 1e6))} ${LANGUE === 'fr' ? 'Mo' : 'MB'}`;
 /* Une source garde sa forme : chaque rangée se remplit, les images d'une rangée ont la même hauteur. */
 function poserSources() {
   const noms = [...new Set(SOURCES.map(s => s.campagne))]; if (!noms.includes(dossier)) dossier = TOUTES;
@@ -19,10 +19,10 @@ function poserSources() {
   }));
 }
 async function lireSources(annoncer) {
-  clearTimeout(relireSources); let l; try { l = (await moteur({ demande: 'sources' })).map(enSource); } catch (e) { return annonce(String(e)); }
+  clearTimeout(relireSources); let l; try { l = (await moteur({ demande: 'sources' })).map(enSource); } catch (e) { return annonce(enClair(e)); }
   const connues = new Set(SOURCES.map(s => s.id)), neuves = l.filter(s => !connues.has(s.id));
   if (JSON.stringify(l) !== JSON.stringify(SOURCES)) { SOURCES = l; poserSources(); curseur(true); }
-  if (annoncer === true && neuves.length) annonce(neuves.length > 1 ? `${neuves.length} nouvelles vidéos sources` : `Nouvelle vidéo source : ${neuves[0].titre}`);
+  if (annoncer === true && neuves.length) annonce(neuves.length > 1 ? T('{n} new source videos', { n: neuves.length }) : T('New source video: {name}', { name: neuves[0].titre }));
   if (l.some(s => !s.vignette) && essaisSources++ < 20) relireSources = setTimeout(lireSources, 1500); else essaisSources = 0;
 }
 window.__TAURI__.event.listen('sources', () => { essaisSources = 0; lireSources(true); });

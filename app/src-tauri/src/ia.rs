@@ -70,12 +70,12 @@ pub async fn ia_ouvrir(app: AppHandle, etat: State<'_, Ias>, cle: String, ia: St
     let (nom, clair) = match ia.as_str() {
         "claude" => ("claude", "Claude Code"),
         "chatgpt" => ("codex", "Codex"),
-        _ => return Err("IA inconnue".into()),
+        _ => return Err("Unknown AI".into()),
     };
     if reprise.as_deref().is_some_and(|r| r.len() > 64 || !r.chars().all(|c| c.is_ascii_hexdigit() || c == '-')) {
-        return Err("Conversation illisible".into());
+        return Err("Unreadable conversation".into());
     }
-    let mut commande = Command::new(trouver(nom).ok_or(format!("{clair} n'est pas installé sur ce PC"))?);
+    let mut commande = Command::new(trouver(nom).ok_or(format!("{clair} is not installed on this PC"))?);
     if nom == "claude" {
         commande.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
         commande.args(["--permission-prompt-tool", "stdio", "--permission-mode", "default", "--setting-sources", "project", "--strict-mcp-config"]);
@@ -96,10 +96,10 @@ pub async fn ia_ouvrir(app: AppHandle, etat: State<'_, Ias>, cle: String, ia: St
     }
     std::os::windows::process::CommandExt::creation_flags(&mut commande, SANS_FENETRE);
     commande.current_dir(&maison).env("PYTHONUTF8", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut processus = commande.spawn().map_err(|e| format!("{clair} ne démarre pas : {e}"))?;
-    let entree = processus.stdin.take().ok_or("Entrée absente")?;
-    let sortie = processus.stdout.take().ok_or("Sortie absente")?;
-    let erreurs = processus.stderr.take().ok_or("Erreurs absentes")?;
+    let mut processus = commande.spawn().map_err(|e| format!("{clair} does not start: {e}"))?;
+    let entree = processus.stdin.take().ok_or("Missing input")?;
+    let sortie = processus.stdout.take().ok_or("Missing output")?;
+    let erreurs = processus.stderr.take().ok_or("Missing errors")?;
     let pid = processus.id();
     if let Some(avant) = etat.place().insert(cle.clone(), Ouverte { pid, entree }) {
         arreter(avant.pid);
@@ -135,8 +135,8 @@ pub async fn ia_ouvrir(app: AppHandle, etat: State<'_, Ias>, cle: String, ia: St
 #[tauri::command]
 pub async fn ia_ecrire(etat: State<'_, Ias>, cle: String, message: Value) -> Result<(), String> {
     let mut place = etat.place();
-    let ia = place.get_mut(&cle).ok_or("La conversation est fermée")?;
-    writeln!(ia.entree, "{message}").and_then(|_| ia.entree.flush()).map_err(|_| "L'IA s'est arrêtée".to_string())
+    let ia = place.get_mut(&cle).ok_or("The conversation is closed")?;
+    writeln!(ia.entree, "{message}").and_then(|_| ia.entree.flush()).map_err(|_| "The AI has stopped".to_string())
 }
 
 /// Ferme une conversation. `net` arrête aussi ce qu'elle est en train de faire.

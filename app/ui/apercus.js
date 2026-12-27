@@ -45,7 +45,7 @@ window.composer = (scene, style, phrase, fort, fond) => {
   restent++; // Tous les aperçus d'abord, les animations ensuite.
   a.pret = moteur({ demande: 'captions', style: style.id, text: phrase, strong: fort < 0 ? [] : [fort], scene: fond }).then(r => tour(async () => {
     if (a.mort) return; a.polices = r.fonts; a.ass = r.ass; a.duree = fin(r.ass) - 0.02;
-  })).then(fixe, e => { if (!a.mort) scene.textContent = String(e); }).finally(() => restent--);
+  })).then(fixe, e => { if (!a.mort) scene.textContent = enClair(e); }).finally(() => restent--);
   return {
     pret: a.pret, stop() { a.joue = false; }, repos() { a.joue = false; fixe(); }, isActive: () => a.joue, kill() { a.mort = true; a.joue = false; },
     restart() {
@@ -57,6 +57,5 @@ window.composer = (scene, style, phrase, fort, fond) => {
 /* Loin de la page, le moteur de dessin est fermé. Les cartes gardent leur dernière image, et il revient à la demande. */
 let depart;
 window.libererApercus = () => { clearTimeout(depart); depart = setTimeout(() => tour(async () => { if (etat.vue === 'soustitres' || !dessin) return; await dessin.destroy(); cadre.remove(); dessin = piste = null; chargees = new Set(); alleger(); }), 600); };
-const NOMS = { cinema: 'Cinéma', cotes: 'Côtés' };
 let liste;
-window.stylesDeShorty = () => (liste ??= moteur({ demande: 'styles' }).then(l => l.map(s => ({ id: s.name, nom: NOMS[s.name] || s.name[0].toUpperCase() + s.name.slice(1), quoi: s.description })), e => { liste = null; throw e; }));
+window.stylesDeShorty = () => (liste ??= moteur({ demande: 'styles' }).then(l => l.map(s => ({ id: s.name, nom: NOMS_STYLES[s.name] || s.name[0].toUpperCase() + s.name.slice(1), quoi: STYLES_DITS[s.name] || s.description })), e => { liste = null; throw e; }));

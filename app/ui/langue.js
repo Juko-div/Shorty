@@ -1,0 +1,69 @@
+/* Les réglages gardés et la langue. Le code parle anglais, ce fichier donne le français.
+   T('{n} more', { n: 3 }) remplit les trous. Un texte absent d'ici reste en anglais : tests/test_app_chat.py le signale. */
+const reglages = (() => { try { return JSON.parse(localStorage.shorty || '{}'); } catch { return {}; } })();
+/* Au départ : anglais, sombre, sans animation. Un réglage d'avant le choix de la langue est remis à ces valeurs, une seule fois. */
+if (!reglages.langue) { Object.assign(reglages, { langue: 'en', theme: 'sombre' }); delete reglages.calme; try { localStorage.shorty = JSON.stringify(reglages); } catch {} }
+window.LANGUE = reglages.langue === 'fr' ? 'fr' : 'en';
+
+window.FRANCAIS = {
+  /* Fenêtre et menu */
+  'Menu': 'Menu', 'Menu (Ctrl B)': 'Menu (Ctrl B)', 'Minimize': 'Réduire', 'Maximize': 'Agrandir', 'Close': 'Fermer', 'Navigation': 'Navigation',
+  'New edit': 'Nouveau montage', 'Clips': 'Sorties', 'Library': 'Ressources', 'Edits': 'Montages', 'Source videos': 'Vidéos sources', 'Captions': 'Sous-titres', 'Fonts': 'Polices', 'Colors': 'Couleurs', 'Frames': 'Cadres', 'Sounds': 'Sons', 'Music': 'Musique',
+  '{n} more': '{n} de plus', 'Dark': 'Sombre', 'Light': 'Clair', 'Switch to light': 'Passer en clair', 'Switch to dark': 'Passer en sombre', 'Settings': 'Réglages',
+  /* Réglages */
+  'Language': 'Langue', 'Animations': 'Animations', 'Off': 'Non', 'On': 'Oui', 'Off is lighter for this PC.': 'Sans animation, l’app est plus légère pour ce PC.', 'An edit is running. Change this once it is done.': 'Un montage est en cours. Change ce réglage quand il sera fini.',
+  /* Accueil et boîte */
+  'Home': 'Accueil', 'What are we editing?': 'On monte quoi\u00a0?', 'Message': 'Message', 'Attach a video': 'Joindre une vidéo', 'AI': 'IA', 'Send': 'Envoyer', 'Stop': 'Arrêter', 'Start a new edit instead': 'Plutôt un nouveau montage',
+  'Drop a video, paste a link or describe the edit': 'Dépose une vidéo, colle un lien ou décris le montage', 'Ask Shorty': 'Demander à Shorty', 'Reply': 'Répondre', 'In “{name}”': 'Dans « {name} »',
+  'What should change in these clips?': 'Que changer sur ces clips ?', 'What should change in this clip?': 'Que changer sur ce clip ?', 'What should we do with these videos?': 'Que faire de ces vidéos ?', 'What should we do with this video?': 'Que faire de cette vidéo ?',
+  'Version {n}': 'Version {n}', 'Original': 'Original', 'Already in the box': 'Déjà dans la boîte', 'Remove {name}': 'Retirer {name}', 'Attach a video or a brief': 'Joindre une vidéo ou un brief', 'Videos and documents': 'Vidéos et documents',
+  /* Clips et sources */
+  'Rendered clips': 'Clips rendus', 'All clips': 'Tous les clips', 'Tests': 'Essais', 'Videos': 'Vidéos', 'All': 'Tout', 'Other': 'Autres', 'Add': 'Ajouter', 'Add {name} to the chat': 'Ajouter {name} au chat', 'Not readable yet': 'Pas encore lisible', 'Folder': 'Dossier',
+  'No clips here yet. The next one Shorty renders will show up on its own.': 'Aucun clip ici pour le moment. Le prochain rendu de Shorty apparaîtra tout seul.',
+  'No videos yet. The ones Shorty downloads, or that you put in its input folder, show up here.': 'Aucune vidéo pour le moment. Celles que Shorty télécharge, ou que tu mets dans son dossier input, apparaissent ici.',
+  '{n} new clips': '{n} nouveaux clips', 'New version: {name}': 'Nouvelle version : {name}', 'New clip: {name}': 'Nouveau clip : {name}', '{n} new source videos': '{n} nouvelles vidéos sources', 'New source video: {name}': 'Nouvelle vidéo source : {name}',
+  /* Lecture */
+  'Clip player': 'Lecture du clip', 'Campaign': 'Campagne', 'Length': 'Durée', 'Changes': 'Retouche', 'Rendered on': 'Rendu le', 'Added on': 'Ajoutée le', 'Picture': 'Image', 'File': 'Fichier', 'Versions': 'Versions', 'Unknown': 'Inconnue',
+  'Quick, the edit is saved': 'Rapide, montage gardé', 'No saved edit, needs a full redo': 'Montage absent, à refaire', 'Add to chat': 'Ajouter au chat', 'Copy caption': 'Copier la légende', 'Open folder': 'Ouvrir le dossier', 'Previous clip': 'Clip précédent', 'Next clip': 'Clip suivant',
+  'Caption copied': 'Légende copiée', 'Could not copy the caption': 'La légende n’a pas pu être copiée', 'This video does not play here, but Shorty can still edit it': 'Cette vidéo ne se lit pas ici, Shorty peut quand même la monter', '{a} of {b}': '{a} sur {b}',
+  /* Bibliothèque */
+  'Shorty is preparing the previews…': 'Shorty prépare les aperçus…', 'Shorty is preparing the colors…': 'Shorty prépare les couleurs…', 'Preview text': 'Texte des aperçus', 'Key word': 'Mot fort', 'Background picture': 'Image de fond', 'Use': 'Utiliser', 'Use {name}': 'Utiliser {name}', 'Listen to {name}': 'Écouter {name}',
+  'Nobody knew he was about to lose everything': 'Personne ne savait qu’il allait tout perdre', 'Write a sentence': 'Écris une phrase', 'Picture {n}': 'Image {n}', '{name} captions': 'Sous-titres {name}', '{name} frame': 'Cadre {name}', '{name} at {n}%': '{name} à {n} %',
+  'Original picture': 'Image d’origine', 'Picture with the color table': 'Image avec la table de couleurs', 'Before': 'Avant', 'After': 'Après', 'Strength': 'Intensité', 'Test picture': 'Image de test', 'Shorty cannot read this table': 'Shorty ne peut pas lire cette table',
+  'Sound type': 'Type de son', 'Mood': 'Usage', 'Search a title': 'Chercher un titre', 'The moment that lands on the word': 'L’instant qui tombe sur le mot', 'File not found': 'Fichier introuvable',
+  'Clicks and pops': 'Clics et pops', 'Transitions': 'Transitions', 'Impacts': 'Impacts', 'Money': 'Argent', 'Camera': 'Photo', 'Ideas and jokes': 'Idée et humour',
+  /* Conversation */
+  'Edit': 'Montage', 'Delete': 'Supprimer', 'Delete the chat {name}': 'Supprimer la conversation {name}', 'Chat deleted, the clips stay': 'Conversation supprimée, les clips restent', 'Undo': 'Annuler', '{ai} needs your OK': '{ai} demande ton accord', 'Allow': 'Autoriser', 'Decline': 'Refuser',
+  '{n} steps': '{n} étapes', 'Still working': 'Continue', '{ai} is starting': '{ai} démarre', 'Preview': 'Aperçu', 'Stopped.': 'Arrêté.', '{name}: answer ready': '{name} : réponse prête', 'Say what you want to change': 'Dis ce que tu veux changer', 'A message is already waiting': 'Un message attend déjà',
+  'Turn this into clips.': 'Fais-en des clips.', 'Keep these choices for the edit.': 'Garde ces choix pour le montage.',
+  /* Étapes de l'IA */
+  'Makes the clips': 'Fabrique les clips', 'Reads the campaign': 'Lit la campagne', 'Looks at the clip': 'Regarde le clip', 'Prepares a preview': 'Prépare un aperçu', 'Fixes the clip': 'Corrige le clip', 'Looks for the videos': 'Cherche les vidéos', 'Downloads the video': 'Télécharge la vidéo', 'Transcribes the video': 'Transcrit la vidéo',
+  'Prepares the choice of moments': 'Prépare le choix des extraits', 'Checks the clips': 'Vérifie les clips', 'Looks at the pictures': 'Regarde les images', 'Writes the caption': 'Écrit la légende', 'Looks through the styles': 'Consulte les styles', 'Cleans temporary files': 'Nettoie les fichiers temporaires', 'Uses Shorty': 'Utilise Shorty', 'Runs a command': 'Lance une commande',
+  'Reads {name}': 'Lit {name}', 'Writes {name}': 'Écrit {name}', 'Changes {name}': 'Modifie {name}', 'Looks at {name}': 'Regarde {name}', 'Uses {name}': 'Utilise {name}', 'a file': 'un fichier', 'Looks for a file': 'Cherche un fichier', 'Searches the files': 'Cherche dans les fichiers', 'Reads a web page': 'Lit une page web', 'Searches the web': 'Cherche sur le web', 'Hands over part of the work': 'Confie une partie du travail', 'Opens a guide': 'Ouvre un guide',
+  'Access to {name}': 'Accès à {name}', 'Command not given': 'Commande non communiquée', 'Changes a file outside the work folders': 'Modifie un fichier hors des dossiers de travail',
+  /* Problèmes */
+  'Shorty cannot find its files': 'Shorty ne trouve pas ses fichiers', '{problem}. Folder read: {folder}': '{problem}. Dossier lu : {folder}', '{name} not found': '{name} introuvable', 'The request failed': 'La demande a échoué', 'The program stopped without warning': 'Le programme s’est arrêté sans prévenir',
+  '{ai} is not signed in on this PC. Open a terminal, run “{command}”, sign in, then send your request again.': '{ai} n’est pas connecté sur ce PC. Ouvre un terminal, lance « {command} », connecte-toi, puis renvoie ta demande.',
+  'Your {ai} plan has reached its limit. Message received: {text}': 'La limite de ton abonnement {ai} est atteinte. Message reçu : {text}',
+  /* Ceux que l'application Rust renvoie */
+  'Unknown AI': 'IA inconnue', 'Unreadable conversation': 'Conversation illisible', '{ai} is not installed on this PC': '{ai} n’est pas installé sur ce PC', '{ai} does not start: {text}': '{ai} ne démarre pas : {text}', 'The conversation is closed': 'La conversation est fermée', 'The AI has stopped': 'L’IA s’est arrêtée',
+  'This file is gone': 'Ce fichier n’est plus là', 'This file is not a Shorty video': 'Ce fichier n’est pas une vidéo de Shorty', 'The Python engine does not start: {text}': 'Le moteur Python ne démarre pas : {text}', 'The Python engine has stopped': 'Le moteur Python s’est arrêté', 'Unreadable answer from the engine: {text}': 'Réponse illisible du moteur : {text}'
+};
+const remplir_trous = (t, v = {}) => t.replace(/\{(\w+)\}/g, (tout, nom) => nom in v ? v[nom] : tout);
+window.T = (texte, valeurs) => remplir_trous(LANGUE === 'fr' ? FRANCAIS[texte] ?? texte : texte, valeurs);
+/* Un problème arrive déjà rempli : on retrouve sa phrase pour la dire dans la bonne langue. */
+window.enClair = probleme => {
+  const t = String(probleme?.message ?? probleme); if (LANGUE !== 'fr') return t; if (FRANCAIS[t]) return FRANCAIS[t];
+  for (const modele of Object.keys(FRANCAIS).filter(m => /^(The Python|Unreadable answer|\{ai\} (is not installed|does not start))/.test(m)).sort((a, b) => b.length - a.length)) { // Le plus précis d'abord.
+    const noms = [], r = new RegExp('^' + modele.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (x, n) => { noms.push(n); return '([^]+?)'; }) + '$'), m = t.match(r); if (m) return T(modele, Object.fromEntries(noms.map((n, i) => [n, m[i + 1]])));
+  }
+  return t;
+};
+window.virgule = nombre => LANGUE === 'fr' ? String(nombre).replace('.', ',') : String(nombre);
+/* La page est écrite en anglais. En français, chaque texte et chaque nom lu à voix haute est remplacé avant que la fenêtre se montre. */
+window.traduirePage = () => {
+  const r = document.documentElement; r.lang = LANGUE; for (const [nom, t] of [['--prepare', 'Shorty is preparing the previews…'], ['--prepare-couleurs', 'Shorty is preparing the colors…']]) r.style.setProperty(nom, JSON.stringify(T(t)));
+  if (LANGUE === 'en') return; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), l = []; while (w.nextNode()) l.push(w.currentNode);
+  l.forEach(n => { const t = n.data.trim(); if (t && FRANCAIS[t]) n.data = n.data.replace(t, () => FRANCAIS[t]); });
+  document.querySelectorAll('[aria-label],[title],[placeholder],[alt]').forEach(e => ['aria-label', 'title', 'placeholder', 'alt'].forEach(a => { const t = e.getAttribute(a); if (t && FRANCAIS[t]) e.setAttribute(a, FRANCAIS[t]); }));
+};

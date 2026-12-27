@@ -38,11 +38,11 @@ const SOURCES: [&str; 3] = ["input", "experiments/inputs", "campaigns"];
 /// Montre une vidéo dans l'Explorateur. Seuls les dossiers des sorties et des sources sont acceptés.
 #[tauri::command]
 fn montrer(fichier: String) -> Result<(), String> {
-    let introuvable = |_| "Ce fichier n'est plus là".to_string();
+    let introuvable = |_| "This file is gone".to_string();
     let permis = std::iter::once("output").chain(SOURCES).filter_map(|d| maison().join(d).canonicalize().ok()).collect::<Vec<_>>();
     let clip = maison().join(fichier).canonicalize().map_err(introuvable)?;
     if !permis.iter().any(|d| clip.starts_with(d)) || !clip.is_file() {
-        return Err("Ce fichier n'est pas une vidéo de Shorty".into());
+        return Err("This file is not a Shorty video".into());
     }
     let mut explorateur = std::process::Command::new("explorer.exe");
     // L'Explorateur attend les guillemets autour du chemin seul.

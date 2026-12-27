@@ -32,9 +32,9 @@ impl Moteur {
         commande.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(&mut commande, 0x0800_0000); // Sans fenêtre noire.
-        let mut processus = commande.spawn().map_err(|e| format!("Le moteur Python ne démarre pas : {e}"))?;
-        let entree = processus.stdin.take().ok_or("Entrée du moteur absente")?;
-        let sortie = BufReader::new(processus.stdout.take().ok_or("Sortie du moteur absente")?);
+        let mut processus = commande.spawn().map_err(|e| format!("The Python engine does not start: {e}"))?;
+        let entree = processus.stdin.take().ok_or("Missing input of the engine")?;
+        let sortie = BufReader::new(processus.stdout.take().ok_or("Missing output of the engine")?);
         Ok(Ouvert { processus, entree, sortie, derniere: Instant::now() })
     }
 
@@ -55,9 +55,9 @@ impl Moteur {
                 let _ = mort.processus.kill();
                 let _ = mort.processus.wait();
             }
-            return Err("Le moteur Python s'est arrêté".into());
+            return Err("The Python engine has stopped".into());
         }
-        let mut reponse: Value = serde_json::from_str(&ligne).map_err(|e| format!("Réponse illisible du moteur : {e}"))?;
+        let mut reponse: Value = serde_json::from_str(&ligne).map_err(|e| format!("Unreadable answer from the engine: {e}"))?;
         match reponse.get("erreur").and_then(Value::as_str) {
             Some(erreur) => Err(erreur.to_owned()),
             None => Ok(reponse["resultat"].take()),

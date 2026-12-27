@@ -1,6 +1,7 @@
 """What the desktop app lets an assistant run without asking."""
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -46,7 +47,7 @@ class ChatRightsTests(unittest.TestCase):
         code = (
             "globalThis.window = globalThis; globalThis.SHORTY = { maison: 'C:\\\\Shorty' };"
             "globalThis.__TAURI__ = { event: { listen() {} }, core: {} };"
-            f"require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(ROOT / 'app/ui/ia.js'))}, 'utf8'));"
+            f"for (const f of ['langue.js', 'ia.js']) require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(ROOT / 'app/ui') + '/')} + f, 'utf8'));"
             f"console.log(JSON.stringify({json.dumps(cases)}.map(([c, d]) => {call})));"
         )
         done = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
@@ -70,7 +71,27 @@ class ChatRightsTests(unittest.TestCase):
     def test_a_request_shows_the_whole_command(self):
         hidden = "Remove-Item output; pwsh -Command './.venv/Scripts/python.exe -B shorty.py list'"
         self.assertEqual(self.decide([[hidden, None]], "sansShell(c)"), [hidden])
-        self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Lance une commande"])
+        self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Runs a command"])
+
+    def test_every_text_of_the_app_has_its_french(self):
+        found = set()
+        for file in sorted((ROOT / "app/ui").glob("*.js")):
+            code = "" if file.name == "langue.js" else file.read_text(encoding="utf-8")
+            for call in re.findall(r"\bT\(((?:'[^']*'|[^'()]|\([^()]*\))*)\)", code):
+                # A choice between two texts has both of them, before the values that fill the holes.
+                found.update(re.findall(r"(?:^|[?:] )'([^']+)'", call.split(", {")[0]))
+        page = (ROOT / "app/ui/index.html").read_text(encoding="utf-8")
+        found.update(re.findall(r'(?:aria-label|title|placeholder|alt)="([^"]+)"', page))
+        found.update(text.strip() for text in re.findall(r">([^<>]+)<", page))
+        same = {"", "100", "Claude", "ChatGPT", "Shorty", "Ctrl N", "English", "Français"}
+        french = self.decide([["", None]], "Object.keys(FRANCAIS)")[0]
+        self.assertGreater(len(found), 150)
+        self.assertEqual(sorted(found - set(french) - same), [])
+
+    def test_a_problem_is_told_in_the_language_of_the_app(self):
+        problem = "The Python engine does not start: access denied"
+        self.assertEqual(self.decide([[problem, None]], "enClair(c)"), [problem])
+        self.assertEqual(self.decide([[problem, None]], "(LANGUE = 'fr', enClair(c))"), ["Le moteur Python ne démarre pas : access denied"])
 
     def test_the_assistant_receives_the_path_of_each_piece(self):
         pieces = [{"nom": "A", "video": "output/a/clips/corrections/a_v2.mp4", "montage": True}, {"nom": "B", "video": "output/b.mp4", "montage": False},

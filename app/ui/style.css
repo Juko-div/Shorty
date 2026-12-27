@@ -70,7 +70,7 @@ button:hover>.i-so path:nth-child(odd){transform:scaleY(1.9)}button:hover>.i-so 
 .pied button{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:9px;color:var(--doux);transition:color .15s,background .15s}
 .pied button:hover{color:var(--encre);background:var(--haut)}
 #theme svg{transition:transform .5s var(--glisse)}[data-theme=sombre] #theme svg{transform:rotate(180deg)}
-#anim{margin-left:auto}#anim[aria-pressed=false] svg{transform:scaleY(.08)}#anim svg{transition:transform .3s var(--glisse)}
+#ouvrir-reglages{margin-left:auto}#ouvrir-reglages[aria-current]{color:var(--encre);background:var(--haut)}
 [data-calme] *,[data-calme] *::before{transition:none!important;animation:none!important}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 
@@ -80,10 +80,12 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 .tete{padding:36px 0 30px;display:grid;gap:20px}
 .tete p{color:var(--doux);max-width:60ch}
 
-.heros{height:max(50cqh + 110px,356px);display:flex;justify-content:center;align-items:flex-start;padding-top:13cqh;text-align:center}
-#v-accueil{padding-top:0}
+/* Le titre et la boîte forment un bloc, posé un peu au-dessus du milieu. */
+.heros{padding-top:max(50cqh - 130px,24px);text-align:center}.heros h1{font-family:Belgiano,Georgia,serif;font-weight:400;letter-spacing:-.02em;word-spacing:0}
+.reglage{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 24px;max-width:620px;padding:16px 0}.reglage h2{font-size:18px;font-weight:500;letter-spacing:-.02em}.reglage p{grid-row:2;color:var(--doux);font-size:14px}.reglage .onglets{margin:0}.reglage p+.onglets{grid-area:1/2/3}
+#v-accueil{padding-bottom:0;overflow:hidden}#v-sorties{padding-top:18px}
 /* Une page qui attend Shorty le dit, sans clignoter quand la réponse est rapide. */
-.vue.attend::after{content:'Shorty prépare les aperçus…';display:block;color:var(--doux);padding:30px 0;animation:dit .2s .5s both}@keyframes dit{from{opacity:0}}
+.vue.attend::after{content:var(--prepare);display:block;color:var(--doux);padding:30px 0;animation:dit .2s .5s both}@keyframes dit{from{opacity:0}}
 #v-couleurs.attend::after{content:none}
 .vide{color:var(--doux);padding:30px 0}.grille .vide{grid-column:1/-1;padding:0}
 .colonnes{display:flex;gap:18px;align-items:flex-start}
@@ -194,7 +196,7 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 #v-couleurs{padding:0 0 84px}
 .etalon{position:relative;margin:24px 36px 0;border-radius:14px;height:max(190px,min(100cqh - 340px,56cqw));overflow:hidden;cursor:ew-resize;background:#000;touch-action:none}
 .etalon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
-.etalon.attend::after{content:'Shorty prépare les couleurs…';position:absolute;inset:0;display:grid;place-items:center;color:#fff}.etalon.attend img:not([src]),.etalon.attend #apres,.etalon.attend .lame,.etalon.attend b{visibility:hidden}
+.etalon.attend::after{content:var(--prepare-couleurs);position:absolute;inset:0;display:grid;place-items:center;color:#fff}.etalon.attend img:not([src]),.etalon.attend #apres,.etalon.attend .lame,.etalon.attend b{visibility:hidden}
 .lame{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#fff}
 .etalon b{position:absolute;bottom:16px;font-weight:500;color:#fff;font-size:14px;background:rgba(0,0,0,.55);border-radius:99px;padding:3px 11px}
 .etalon .g{left:20px}.etalon .d{right:20px}
@@ -271,7 +273,6 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;b
 .annonce button{margin:-3px -9px -3px 12px;padding:3px 10px;border-radius:99px;font-weight:500;background:color-mix(in srgb,var(--surplein) 18%,transparent)}.annonce button:hover{background:color-mix(in srgb,var(--surplein) 30%,transparent)}
 .vole{position:fixed;z-index:50;pointer-events:none;border-radius:10px;object-fit:cover;background:var(--haut)}
 
-#mur{min-height:100cqh}
 /* Fenêtre étroite : le menu devient un tiroir, le contenu garde toute la place. */
 .voile{position:fixed;inset:var(--barre) 0 0;z-index:44;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}
 @media(max-width:899px){:root{--cote:0px}main{border-radius:0}.cote,[data-replie] .cote{visibility:visible;z-index:45;background:var(--mur);transform:translateX(-101%);transition:transform .28s cubic-bezier(.3,.9,.3,1)}[data-tiroir] .cote{transform:none}[data-tiroir] .voile{opacity:1;pointer-events:auto}.vue{padding-inline:24px}.etalon{margin-inline:24px}.lutbar,.bande{padding-inline:24px}}

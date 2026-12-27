@@ -226,3 +226,15 @@ Essayé dans l'application compilée : supprimer puis annuler, deux suppressions
 **Limite connue** : Claude Code et Codex gardent leur propre copie des conversations dans leurs dossiers. L'application n'y touche pas.
 
 **Espacements** : les lignes du menu passent de 32 à 36 px, et les vidéos de l’accueil commencent plus bas sous la boîte. À 1360 × 720, l’écart passe de 92 à 148 px. Mesuré dans l’application compilée à quatre tailles de fenêtre, de 720 × 500 à 1920 × 1040.
+
+### Accueil seul, anglais et réglages, le 27 décembre 2026
+
+Demandé par l'utilisateur après les espacements.
+
+**Accueil** : il ne garde que le titre et la boîte, au centre. Les clips ont leur propre page, ouverte par le menu, et rien ne s'en charge avant. Les vidéos ne commencent donc plus sous la boîte. Le titre est en Belgiano Serif.
+
+**Langue** : l'application est en anglais, le français se choisit dans les réglages. Les noms des styles, cadres et couleurs suivent. L'IA répond dans la langue du message. Un test refuse un texte sans son français.
+
+**Réglages** : une page avec la langue et les animations. Le mode clair ou sombre reste dans le menu. Au départ : anglais, sombre, sans animation. Les réglages d'avant sont remis à ces valeurs une seule fois. L'application se relit pour changer la langue ou les animations, et le refuse pendant qu'une IA travaille.
+
+Essayé dans l'application compilée : les dix pages en anglais sans texte français de l'interface, le passage en français, les animations, le mode clair, et l'accueil de 720 × 500 à 1920 × 1040.
