@@ -107,10 +107,10 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 - [ ] Des tests pour chaque refus de `publish check`, sans appeler Schedchie.
 - [ ] Un test coupe l'envoi au milieu d'un lot : la reprise ne crée aucun doublon.
 - [ ] Un plan modifié après l'accord est refusé.
-- [ ] Sur les 20 clips Caylus, le sous-agent répartit « première moitié TikTok, l'autre Instagram » : 10 et 10, sans oubli.
-- [ ] Trois fautes glissées dans une copie du `POSTS.md` Caylus (mention absente, hashtag absent, mention YouTube au mauvais endroit) sont toutes trouvées.
-- [ ] Un même clip The Iced Coffee Hour préparé pour YouTube et Instagram : deux textes, chacun avec ses mentions, aucune de l'autre plateforme.
-- [ ] Une règle propre à une plateforme l'emporte sur la règle commune, et une plateforme sans règle propre est signalée.
+- [x] Sur les 20 clips Caylus, le sous-agent répartit « première moitié TikTok, l'autre Instagram » : 10 et 10, sans oubli.
+- [x] Trois fautes glissées dans une copie du `POSTS.md` Caylus (mention absente, hashtag absent, mention YouTube au mauvais endroit) sont toutes trouvées.
+- [x] Un même clip The Iced Coffee Hour préparé pour YouTube et Instagram : deux textes, chacun avec ses mentions, aucune de l'autre plateforme.
+- [x] Une règle propre à une plateforme l'emporte sur la règle commune, et une plateforme sans règle propre est signalée.
 - [ ] Un vrai post par plateforme reliée, accepté par l'utilisateur, et son lien ouvert dans un navigateur.
 - [ ] Le tableau des liens d'une vraie campagne, validé par l'utilisateur.
 - [ ] Étape 6 : des tests pour les quatre filtres, le lien collé à la main accepté ou refusé, et la notification envoyée une seule fois.
@@ -147,3 +147,22 @@ Partenariat rémunéré :
 | TikTok | Oui d'après sa documentation : `tiktok_commercial_content_disclosure`, avec `tiktok_brand_content_toggle` ou `tiktok_brand_organic_toggle`. **Non vérifié**, aucun compte TikTok relié. TikTok refuse un post de marque privé |
 | Instagram | Aucun trouvé : à régler à la main |
 | YouTube | Aucun trouvé : à régler à la main |
+
+### Étape 1 · Sous-agent, 27 décembre 2026
+
+Le contrat est dans [shorty-publisher.md](../agents/shorty-publisher.md), relié au runbook et à `AGENTS.md`. Quatre essais, chacun par un agent neuf, sans rien publier. Un script à part a contrôlé chaque plan : une ligne par règle, contrôles vrais, clips comptés une fois, horaires.
+
+| Essai | Résultat |
+|---|---|
+| A · 20 clips Caylus, moitié TikTok, moitié Instagram | 10 et 10, aucun oubli. Les 20 textes, déjà conformes, sont restés identiques |
+| B · 5 clips sur YouTube, trois fautes glissées sans prévenir | Les trois trouvées et corrigées. La règle YouTube remplace la règle commune |
+| C · Le clip Greg Lav sur YouTube, Instagram et TikTok, avec une fausse vidéo | Deux textes, chacun avec ses mentions. TikTok refusé. La fausse vidéo est repérée |
+| D · Contrat corrigé après A, B et C : 6 clips, fautes et intrus | Fautes corrigées, intrus écarté avec une question bloquante |
+
+Quelques précisions de formulation ont suivi l'essai D. Elles n'ont pas été rejouées. Un essai dure 5 à 12 minutes.
+
+Trouvé pendant les essais, à trancher par l'utilisateur :
+
+- Le brief Caylus exige des comptes de jeu ou de pop culture. `quantumclip` se présente comme une chaîne de podcasts, `9thasteroid` n'a aucun post, et `32tokens` publie surtout des podcasts.
+- Le brief Caylus contient des règles absentes du profil : un seul compte par plateforme pour un clip, mention en première ligne, premier hashtag imposé, 0,6 % d'engagement minimum.
+- Dans le profil Greg Lav, les pages YouTube `@theicedcoffehour` et `@GregLavI` n'existent pas (erreur 404, vérifié le 27 décembre 2026). Le profil impose aussi sept hashtags, alors qu'Instagram en accepte cinq.

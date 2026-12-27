@@ -268,6 +268,14 @@ Chaque clip rendu garde son montage dans `.manifests/`. Un titre, un mot, un eff
 
 Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `POSTS.md` si les légendes sont utiles. Indique les clips écartés ou les éléments de campagne encore manquants. La demande de clips couvre la préparation locale. La programmation et la publication se font sur demande distincte.
 
+### 8. Préparer la publication
+
+Pour une demande comme « publie la première moitié sur TikTok, l’autre sur Instagram », confie au [sous-agent shorty-publisher](docs/agents/shorty-publisher.md) la demande mot pour mot, la campagne, le dossier des clips et le fuseau horaire. Il relit le brief, dresse les règles de chaque plateforme, corrige les textes et écrit `campaigns/<id>/publications/<date>-<sujet>/plan.json`. Il ne publie rien.
+
+Montre ensuite à l’utilisateur le calendrier complet, les textes corrigés avec avant et après, les questions et les règles absentes du profil. Reporte ses réponses en redonnant le plan au sous-agent. Une règle s’ajoute au profil seulement après son accord.
+
+Shorty n’envoie pas encore ce plan à Schedchie : voir le [chantier 15](docs/chantiers/15-publication.md).
+
 ## Trouver l’outil adapté
 
 | Besoin | Commande ou emplacement |

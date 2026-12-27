@@ -42,3 +42,5 @@ Lire le parcours par défaut et la section « Identifier la source et le brief �
 Une source peut être un fichier joint, une vidéo déposée dans le dépôt, un dossier, un lien média ou un brief Drive. Vérifier le contenu de `input/` et `experiments/inputs/` avec `shorty.py list --json` lorsqu’une source locale est plausible. Lire les briefs fournis avec le connecteur adapté et suivre les liens qui désignent réellement les sources. Reporter les règles vérifiées dans le profil de campagne local. Demander une précision seulement si les outils disponibles laissent une ambiguïté réelle ou un accès bloqué.
 
 Pour la production, reprendre un plan approuvé compatible ou déléguer le choix des extraits et des titres à `shortform-curator`. Shorty gère la cascade de transcription, puis exécute le cadrage et le rendu localement. Le runbook précise quand préparer une composition de sous-titres, comment reprendre un lot et comment décider qu’il est prêt à remettre.
+
+Pour une demande de publication, transmettre la demande mot pour mot à `shorty-publisher`, selon l’étape 8 du runbook. Aucun post ne part sans l’accord de l’utilisateur sur le calendrier complet.
