@@ -238,3 +238,9 @@ Demandé par l'utilisateur après les espacements.
 **Réglages** : une page avec la langue et les animations. Le mode clair ou sombre reste dans le menu. Au départ : anglais, sombre, sans animation. Les réglages d'avant sont remis à ces valeurs une seule fois. L'application se relit pour changer la langue ou les animations, et le refuse pendant qu'une IA travaille.
 
 Essayé dans l'application compilée : les dix pages en anglais sans texte français de l'interface, le passage en français, les animations, le mode clair, et l'accueil de 720 × 500 à 1920 × 1040.
+
+### Icône, le 28 décembre 2026
+
+Choisie par l'utilisateur parmi plusieurs dessins : un disque blanc coupé en biais, moitiés décalées, sur une tuile noire. Le dessin est dans `app/src-tauri/icons/icon.svg`, et `icon.ico` en contient neuf tailles, de 16 à 256 px. La coupe est élargie jusqu'à 32 px pour rester lisible.
+
+Vérifié dans l'application compilée : l'icône du programme, celle de la fenêtre et celle de la barre des tâches de Windows, en thème sombre.
