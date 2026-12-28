@@ -1,6 +1,6 @@
 # Chantier 19 · Soumettre les liens sur Content Rewards
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 28 décembre 2026, avec sa place juste après le chantier 15.
 
 Demandé par l'utilisateur le 28 décembre 2026 : « tu récupères les liens et c'est toi qui soumets sur Content Reward, sur mon compte ».
 
@@ -75,7 +75,6 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 
 | Question | Proposition |
 |---|---|
-| Place dans l'ordre | Juste après le chantier 15, avant le nettoyage (16) : chaque campagne en profite |
 | Campagne de l'essai | La prochaine campagne, ou Caylus s'il reste des posts à venir |
 
 ## Preuve attendue
@@ -94,4 +93,12 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 
 ## Résultats
 
-Rien de commencé.
+### Étape 0, préparée le 28 décembre 2026
+
+`shorty.py rewards try` ouvre la page de connexion, liste les campagnes rejointes, puis se déconnecte. Le bouton de l'application viendra à l'étape 2.
+
+- Lecture seule : Shorty utilise l'adresse `/mcp/readonly`, où Content Rewards ne sert aucune action qui modifie quelque chose, et ne demande que `campaigns:read`.
+- Rien n'est gardé sur le disque. L'accès est rendu à la fin, même après une erreur.
+- L'assistant de l'application doit demander avant de lancer `rewards`, comme pour `publish`.
+- Vérifié avec un faux Content Rewards : `tests/test_content_rewards.py`.
+- Non vérifié : la connexion avec le vrai compte. L'utilisateur lance la commande et se connecte lui-même.

@@ -37,11 +37,11 @@ ASKED = [
     SHELL + "'Remove-Item output' './.venv/Scripts/python.exe -B shorty.py list'",
     "./.venv/Scripts/python.exe\n-B shorty.py list",
 ]
-# These always need the person's agreement: one deletes files, the other publishes posts.
-AGREED = {"clean", "publish"}
+# These always need the person's agreement: they delete files, publish posts, or open the Content Rewards account.
+AGREED = {"clean", "publish", "rewards"}
 # Other ways to write « clean », and the same ones for « publish ».
 CLEANS = ["clean", " clean", "clean --all", '"clean"', "'clean'", "cl''ean", 'cl""ean', "\u2018clean\u2019", "-- clean", "--version clean", "CLEAN", "clean-all"]
-PUBLISHES = [c.replace("clean", "publish").replace("CLEAN", "PUBLISH").replace("cl", "pub").replace("ean", "lish") for c in CLEANS] + ["publish check plan.json", "publish send plan.json"]
+PUBLISHES = [c.replace("clean", "publish").replace("CLEAN", "PUBLISH").replace("cl", "pub").replace("ean", "lish") for c in CLEANS] + ["publish check plan.json", "publish send plan.json", "rewards", "rewards try"]
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")

@@ -15,7 +15,10 @@
       "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py clean*)",
       "Bash(./.venv/Scripts/python.exe -B shorty.py publish*)",
       "PowerShell(./.venv/Scripts/python.exe -B shorty.py publish*)",
-      "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py publish*)"
+      "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py publish*)",
+      "Bash(./.venv/Scripts/python.exe -B shorty.py rewards*)",
+      "PowerShell(./.venv/Scripts/python.exe -B shorty.py rewards*)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe -B shorty.py rewards*)"
     ],
     "deny": ["Read(./.env)", "Edit(./.env)"]
   }
