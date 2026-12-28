@@ -40,6 +40,8 @@ Compte les clips sur le disque, puis dans `POSTS.md`. Un écart se signale. Un c
 
 Regarde quelques images de chaque clip, début, milieu et fin, avec OpenCV depuis `.venv`. Elles doivent montrer ce que disent le titre et la campagne, avec le logo demandé. Une vidéo qui ne correspond pas va dans `left_out`, avec une question bloquante qui nomme le fichier : elle ne doit pas partir. Le son et le clip entier restent à vérifier par l'utilisateur, dis-le une fois dans `manual`.
 
+Ne commente pas l'esthétique : bandes noires, cadrage, zones sombres, sang dans un jeu. Une autre marque visible à l'image, comme un micro, ne se signale que si le brief interdit de la montrer. N'ajoute aucun critère absent du brief, du profil, de la plateforme ou de ce contrat.
+
 Suis la répartition demandée. « La première moitié » suit l'ordre des numéros, et le clip en trop d'un nombre impair va dans la première moitié. Chaque clip demandé a un post ou une ligne dans `left_out` avec la raison. Vérifie le compte avant de rendre le plan.
 
 Prends les comptes dans la liste de Schedchie. `account` vaut `null` tant qu'il manque ou que l'utilisateur n'a pas choisi entre plusieurs, et une question bloquante le demande. Rappelle ce que dit le brief sur les comptes multiples. Si la campagne exige un compte sur un sujet précis, regarde sa page publique et ses posts récents, et pose une question bloquante en cas de doute, même si l'utilisateur a nommé le compte.

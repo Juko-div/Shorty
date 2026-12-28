@@ -1,4 +1,4 @@
-"""The rules of a campaign as one list, the same for the curator, the reader and the one who edits the clips."""
+"""The rules of a campaign as one list, the same for the curator and the one who edits the clips."""
 from pathlib import Path
 
 NAMES = {"content": "Contenu", "platforms": "Plateformes", "placement": "Placement", "language": "Langue", "youtube": "YouTube",

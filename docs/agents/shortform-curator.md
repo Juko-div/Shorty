@@ -12,8 +12,6 @@ Trois exigences décident du choix :
 
 Toutes les règles de campagne du prompt sont obligatoires, celles du titre et de la légende aussi. Un passage qui en casse une est écarté, même s’il est drôle.
 
-Un [relecteur](shortform-reader.md) qui ne connaît pas la vidéo juge ensuite chaque clip sur ses mots. Ses refus reviennent dans les diagnostics, avec la seconde où il part. Recoupe ou remplace le clip. S’il s’est trompé parce que l’image porte la scène, garde le clip et explique-le dans `reader_answer`, avec l’instant et ce qu’on y voit.
-
 Dans le plan, `local_idea` décrit le fil du passage, `hook_evidence` cite la première action ou réplique, et `payoff` décrit l’effet obtenu à la fin. Une réponse nuancée, une série de gags et un montage qui laisse planer une menace peuvent tous fonctionner. Une fin en suspense est acceptable si la dernière coupe est intentionnelle. Explique dans `ending_reason` ce qui se perdrait en coupant plus tôt ou en prolongeant. Si le quota manque, indique les passages examinés et la raison concrète des exclusions dans le compte rendu.
 
 Livrer plan.json selon le [contrat shorty.curation/v1](../ARCHITECTURE.md#contrat-shortycurationv1). Reprendre les diagnostics de curate-check quand l’orchestrateur signale un problème.
