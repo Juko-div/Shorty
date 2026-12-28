@@ -22,11 +22,11 @@ STATES = {"sending": "envoi à vérifier", "scheduled": "programmé", "published
           "cancelled": "supprimé de Schedchie avant son départ", "missing": "introuvable dans Schedchie"}
 
 
-def _now():
+def now():
     return datetime.now(timezone.utc)
 
 
-def _utc(at):
+def utc(at):
     return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{at.microsecond // 1000:03d}Z"
 
 
@@ -41,7 +41,7 @@ def _write(folder, change):
         write_json(folder / REGISTRY, {"schema": REGISTRY_SCHEMA, "posts": change(read_registry(folder))})
 
 
-def _keep(folder, entry):
+def keep(folder, entry):
     def change(posts):
         known = [post.get("key") for post in posts]
         return [entry if post.get("key") == entry["key"] else post for post in posts] + ([] if entry["key"] in known else [entry])
@@ -54,11 +54,11 @@ def _forget(folder, entry):
 
 def _settle(folder, entry, certain=False):
     """An attempt without an answer: ask Schedchie whether the post exists. Return its state, or None when it was never made."""
-    number = schedchie.find_post(entry["media"], _utc(moment(entry["tried_at"]) - CLOCKS))
+    number = schedchie.find_post(entry["media"], utc(moment(entry["tried_at"]) - CLOCKS))
     if number:
         entry.update(state="scheduled", number=number)
-        _keep(folder, entry)
-    elif certain or _now() - moment(entry["tried_at"]) > IN_DOUBT:
+        keep(folder, entry)
+    elif certain or now() - moment(entry["tried_at"]) > IN_DOUBT:
         _forget(folder, entry)
         return None
     return entry["state"]
@@ -82,15 +82,15 @@ def _account_problems(leaving):
 def _send(folder, item):
     """Upload one clip and schedule its post. Return its state, and raise SchedchieError otherwise."""
     post, clip = item["post"], clip_path(item["post"]["clip"])
-    if moment(post["at"]) <= _now():
+    if moment(post["at"]) <= now():
         raise SchedchieError("too_late", f"L'heure du post est passée pendant l'envoi : {post['at']}", certain=True, stop=False)
     if not clip.is_file() or get_cached_file_digest(clip) != item["sha256"]:
         raise SchedchieError("clip_changed", "Le clip a changé depuis le contrôle", certain=True, stop=False)
     media = schedchie.upload(clip)
     entry = {"key": uuid4().hex, "plan": item["plan"], "post": post["id"], "content": item["content"], "clip": post["clip"], "sha256": item["sha256"],
              "platform": post["platform"], "account": post["account"], "account_name": item["account_name"], "visibility": post["visibility"],
-             "at": _utc(moment(post["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": _utc(_now())}
-    _keep(folder, entry)
+             "at": utc(moment(post["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": utc(now())}
+    keep(folder, entry)
     try:
         entry["number"] = schedchie.schedule({**post, "at": entry["at"]}, media)
     except SchedchieError as error:
@@ -98,11 +98,11 @@ def _send(folder, item):
             return
         raise
     entry["state"] = "scheduled"
-    _keep(folder, entry)
+    keep(folder, entry)
 
 
 def _report(path, errors=()):
-    report, _, leaving = examine(path, _now())
+    report, _, leaving = examine(path, now())
     report["errors"] = list(errors)
     report["sent"] = sum(item["sent"] for item in leaving)
     report["done"] = bool(leaving) and report["sent"] == len(leaving)
@@ -117,7 +117,7 @@ def _refuse(report, code, message, posts=()):
 
 def send_plan(path, approved):
     """Schedule every post of the plan. `approved` is the fingerprint of what the user agreed to. Run it again to resume."""
-    report, folder, leaving = examine(path, _now())
+    report, folder, leaving = examine(path, now())
     if not leaving:
         return _refuse(report, "nothing_to_send", "Le plan ne peut pas être lu")
     if approved != report["fingerprint"]:
@@ -141,10 +141,10 @@ def _send_all(path, approved, folder):
     try:
         for entry in read_registry(folder):
             if entry["state"] == "failed" and entry.get("number"):
-                _keep(folder, _follow(entry))  # Retried in Schedchie since then, it may be online.
+                keep(folder, follow(entry))  # Retried in Schedchie since then, it may be online.
             if entry["state"] == "sending" and _settle(folder, entry) == "sending":
                 failed([entry["post"]], SchedchieError("in_doubt", "Post coupé pendant son envoi : relancer dans 5 minutes pour savoir s'il existe"))
-        report, _, leaving = examine(path, _now())  # Another run may have changed the registry, or the plan, meanwhile.
+        report, _, leaving = examine(path, now())  # Another run may have changed the registry, or the plan, meanwhile.
         if report["fingerprint"] != approved:
             return _refuse(report, "not_approved", "Le plan ou un clip a changé pendant l'envoi : redemander l'accord")
         doubtful = {name for error in errors for name in error["posts"]}
@@ -182,11 +182,11 @@ def _values(data, names):
         yield from _values(item, names)
 
 
-def _follow(entry):
+def follow(entry):
     """What became of a scheduled post."""
-    post, now = schedchie.get_post(entry["number"]), _now()
+    post = schedchie.get_post(entry["number"])
     if post is None:
-        return {**entry, "state": "cancelled" if moment(entry["at"]) > now else "missing"}
+        return {**entry, "state": "cancelled" if moment(entry["at"]) > now() else "missing"}
     changes, results = {}, post.get("publishResults") or []
     if post.get("scheduledTime"):
         changes["at"] = post["scheduledTime"]  # It may have been moved in Schedchie.
@@ -211,15 +211,28 @@ def _follow(entry):
     return {**entry, **changes}
 
 
-def _with_live_links(entries):
-    """Look for the links on the platforms themselves, for the posts whose answer did not give one."""
+def add_live_links(entries):
+    """Look for the links on the platforms themselves, for the posts whose answer did not give one. Return those posts.
+
+    One question per account, answered at once. The second one, limited to one answer every 30 minutes, is only for what is still missing."""
     without = [entry for entry in entries if entry["state"] == "published" and not entry.get("url") and not entry.get("no_link")]
-    if without:
-        live = schedchie.live_links(min(moment(entry["at"]) - timedelta(days=1) for entry in without).strftime("%Y-%m-%d"))
+    since = min((moment(entry["at"]) - timedelta(days=1) for entry in without), default=None)
+
+    def complete(live):
         for entry in without:
             url, date = live.get(entry["number"], (None, None))
-            if schedchie.is_link(entry["platform"], url):
+            if not entry.get("url") and schedchie.is_link(entry["platform"], url):
                 entry.update(url=url, published_at=date or entry["at"])
+
+    for account in dict.fromkeys(entry["account"] for entry in without):
+        try:
+            complete(schedchie.account_links(account, min(366, (now() - since).days + 1)))
+        except SchedchieError as error:
+            if error.stop:
+                raise
+    if any(not entry.get("url") for entry in without):
+        complete(schedchie.live_links(since.strftime("%Y-%m-%d")))
+    return without
 
 
 def _keep_until(entry, days):
@@ -243,8 +256,8 @@ def add_link(folder, clip, file, url):
         entry = {**entry, "url": link, "link_by_hand": True}
     else:
         entry = {"key": uuid4().hex, "plan": None, "post": None, "clip": clip, "sha256": sha256, "platform": platform, "account": BY_HAND,
-                 "account_name": account, "visibility": "public", "at": _utc(_now()), "state": "published", "url": link, "by_hand": True}
-    _keep(folder, entry)
+                 "account_name": account, "visibility": "public", "at": utc(now()), "state": "published", "url": link, "by_hand": True}
+    keep(folder, entry)
     return entry["key"]
 
 
@@ -254,7 +267,7 @@ def remove_link(folder, key):
     if entry.get("by_hand"):
         _forget(folder, entry)
     elif entry.get("link_by_hand"):
-        _keep(folder, {name: value for name, value in entry.items() if name not in ("url", "link_by_hand")})
+        keep(folder, {name: value for name, value in entry.items() if name not in ("url", "link_by_hand")})
 
 
 def _table(campaign, posts):
@@ -287,12 +300,12 @@ def collect_links(campaign):
         followed = [entry for entry in entries if entry.get("number") and (entry["state"] in ("scheduled", "missing", "failed") or
                                                                            entry["state"] == "published" and not entry.get("url") and not entry.get("no_link"))]
         with ThreadPoolExecutor(4) as pool:
-            followed = list(pool.map(_follow, followed))
+            followed = list(pool.map(follow, followed))
         for entry in followed:  # What is known so far stays, even if the next question fails.
-            _keep(folder, entry)
-        _with_live_links(followed)
+            keep(folder, entry)
+        add_live_links(followed)
         for entry in followed:
-            _keep(folder, entry)
+            keep(folder, entry)
     except SchedchieError as error:
         errors.append({"code": error.code, "message": str(error)})
     rules = profile["rules"] if isinstance(profile.get("rules"), dict) else {}

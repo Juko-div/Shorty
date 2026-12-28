@@ -10,19 +10,19 @@ from tools.publication import PlanError, REGISTRY, read_registry
 STAGES = {"sending": "scheduled", "scheduled": "scheduled", "published": "posted", "failed": "failed", "missing": "failed"}
 
 
-def _read(file):
+def read(file, kind=dict):
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return data if isinstance(data, kind) else kind()
     except (OSError, ValueError):  # Absent, or being written.
-        return {}
+        return kind()
 
 
 def folders(home):
     """{id: (name, folder of the publications)} of every campaign that has a profile."""
     places = {file.stem: (file, file.with_suffix("")) for file in sorted((home / "campaigns").glob("*.json"))}
     places.update((file.parent.name, (file, file.parent)) for file in sorted((home / "campaigns").glob("*/profile.json")))
-    return {name: (_read(file).get("name") or name, folder / "publications") for name, (file, folder) in places.items()}
+    return {name: (read(file).get("name") or name, folder / "publications") for name, (file, folder) in places.items()}
 
 
 def _identity(file):
@@ -37,7 +37,7 @@ def _identity(file):
 def _planned(folder):
     """The clips that the plans of a campaign want to post."""
     for file in sorted(folder.glob("*/plan.json")):
-        posts = _read(file).get("posts")
+        posts = read(file).get("posts")
         yield from (post["clip"] for post in posts if isinstance(post, dict) and isinstance(post.get("clip"), str)) if isinstance(posts, list) else ()
 
 

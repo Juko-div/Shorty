@@ -88,4 +88,13 @@ async function lireCampagnes() {
 $('#campagnes-retour').onclick = () => { const nom = ouverte; ouverte = null; poserCampagnes(); $('#v-campagnes').scrollTop = 0; $$('#registre .camp')[CAMPAGNES.findIndex(c => c.name === nom)]?.focus({ preventScroll: false }); };
 $('#menu [data-vue=campagnes]').onclick = () => { if (ouverte) { ouverte = null; poserCampagnes(); } aller('campagnes'); };
 construire.campagnes = suivi.campagnes = lireCampagnes;
+/* Un clic sur une notification de Windows ouvre sa campagne. */
+window.__TAURI__.event.listen('ouvrir-campagne', async e => { fermer(); aller('campagnes'); await lireCampagnes(); if (CAMPAGNES.some(c => c.name === e.payload)) ouvrirCampagne(e.payload); });
+/* La fenêtre se cache au lieu de se fermer : la vidéo s'arrête, et Shorty dit une fois où il est. */
+window.__TAURI__.event.listen('cachee', () => { $('#vvid').pause(); arreter(); if (!garde.cachee) { garder({ cachee: true }); invoke('rappeler'); } });
+const direChoix = () => invoke('choix', { francais: LANGUE === 'fr', muet: garde.muet === true });
+const poserSon = () => $$('#v-reglages [data-muet]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.muet === 'oui') === (garde.muet === true)));
+$$('#v-reglages [data-muet]').forEach(b => b.onclick = () => { garder({ muet: b.dataset.muet === 'oui' }); poserSon(); direChoix(); if (!garde.muet) invoke('ecouter', { echec: false }); });
+$$('#v-reglages [data-ecouter]').forEach(b => b.onclick = () => invoke('ecouter', { echec: b.dataset.ecouter === 'echec' }));
+poserSon(); direChoix();
 for (const nom of ['publications', 'sorties']) window.__TAURI__.event.listen(nom, () => { if (faites.has('campagnes')) lireCampagnes(); });

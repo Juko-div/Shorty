@@ -305,7 +305,8 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 ```
 
 - La commande donne l’état et le lien de chaque post, et écrit le tableau `campaigns/ID/publications/LINKS.md`. `waiting` compte les posts dont on attend encore quelque chose.
-- Schedchie ne relit un compte qu’une fois toutes les 30 minutes. Un lien peut donc manquer au premier essai : relance plus tard.
+- Schedchie garde sa lecture d’un compte pendant 5 minutes. Si un lien manque, attends ce délai avant de relancer.
+- L’application Shorty, même fenêtre fermée, relève les liens toute seule et prévient avec une notification.
 - Un post `failed` donne sa raison. Un post `missing` n’existe plus dans Schedchie alors que son heure est passée : il compte toujours comme publié.
 - `warnings` signale une étape ratée après la mise en ligne, par exemple un premier commentaire.
 

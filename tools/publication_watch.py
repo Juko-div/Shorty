@@ -1,0 +1,117 @@
+"""One look at the posts that are due, for the desktop application: `python -m tools.publication_watch`.
+
+It answers in JSON what to tell the user and when to look again, then stops. Nothing leaves this PC while no post is due.
+A connection may be slow and Schedchie counts the requests: each post is asked for a few times only, further and further apart,
+and the links of an account are read once for all its posts. What was asked and told is kept in the registry of the campaign.
+"""
+import json
+import os
+import re
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+from tools import app_campaigns, publication_send
+from tools.publication import PlanError, moment, read_registry
+from tools.schedchie import SchedchieError
+
+HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
+STEPS = (60, 120, 210, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 86400, 172800)  # Seconds after the hour of the post, then it is over.
+CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has read an account.
+LATE = 300  # The user wants the link within five minutes, or to know why.
+
+
+def _seconds(entry, name):
+    return (moment(entry[name]) - moment(entry["at"])).total_seconds()
+
+
+def due(entry):
+    """When to ask about a post, or None when nothing more is expected."""
+    if entry.get("by_hand") or not entry.get("number") or entry.get("no_link") or entry["state"] not in ("scheduled", "published") or entry.get("url"):
+        return None
+    asked = _seconds(entry, "asked_at") if entry.get("asked_at") else 0
+    step = next((step for step in STEPS if step > asked), None)
+    if step is None:
+        return None
+    if entry.get("read_at"):  # It is online and its account was read without its link: the same question would bring the same answer.
+        step = max(step, _seconds(entry, "read_at") + CACHE)
+    return moment(entry["at"]) + timedelta(seconds=step)
+
+
+def _title(entry):
+    """The title shown in the gallery, or the name of the file without its number."""
+    file = HOME / entry["clip"]
+    for folder in (file.parent, file.parent.parent):
+        for item in app_campaigns.read(folder / ".manifests" / "captions_ready_to_post.json", list):
+            if isinstance(item, dict) and item.get("title") and item.get("slug") in (file.stem, re.sub(r"_v\d+$", "", file.stem)):
+                return item["title"]
+    return re.sub(r"^\d+[_ ]", "", file.stem).replace("_", " ")
+
+
+def _news(entry, now):
+    """What the user does not know yet about a post, once each."""
+    told = entry.get("told") or []
+    if entry.get("by_hand") or not entry.get("number"):
+        return None
+    if entry["state"] in ("failed", "missing"):
+        kind = "failed"
+    elif entry["state"] == "published" and (entry.get("url") or entry.get("no_link")):
+        kind = "link"
+    elif due(entry) and (now - moment(entry.get("online_at") or entry["at"])).total_seconds() >= LATE:
+        kind = "late"
+    else:
+        return None
+    return None if kind in told else kind
+
+
+def _ask(entries, now):
+    """The state of the due posts, then the links of those that are online."""
+    errors, asked = [], []
+    for entry in entries:
+        try:
+            follow = publication_send.follow(entry)
+        except SchedchieError as error:
+            errors.append(error.code)
+            if error.stop:
+                break
+            continue
+        if follow["state"] == "published" and entry["state"] != "published":
+            follow["online_at"] = publication_send.utc(now)
+        asked.append({**follow, "asked_at": publication_send.utc(now)})
+    try:
+        for entry in publication_send.add_live_links(asked):
+            entry["read_at"] = publication_send.utc(now)
+    except SchedchieError as error:
+        errors.append(error.code)
+    return asked, errors
+
+
+def look(now=None):
+    """{"news": what to tell, "next": seconds before the next look or None, "error": why Schedchie did not answer}."""
+    now, news, moments, errors = now or publication_send.now(), [], [], []
+    for campaign, (name, folder) in app_campaigns.folders(HOME).items():
+        try:
+            entries = read_registry(folder)
+        except PlanError:  # The page « Campaigns » says it.
+            continue
+        waiting = [entry for entry in entries if (at := due(entry)) and at <= now]
+        if waiting and not errors:
+            asked, errors = _ask(waiting, now)
+            for entry in asked:
+                publication_send.keep(folder, entry)
+            entries = read_registry(folder)
+        for entry in entries:
+            if kind := _news(entry, now):
+                news.append({"kind": kind, "campaign": name, "id": campaign, "title": _title(entry), "platform": entry["platform"],
+                             "account": entry.get("account_name"), "online": entry["state"] == "published", "link": bool(entry.get("url"))})
+                publication_send.keep(folder, {**entry, "told": [*(entry.get("told") or []), kind]})
+            if at := due(entry):
+                moments.append(at)
+                if _news({**entry, "told": []}, now) is None and (late := moment(entry.get("online_at") or entry["at"]) + timedelta(seconds=LATE)) > now:
+                    moments.append(late)
+    return {"news": news, "next": max(0, round((min(moments) - now).total_seconds())) if moments else None, "error": errors[0] if errors else None}
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(look(), ensure_ascii=False))

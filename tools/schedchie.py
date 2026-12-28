@@ -155,6 +155,12 @@ def video_link(url):
     return None
 
 
+def account_links(account, days):
+    """The same as live_links for one account. Schedchie reads the account at once, then repeats its answer for 5 minutes."""
+    found = bare(call("get-account-analytics", "--account-id", account, "--days", str(days), timeout=120))
+    return {item["postId"]: (item.get("url"), item.get("publishedAt")) for item in _list(found.get("posts")) if item.get("postId")}
+
+
 def live_links(start):
     """{number of the post: (link, date)}, after asking the platforms again. Schedchie does it once per account every 30 minutes."""
     found = call("list-live-posts", "--refresh", "--from", start, timeout=300)

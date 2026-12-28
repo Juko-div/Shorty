@@ -12,6 +12,7 @@ window.FRANCAIS = {
   '{n} more': '{n} de plus', 'Dark': 'Sombre', 'Light': 'Clair', 'Switch to light': 'Passer en clair', 'Switch to dark': 'Passer en sombre', 'Settings': 'Réglages',
   /* Réglages */
   'Language': 'Langue', 'Animations': 'Animations', 'Off': 'Non', 'On': 'Oui', 'Off is lighter for this PC.': 'Sans animation, l’app est plus légère pour ce PC.', 'An edit is running. Change this once it is done.': 'Un montage est en cours. Change ce réglage quand il sera fini.',
+  'Notification sound': 'Son des notifications', 'A sound when a link is ready, another when a post fails.': 'Un son quand un lien arrive, un autre quand un post échoue.', 'Hear the link': 'Écouter le lien', 'Hear the failure': 'Écouter l’échec',
   /* Accueil et boîte */
   'Home': 'Accueil', 'What are we editing?': 'On monte quoi\u00a0?', 'Message': 'Message', 'Attach a video': 'Joindre une vidéo', 'AI': 'IA', 'Send': 'Envoyer', 'Stop': 'Arrêter', 'Start a new edit instead': 'Plutôt un nouveau montage',
   'Drop a video, paste a link or describe the edit': 'Dépose une vidéo, colle un lien ou décris le montage', 'Ask Shorty': 'Demander à Shorty', 'Reply': 'Répondre', 'In “{name}”': 'Dans « {name} »',

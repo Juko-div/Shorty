@@ -59,7 +59,7 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 ### Étape 6 · Dans l'application
 
-Elle vient en dernier, car elle lit le registre rempli par les étapes 4 et 5. Rien n'est codé au 28 décembre 2026 : les liens se relèvent avec `publish links`, l'application n'envoie aucune notification et la fermer l'arrête.
+Elle vient en dernier, car elle lit le registre rempli par les étapes 4 et 5.
 
 **6a · Page Campagnes**
 
@@ -101,7 +101,7 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 - Un lien n'existe qu'une fois le post en ligne. Il faut relancer `publish links` après, à la demande ou par l'application quand elle est ouverte.
 - Application quittée ou PC éteint, aucun relevé ni notification. Elle rattrape à l'ouverture. Les posts déjà programmés partent quand même, car Schedchie s'en charge.
 - Les 5 minutes comptent à partir de la mise en ligne réelle. Shorty ne maîtrise pas un retard de Schedchie ou d'Instagram pour publier.
-- Cachée, l'application garde de la mémoire. Une fenêtre réduite prenait 135 Mo le 25 décembre 2026. À mesurer à nouveau.
+- Cachée, l'application garde de la mémoire : 109 Mo mesurés le 28 décembre 2026.
 - Un post publié à la main n'est pas reconnu tout seul : le clip reste « À poster » jusqu'à ce que son lien soit collé.
 - Schedchie annonce que certains posts TikTok n'auront jamais de lien public. Ils sont marqués « à copier depuis TikTok ».
 - TikTok et Instagram ont des réglages de partenariat rémunéré. L'étape 0 dit si Schedchie les propose. Sinon, le sous-agent signale les clips à régler à la main.
@@ -238,8 +238,8 @@ Demandées ensemble par l'utilisateur, avec ensuite un vrai essai sur `32tokens`
 
 - Premier envoi réel le 28 décembre 2026 : le clip Caylus 01, programmé sur Instagram `9thasteroid` pour 17 h GMT, relu dans Schedchie. **Non vérifié** : sa mise en ligne et son lien.
 - Le partenariat rémunéré TikTok : cet outil Schedchie 0.1.1 ne documente pas ces réglages. Un post TikTok sponsorisé est donc refusé à l'envoi. À revoir quand un compte TikTok sera relié.
-- `list-live-posts --refresh`, utilisé aujourd'hui, ne relit un compte qu'une fois toutes les 30 minutes. Un lien Instagram peut donc attendre si deux posts se suivent de près.
-- Deux chemins sans cette attente, essayés le 28 décembre 2026 en lecture seule. `get-account-analytics` rend l'adresse des posts Instagram, et le numéro Schedchie sur un post YouTube fait par Shorty, en 4 à 5 s, deux fois de suite. Le connecteur Schedchie accepte aussi de relire un seul compte tout de suite, mais l'outil 0.1.1 refuse cette option. **Non vérifié** : que le premier montre un post Instagram tout neuf. Le post de 17 h le dira.
+- `list-live-posts --refresh` ne relit un compte qu'une fois toutes les 30 minutes. Un lien Instagram peut donc attendre si deux posts se suivent de près.
+- Depuis l'étape 6c, Shorty lit d'abord `get-account-analytics`, et cette commande seulement s'il manque un lien. Deux chemins sans cette attente, essayés le 28 décembre 2026 en lecture seule. `get-account-analytics` rend l'adresse des posts Instagram, et le numéro Schedchie sur un post YouTube fait par Shorty, en 4 à 5 s, deux fois de suite. Le connecteur Schedchie accepte aussi de relire un seul compte tout de suite, mais l'outil 0.1.1 refuse cette option. **Non vérifié** : que le premier montre un post Instagram tout neuf. Le post de 17 h le dira.
 - Shorty arrête le lot si Schedchie ne répond plus, et continue si un seul post est refusé.
 
 ### Étape 6a · Page Campagnes, 28 décembre 2026
@@ -260,3 +260,29 @@ Le code est dans `tools/app_campaigns.py` et `app/ui/campagnes.js`. Un essai com
 - **Non vérifié** : le bouton « Ouvrir » jusque dans le navigateur. Seul le refus d'une mauvaise adresse a été essayé.
 - Un clip posté à la main n'a pas de compte connu. `publish check` le rappelle avant un nouvel envoi sur la même plateforme, sans le refuser.
 - Le lien collé perd ce que le bouton « Partager » ajoute à la fin de l'adresse.
+
+### Étapes 6b et 6c · Arrière-plan, relevé et notifications, 28 décembre 2026
+
+Le relevé est dans `tools/publication_watch.py`. L'application l'appelle à l'heure qu'il a donnée, puis il s'arrête : rien ne tourne entre deux posts. `suivi.rs` attend, montre la notification et joue le son. `fond.rs` cache la fenêtre et tient l'icône près de l'horloge.
+
+Essais dans la vraie application compilée, sur une copie des données, avec un faux Schedchie qui note chaque demande. Une fois chacun.
+
+| Vérifié | Résultat |
+|---|---|
+| Fermer la fenêtre | Elle se cache. Shorty dit une seule fois où il est |
+| Un lien arrive, fenêtre cachée | Notification dans le centre de Windows, avec le titre, le réseau et le compte. Deux demandes en tout, 1 min après l'heure du post |
+| Un post échoue, fenêtre cachée | Notification d'échec, une demande |
+| Un post dû dans une heure | Aucune demande |
+| Lancer Shorty une seconde fois | La fenêtre cachée revient, sans deuxième application. Essai sur les vraies données, registre inchangé |
+| Mémoire vive | 445 Mo ouverte sur la page Campagnes, 109 Mo cachée depuis 18 s |
+| Mise en ligne entre 0 et 4 min après l'heure prévue, tests avec un faux Schedchie | Lien donné 80 s au plus après la mise en ligne, deux à cinq demandes, si Schedchie montre le lien dès cet instant |
+| Tests | 9 dans `tests/test_publication_watch.py`, 2 en Rust, réussis |
+
+Défaut trouvé pendant l'essai et corrigé : la fenêtre cachée se rouvrait seule quelques secondes après.
+
+À savoir :
+
+- **Non vérifié** : le délai avec un vrai post Instagram, le clic réel sur une notification, « Quitter » dans le menu de l'icône, une IA qui continue fenêtre cachée, et le nom « Shorty » avec son icône sur la notification affichée.
+- **À valider à l'écoute** : les deux sons, dans Réglages. Un réglage les coupe. Un lien en retard prévient sans son.
+- Schedchie compte 300 demandes par heure avec l'offre Pro. Aucune limite par jour n'est documentée.
+- Si Schedchie ne répond pas, Shorty réessaie après 1 min, puis de plus en plus tard, jusqu'à 30 min. Il abandonne un post deux jours après son heure.

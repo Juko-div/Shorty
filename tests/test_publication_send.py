@@ -35,6 +35,7 @@ class FalseSchedchie:
     def __init__(self):
         self.now, self.posts, self.uploads, self.calls = START, [], [], []
         self.live = {}  # Post number: link.
+        self.read = {}  # Account: when it was read, and what was answered.
         self.accounts = [("youtube", "UC1", "one"), ("instagram", "178", "two")]
         self.blocked = set()
         self.fail = {}  # Command: what to do instead of answering.
@@ -74,7 +75,7 @@ class FalseSchedchie:
 
     def schedule_post(self, options, body):
         number = f"post{len(self.posts) + 1}"
-        self.posts.append({"_id": number, "createdAt": publication_send._utc(self.now), "scheduledTime": body["scheduledTime"], "body": body,
+        self.posts.append({"_id": number, "createdAt": publication_send.utc(self.now), "scheduledTime": body["scheduledTime"], "body": body,
                            "media": [wrapped([{"blobName": body["media"][0]["gcsObjectName"].split("/")[1]}])], "processingStatus": "pending",
                            "publishResults": [], "successCount": 0, "failureCount": 0})
         return {"message": "Post scheduled successfully.", "postId": number, "processingStatus": "pending"}
@@ -91,6 +92,16 @@ class FalseSchedchie:
         found = next((post for post in self.posts if post["_id"] == number), None)
         return found or self.answer([], {"message": f"Error: no post with id {number} in this workspace."})
 
+    def get_account_analytics(self, options, body):
+        """Like the real one: what it answered for an account does not change for 5 minutes."""
+        account = options[options.index("--account-id") + 1]
+        read, posts = self.read.get(account, (None, None))
+        if read is None or self.now - read >= timedelta(seconds=300):
+            mine = {post["_id"] for post in self.posts if post["body"]["accountIds"] == [account]}
+            posts = [{"postId": number, "url": wrapped(url), "publishedAt": "2026-12-28T17:01:00.000Z"} for number, url in self.live.items() if number in mine]
+            self.read[account] = self.now, posts
+        return {"posts": posts}
+
     def list_live_posts(self, options, body):
         return {"posts": wrapped(*({"postId": number, "url": url, "publishedAt": "2026-12-28T17:01:00.000Z"} for number, url in self.live.items()))}
 
@@ -100,14 +111,14 @@ class FalseSchedchie:
                     postPublishSteps=[{"step": wrapped("youtube_readback"), "ok": False}])
 
 
-class PublicationSend(test_publication.PlanCase):
+class SendCase(test_publication.PlanCase):
     """Same campaign and same plan as the tests of the check."""
 
     def setUp(self):
         super().setUp()
         self.schedchie = FalseSchedchie()
         for patcher in (patch.object(schedchie.subprocess, "run", self.schedchie.run), patch.object(schedchie, "_program", lambda: ["schedchie"]),
-                        patch.object(publication_send, "_now", lambda: self.schedchie.now), patch.object(publication_send, "_say", lambda text: None)):
+                        patch.object(publication_send, "now", lambda: self.schedchie.now), patch.object(publication_send, "_say", lambda text: None)):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.path = self.root / "plan.json"
@@ -124,6 +135,8 @@ class PublicationSend(test_publication.PlanCase):
     def registry(self):
         return json.loads((self.folder / "registry.json").read_text(encoding="utf-8"))["posts"]
 
+
+class PublicationSend(SendCase):
     def nothing_left(self, report, code):
         self.assertEqual((report["done"], self.schedchie.posts, self.schedchie.uploads), (False, [], []))
         self.assertIn(code, [problem["code"] for problem in report["problems"]])
@@ -284,7 +297,7 @@ class PublicationSend(test_publication.PlanCase):
         self.send()
         report = collect_links("essai")
         self.assertEqual((report["links"], report["waiting"]), ([], 2))
-        self.assertNotIn("list-live-posts", self.schedchie.calls)  # Too early: that question is answered once every 30 minutes.
+        self.assertFalse({"list-live-posts", "get-account-analytics"} & set(self.schedchie.calls))  # Too early: Schedchie would repeat that answer for some time.
         numbers = {entry["platform"]: entry["number"] for entry in self.registry()}
         self.schedchie.publish(numbers["youtube"], videoId="3hRCwod_Axw")
         self.schedchie.publish(numbers["instagram"], id="1789")

@@ -11,8 +11,10 @@ La bibliothèque montre ce que Shorty possède : `tools/caption_styles/`, `asset
 
 La page Campagnes lit le registre des posts de chaque campagne, `campaigns/<id>/publications/registry.json`, avec `tools/app_campaigns.py`. Elle n'interroge pas Schedchie.
 
+Fermer la fenêtre la cache : Shorty reste près de l'horloge, et « Quitter » dans le menu de son icône l'arrête (`src/fond.rs`). `src/suivi.rs` lance `tools/publication_watch.py` à l'heure des posts, puis montre une notification de Windows. Les deux sons sont dans `src-tauri/sons/`, tirés de `assets/audio/bell_ding.wav` et `Glitch.MP3`.
+
 L'application est écrite en anglais. `ui/langue.js` donne le français : tout nouveau texte passe par `T('…')` et s'y ajoute, un test le vérifie. La langue et les animations se changent dans les réglages.
 
 Compiler, depuis `app/src-tauri` : `cargo build --release --features custom-protocol`. Rust 1.95 suffit.
 
-L'application utilise le dépôt où elle a été compilée. Depuis une copie de travail sans vidéos, `SHORTY_HOME` indique le dossier qui contient `output/` et `assets/`.
+L'application utilise le dépôt où elle a été compilée. Depuis une copie de travail sans vidéos, `SHORTY_HOME` indique le dossier qui contient `output/` et `assets/`. Cette copie peut s'ouvrir à côté de l'application.

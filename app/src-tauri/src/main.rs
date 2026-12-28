@@ -1,12 +1,15 @@
 //! La fenêtre de Shorty. Elle affiche `app/ui`, lit les médias du projet et garde le moteur Python ouvert.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fond;
 mod ia;
 mod memoire;
 mod moteur;
 mod sorties;
+mod suivi;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Le dossier qui contient le code de Shorty : celui où l'application a été compilée.
@@ -63,9 +66,12 @@ fn ouvrir_lien(url: String) -> Result<(), String> {
     std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", adresse.as_str()]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+static PRETE: AtomicBool = AtomicBool::new(false);
+
 /// La page est prête : la fenêtre se montre, déjà à la bonne couleur.
 #[tauri::command]
 fn pret(fenetre: WebviewWindow, sombre: bool, plein: bool) {
+    PRETE.store(true, Ordering::Relaxed);
     let fond = if sombre { (22, 23, 23) } else { (208, 209, 209) };
     let _ = fenetre.set_background_color(Some(tauri::window::Color(fond.0, fond.1, fond.2, 255)));
     if plein {
@@ -82,9 +88,13 @@ fn taille(app: &tauri::App) -> LogicalSize<f64> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let mut shorty = tauri::Builder::default();
+    if std::env::var_os("SHORTY_HOME").is_none() { // Une copie de travail peut s'ouvrir à côté de l'application.
+        shorty = shorty.plugin(tauri_plugin_single_instance::init(|app, _, _| fond::montrer(app)));
+    }
+    shorty
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![moteur, montrer, ouvrir_lien, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer])
+        .invoke_handler(tauri::generate_handler![moteur, montrer, ouvrir_lien, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer, suivi::choix, suivi::ecouter, fond::rappeler])
         .setup(|app| {
             let (code, maison) = (code(), maison());
             let lisible = app.asset_protocol_scope();
@@ -93,6 +103,7 @@ fn main() {
             }
             app.manage(moteur::Moteur::nouveau(code));
             app.manage(ia::Ias::default());
+            app.manage(suivi::Choix::default());
             moteur::reposer(app.handle().clone());
             let _ = std::fs::create_dir_all(maison.join("output"));
             sorties::surveiller(app.handle().clone(), maison.join("output"), "sorties", sorties::video);
@@ -113,9 +124,12 @@ fn main() {
                 .initialization_script(&depart)
                 .build()?;
             memoire::suivre(&fenetre);
+            fond::installer(app, &fenetre)?;
+            suivi::inscrire();
+            suivi::suivre(app.handle().clone());
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(4)); // Si la page a un problème, on voit au moins lequel.
-                if !fenetre.is_visible().unwrap_or(true) {
+                if !PRETE.load(Ordering::Relaxed) {
                     let _ = fenetre.show();
                 }
             });
