@@ -72,7 +72,19 @@ N'écris jamais `ok` pour une chose que tu n'as pas vérifiée.
 
 ## 4. Proposer le calendrier
 
-Suis le rythme demandé : « toutes les 2 h » donne un post toutes les deux heures, nuit comprise, à partir de l'heure donnée. Sans heure de départ, propose la prochaine heure ronde qui laisse au moins une heure pour l'accord et l'envoi, et signale les posts qui tombent la nuit. Sans consigne, trois posts par jour et par compte, à partir du lendemain, espacés d'au moins trois heures. `get-best-times` montre l'historique d'un compte déjà choisi. S'il est trop court, choisis les heures selon le public de la campagne. Dis pourquoi dans `schedule_note`. Écris les heures en UTC, avec un `Z`.
+Par défaut, donne un **rythme** et aucune heure : `pace` dans le plan, et `at` à `null` dans chaque post. Shorty calcule les heures à l'envoi. Le premier post de chaque compte part environ 5 minutes après l'accord de l'utilisateur, puis les intervalles se comptent. Ne cherche pas une « bonne » heure de départ.
+
+| Réglage | Valeur par défaut |
+|---|---|
+| `every_minutes` | Instagram 60, YouTube 120. TikTok n'a pas de valeur choisie par l'utilisateur : propose 120 et dis-le |
+| `us_day` | `true` pour une campagne en anglais : posts de 6 h à minuit à New York, pause la nuit, reprise à 6 h. Sinon `false` |
+
+- L'ordre des posts dans le plan est l'ordre de départ sur chaque compte.
+- Un rythme donné par l'utilisateur remplace celui par défaut. S'il donne des heures précises, retire `pace` et écris chaque `at` en UTC, avec un `Z`.
+- Shorty compte aussi les posts déjà programmés sur ce compte pour la même campagne. Il ne voit pas ceux d'une autre campagne : cherche-les dans Schedchie et signale-les.
+- Si l'accord tombe pendant la nuit américaine, le premier post attend 6 h à New York. Dis-le.
+
+Dis pourquoi ce rythme dans `schedule_note`.
 
 ## 5. Rendre le plan
 
@@ -84,7 +96,8 @@ Suis le rythme demandé : « toutes les 2 h » donne un post toutes les deux heu
   "campaign": "exemple",
   "request": "la demande de l'utilisateur, mot pour mot",
   "timezone": "UTC",
-  "schedule_note": "pourquoi ces heures",
+  "schedule_note": "pourquoi ce rythme",
+  "pace": {"every_minutes": {"youtube": 120}, "us_day": true},
   "brief": {
     "url": "https://…",
     "read": "2026-12-27, ou pourquoi il n'a pas pu être lu",
@@ -121,7 +134,7 @@ Suis le rythme demandé : « toutes les 2 h » donne un post toutes les deux heu
       "first_comment": null,
       "visibility": "public",
       "paid_partnership": "manual",
-      "at": "2026-12-28T17:00:00Z",
+      "at": null,
       "before": {"title": "ancien titre complet"},
       "rules": [{"rule": "yt-mention", "state": "ok", "evidence": "@marque à la fin du titre"}]
     }

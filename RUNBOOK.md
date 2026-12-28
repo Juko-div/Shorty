@@ -282,7 +282,8 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 
 - `ready` vaut `true` quand rien n’empêche l’envoi. Sinon, `problems` donne chaque refus, sa raison et les posts touchés, et la commande sort avec le code 1.
 - Sont refusés : fichier absent, compte manquant, plateforme non autorisée par le plan ou par le profil, mention ou hashtag manquant ou mal placé, texte trop long, date passée, clip déjà envoyé sur ce compte, règle non jugée et question bloquante sans réponse.
-- `calendar` donne le calendrier à montrer, `fingerprint` l’empreinte de tout ce qui partirait : clips, comptes, textes et dates.
+- `calendar` donne le calendrier à montrer, `fingerprint` l’empreinte de tout ce qui partirait : clips, comptes, textes, et dates ou rythme.
+- `pace` est le rythme du plan, sans heures fixes : par défaut un post par heure sur Instagram, un toutes les 2 h sur YouTube, avec une pause la nuit à New York. Les heures de `calendar` sont alors celles d’un envoi immédiat : dis à l’utilisateur que le premier post part environ 5 minutes après son oui.
 - `reminders` ne bloque pas : questions facultatives et hashtags du profil absents d’un post.
 - Le contrôle connaît les posts envoyés par Shorty pour cette campagne, pas ceux publiés ailleurs. Le sous-agent les cherche dans Schedchie.
 - Il ne vérifie la place d’une mention que si le plan la décrit dans `check`. Il ne juge ni l’image, ni le son, ni le ton.
@@ -294,6 +295,7 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 ```
 
 - Un seul oui suffit pour tout le lot. Si un texte, une date, un compte ou un clip change ensuite, l’envoi est refusé : montre le nouveau calendrier et redemande l’accord. N’utilise jamais une empreinte que l’utilisateur n’a pas acceptée.
+- Avec un rythme, lance l’envoi dès le oui. Montre ensuite les heures définitives, données par `calendar` dans la réponse.
 - Compte environ une minute par clip. Lance la commande en arrière-plan pour un lot.
 - `done` vaut `true` quand tous les posts sont programmés. Sinon, `errors` dit pourquoi. Après une coupure, relance la même commande : les posts déjà programmés ne repartent pas. `in_doubt` demande d’attendre 5 minutes avant de relancer.
 - Schedchie publie ensuite à l’heure, même PC éteint. Shorty ne modifie et ne supprime aucun post : l’utilisateur le fait dans Schedchie.

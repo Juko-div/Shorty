@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools.campaign import load_campaign_profile
 from tools.manifest import get_cached_file_digest
+from tools.publication_pace import LEAD, next_slot, utc
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "shorty.publication/v1"
@@ -57,6 +58,8 @@ def _is(kind):
 
 
 PLAN = {"schema": _one_of(SCHEMA), "campaign": _text, "platforms": _is(dict), "posts": _is(list), "questions": _is(list)}
+PACE = {"every_minutes": lambda value: isinstance(value, dict) and all(name in LIMITS and _count(minutes) and minutes for name, minutes in value.items()),
+        "us_day": _is(bool)}
 PLATFORM = {"allowed": _is(bool), "rules": _is(list)}
 RULE = {"id": _text, "rule": _text, "check": _is(list)}
 CHECK = {"in": _one_of(*PLACES)}
@@ -124,6 +127,10 @@ def read_plan(path):
     for number, question in enumerate(plan["questions"]):
         faults += _faults(f"questions[{number}]", question, QUESTION, ANSWER)
     faults += _twice("posts", plan["posts"])
+    if plan.get("pace") is not None:
+        wrong = _faults("pace", plan["pace"], PACE, closed=True)
+        used = dict.fromkeys(post["platform"] for post in plan["posts"] if not _faults("", post, POST))
+        faults += wrong or [f"pace.every_minutes.{name} : absent" for name in used if name not in plan["pace"]["every_minutes"]]
     if not plan["posts"]:
         faults.append("plan.posts : aucun post")
     known = {post["id"] for post in plan["posts"] if isinstance(post, dict) and _text(post.get("id"))}
@@ -272,7 +279,9 @@ def moment(text):
     return at if at.tzinfo else None
 
 
-def _moment(post, now):
+def _moment(post, now, pace):
+    if pace:
+        return [("invalid_date", f"Le rythme du plan fixe les heures, « at » doit rester vide : {post['at']}")] if post["at"] is not None else []
     if post["at"] is None:
         return [("invalid_date", "Aucune date")]
     at = moment(post["at"])
@@ -316,7 +325,7 @@ def _post(post, plan, profile, open_questions, now):
         yield from _rules(post, sheet, open_questions)
     yield from _platform(post)
     yield from _campaign(post, profile)
-    yield from _moment(post, now)
+    yield from _moment(post, now, plan.get("pace"))
 
 
 def publications_folder(campaign):
@@ -343,6 +352,25 @@ def _leaving(plan, folder, path, sent):
         yield {"plan": name, "post": post, "sha256": sha256, "content": content, "entry": entry, "sent": bool(entry) and entry["state"] != "sending"}
 
 
+def last_post(sent, account):
+    """The last date taken on an account, all plans of the campaign together."""
+    return max((moment(entry["at"]) for entry in sent if entry["account"] == account and entry["state"] not in GONE and entry.get("at")), default=None)
+
+
+def _dates(leaving, pace, sent, now):
+    """Give each post its date. With a pace, what is not sent yet gets the date it would have if it were sent now."""
+    last = {}
+    for item in leaving:
+        post, entry = item["post"], item["entry"]
+        item["pace"], item["at"] = pace, post["at"]
+        if pace and entry:
+            item["at"] = entry["at"]
+        elif pace:
+            account = post["account"]
+            last[account] = next_slot(pace, post["platform"], last.get(account) or last_post(sent, account), now + LEAD)
+            item["at"] = utc(last[account])
+
+
 def check_plan(path, now=None):
     """Everything that forbids sending this plan. `ready` is true only without any problem."""
     return examine(path, now)[0]
@@ -358,12 +386,14 @@ def examine(path, now=None):
 
     def report():
         listed = [[{"code": code, "message": message, "posts": posts} for (code, message), posts in kept.items()] for kept in (problems, reminders)]
-        calendar = [{**{field: item["post"][field] for field in ("id", "at", "platform", "account", "visibility", "clip")}, "sent": item["sent"]}
-                    for item in sorted(leaving, key=lambda item: (item["post"]["at"] or "", item["post"]["id"]))]
-        # What the user agrees to: these posts, these texts, these files and these dates.
-        fingerprint = _hash([plan["campaign"], [[item["post"]["id"], item["content"]] for item in leaving]])[:16] if leaving else None
+        pace = plan.get("pace") if plan else None
+        calendar = [{**{field: item["post"][field] for field in ("id", "platform", "account", "visibility", "clip")}, "at": item["at"], "sent": item["sent"]}
+                    for item in sorted(leaving, key=lambda item: (item["at"] or "", item["post"]["id"]))]
+        # What the user agrees to: these posts, these texts, these files, and these dates or this pace.
+        agreed = [plan["campaign"], [[item["post"]["id"], item["content"]] for item in leaving], *([pace] if pace else [])] if leaving else None
+        fingerprint = _hash(agreed)[:16] if agreed else None
         return {"plan": str(Path(path).resolve()), "campaign": plan and plan["campaign"], "posts": len(plan["posts"]) if plan else 0,
-                "ready": not problems, "fingerprint": fingerprint, "problems": listed[0], "reminders": listed[1], "calendar": calendar}, folder, leaving
+                "ready": not problems, "fingerprint": fingerprint, "problems": listed[0], "reminders": listed[1], "pace": pace, "calendar": calendar}, folder, leaving
 
     try:
         plan = read_plan(path)
@@ -382,6 +412,7 @@ def examine(path, now=None):
         for reason in error.reasons:
             note(problems, "unreadable_registry", reason)
     leaving = list(_leaving(plan, folder, path, sent))
+    _dates(leaving, plan.get("pace"), sent, now)
     open_questions = [question for question in plan["questions"] if not _text(question.get("answer"))]
     for question in open_questions:
         note(problems if question["blocking"] else reminders, "open_question", f"{question['id']} : {question['question']}", question["posts"])

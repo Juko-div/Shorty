@@ -286,3 +286,32 @@ Défaut trouvé pendant l'essai et corrigé : la fenêtre cachée se rouvrait se
 - **À valider à l'écoute** : les deux sons, dans Réglages. Un réglage les coupe. Un lien en retard prévient sans son.
 - Schedchie compte 300 demandes par heure avec l'offre Pro. Aucune limite par jour n'est documentée.
 - Si Schedchie ne répond pas, Shorty réessaie après 1 min, puis de plus en plus tard, jusqu'à 30 min. Il abandonne un post deux jours après son heure.
+
+### Premier vrai post, 28 décembre 2026
+
+Caylus 01, public, sur Instagram `9thasteroid`. Prévu à 17 h, avancé à 11 h GMT dans Schedchie avec l'accord de l'utilisateur.
+
+| Moment, GMT | Ce qui s'est passé |
+|---|---|
+| 11:00:00 | Heure prévue |
+| 11:01:29 | En ligne, d'après Instagram |
+| 11:02:00 | Deuxième relevé de l'application, toute seule. Elle trouve le lien : `https://www.instagram.com/reel/DhfWMHSpXHo/` |
+
+- Le lien est trouvé environ 30 s après la mise en ligne, au relevé de 2 min. Un seul essai.
+- La réponse du post ne donnait pas le lien. Il vient de la lecture du compte, qui montre donc bien un post Instagram tout neuf.
+- **À confirmer par l'utilisateur** : la notification, le son, et le lien ouvert dans un navigateur.
+
+### Rythme et départ immédiat, 28 décembre 2026
+
+Demandé par l'utilisateur pour les prochaines campagnes : « dès que je te soumets une campagne, tu postes ça directement, genre 5 minutes après », puis « tu comptes les intervalles ». Instagram : 1 h. YouTube : 2 h. Les limites restent les mêmes : pause la nuit à New York. La campagne Caylus en cours n'est pas modifiée.
+
+- Le plan peut donner un rythme (`pace`) à la place des heures. L'accord porte sur ce rythme, les textes, les comptes et les clips.
+- Shorty calcule chaque heure à l'envoi, d'après le dernier post déjà programmé sur le compte. Une coupure ou un envoi lent décale la suite sans resserrer les posts.
+- L'accord de l'utilisateur sur le calendrier reste demandé. Les 5 minutes partent de ce oui.
+- Deux campagnes différentes sur le même compte ne se voient pas : le sous-agent le signale.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 11 dans `tests/test_publication_pace.py`, réussis : départ, intervalles, nuit en hiver, en été et aux changements d'heure, coupures, envoi lent |
+| Plans Caylus déjà envoyés | Mêmes empreintes, 9 et 10 posts, rien à renvoyer |
+| Un vrai départ immédiat | **Non vérifié** : ce sera la prochaine campagne |

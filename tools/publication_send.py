@@ -12,7 +12,8 @@ from filelock import FileLock, Timeout
 
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
-from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, moment, publications_folder, read_registry
+from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, last_post, moment, publications_folder, read_registry
+from tools.publication_pace import LEAD, MARGIN, next_slot, utc
 from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
@@ -24,10 +25,6 @@ STATES = {"sending": "envoi à vérifier", "scheduled": "programmé", "published
 
 def now():
     return datetime.now(timezone.utc)
-
-
-def utc(at):
-    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{at.microsecond // 1000:03d}Z"
 
 
 def _say(text):
@@ -79,17 +76,19 @@ def _account_problems(leaving):
             yield "unverified_partnership", "Cet outil Schedchie ne dit pas comment déclarer un partenariat sur TikTok", post["id"]
 
 
-def _send(folder, item):
-    """Upload one clip and schedule its post. Return its state, and raise SchedchieError otherwise."""
-    post, clip = item["post"], clip_path(item["post"]["clip"])
-    if moment(post["at"]) <= now():
+def _send(folder, item, begun):
+    """Upload one clip and schedule its post, whose date is then in item["at"]. Raise SchedchieError otherwise."""
+    post, clip, pace = item["post"], clip_path(item["post"]["clip"]), item["pace"]
+    if not pace and moment(post["at"]) <= now():
         raise SchedchieError("too_late", f"L'heure du post est passée pendant l'envoi : {post['at']}", certain=True, stop=False)
     if not clip.is_file() or get_cached_file_digest(clip) != item["sha256"]:
         raise SchedchieError("clip_changed", "Le clip a changé depuis le contrôle", certain=True, stop=False)
     media = schedchie.upload(clip)
+    if pace:  # Counted from what really left, once the upload is over: a cut or a slow upload moves what follows.
+        item["at"] = utc(next_slot(pace, post["platform"], last_post(read_registry(folder), post["account"]), max(begun + LEAD, now() + MARGIN)))
     entry = {"key": uuid4().hex, "plan": item["plan"], "post": post["id"], "content": item["content"], "clip": post["clip"], "sha256": item["sha256"],
              "platform": post["platform"], "account": post["account"], "account_name": item["account_name"], "visibility": post["visibility"],
-             "at": utc(moment(post["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": utc(now())}
+             "at": utc(moment(item["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": utc(now())}
     keep(folder, entry)
     try:
         entry["number"] = schedchie.schedule({**post, "at": entry["at"]}, media)
@@ -133,7 +132,7 @@ def send_plan(path, approved):
 
 
 def _send_all(path, approved, folder):
-    errors = []
+    errors, begun = [], now()
 
     def failed(posts, error):
         errors.append({"posts": posts, "code": error.code, "message": str(error)})
@@ -159,12 +158,12 @@ def _send_all(path, approved, folder):
         for code, message, name in problems:
             _refuse(report, code, message, [name])
         return report
-    for number, item in enumerate(sorted(waiting, key=lambda item: moment(item["post"]["at"])), 1):
+    for number, item in enumerate(sorted(waiting, key=lambda item: moment(item["at"])), 1):
         name = item["post"]["id"]
         _say(f"{number}/{len(waiting)} · {name} : envoi de la vidéo")
         try:
-            _send(folder, item)
-            _say(f"{number}/{len(waiting)} · {name} : programmé pour {item['post']['at']}")
+            _send(folder, item, begun)
+            _say(f"{number}/{len(waiting)} · {name} : programmé pour {item['at']}")
         except SchedchieError as error:
             failed([name], error)
             _say(f"{number}/{len(waiting)} · {name} : {error}")

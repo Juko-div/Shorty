@@ -7,7 +7,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | **Réglage des sons posés sur un mot** | Demandé par l'utilisateur, à faire après le 23 décembre 2026. Fondu d'entrée et de sortie, son qui s'efface sous la parole, volume selon la voix, moment utile vérifié à l'écoute pour les sons courants, alerte quand la fin du clip coupe un son. Il pense fournir des vidéos Instagram de référence, à déposer dans `input/references_sons/` |
 | Motion design : B-rolls animés et typographie écrits en HTML, rendus en calque transparent | Reporté par l'utilisateur le 22 décembre 2026. Essai concluant sur ce PC avec Chrome : transparence correcte, 4 à 6 images par seconde. Le 24 décembre 2026, il a aussi écarté du chantier 8 Chrome, les SVG et les scènes libres. Un pilote sans dépendance ni internet a donné 5 à 6 images par seconde en 1080x1920. Le code est gardé sur ce PC dans `output/essai_chrome/` |
 | Sous-titres qui combinent texte, B-roll et motion design | Dépend du motion design |
-| Musique, B-roll, transitions | Après les SFX et la couleur, qui prouvent la modularité |
+| B-roll, transitions | Après les SFX et la couleur, qui prouvent la modularité |
 | Kinetic et Editorial encodés en une seule passe | Gain mesuré d'environ 30 % sur un extrait de 4 s. À confirmer sur trois sources, une fois le rendu découpé |
 | Texte des styles animés qui touche le bord d'une webcam incrustée | Vu le 26 décembre 2026 sur un clip GTA en Kinetic : le visage est évité, mais pas le cadre de la webcam |
 | Empreinte de rendu limitée aux effets utilisés | Possible depuis le catalogue du chantier 4 |
@@ -36,7 +36,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Inventaire de `shorty.py list` | Il oublie les vidéos gardées dans `campaigns/*/input/`, 19 le 26 décembre 2026. L'application les montre. Vu au chantier 13 |
 | Avancement d'un rendu | `campaign run` ne dit pas où il en est dans un format lisible par l'application. On ne voit que l'étape et son temps. Vu au chantier 13 |
 | Lettres inversées et passages en gris dans l'aperçu de l'application | Editorial et Motion inversent parfois l'image sous les lettres. Le clip le fait, l'application montre ces mots en couleur unie. Vu le 26 décembre 2026, en réunissant les branches |
-| Poser une musique sur un clip | Aucune commande ne le fait. L'application montre 69 musiques, l'IA doit dire qu'elle ne peut pas encore les utiliser. Vu au chantier 13 |
+| Son des clips enregistré en 96 kHz | Les 20 clips Caylus sont en 96 kHz, sans que Shorty le demande. Le premier post Instagram garde bien son son. À ramener à 48 kHz, avec les références de rendu. Vu le 28 décembre 2026 |
 | Formats complets dans la page « Cadres » | Écran partagé, carte, fond flou : seules les 15 fenêtres sont montrées. Vu au chantier 13 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
