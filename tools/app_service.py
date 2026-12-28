@@ -3,7 +3,7 @@
 Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, a sound, a font, a colour
 table, a video added to input or a clip added to output appears here without any change. The service writes in temp/app,
 where it keeps the previews: the engine draws them once, in the background, and « None » means that one is not ready. It also
-copies in the videos, sounds and music that the person adds.
+copies in the videos, sounds and music that the person adds, and keeps the links that they paste.
 """
 import csv
 import hashlib
@@ -506,8 +506,32 @@ def added(number):
     return library_files.progress(number)
 
 
+def campaigns():
+    """The page « Campaigns »: the clips of each one, their posts and their links."""
+    from tools import app_campaigns
+
+    return app_campaigns.campaigns(HOME, outputs())
+
+
+def add_link(campaign, file, url):
+    """Keep the link of a clip posted without Shorty. The page has a sentence for each refusal."""
+    from tools import app_campaigns, publication_send
+
+    try:
+        return {"key": publication_send.add_link(app_campaigns.folders(HOME)[campaign][1], file, HOME / file, url)}
+    except ValueError as refusal:
+        return {"refused": str(refusal)}
+
+
+def remove_link(campaign, key):
+    from tools import app_campaigns, publication_send
+
+    publication_send.remove_link(app_campaigns.folders(HOME)[campaign][1], key)
+
+
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
-            "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added}
+            "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
+            "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link}
 
 
 def answer(line):

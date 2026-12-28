@@ -1,4 +1,4 @@
-"""Send a plan that the user agreed to, then bring back the links.
+"""Send a plan that the user agreed to, then bring back the links. The user can also give the link of a clip posted by hand.
 
 The registry is written before and after each post, so that a cut never makes a double.
 """
@@ -12,8 +12,8 @@ from filelock import FileLock, Timeout
 
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
-from tools.publication import REGISTRY, REGISTRY_SCHEMA, clip_path, examine, moment, publications_folder, read_registry
-from tools.schedchie import SchedchieError
+from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, moment, publications_folder, read_registry
+from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
 IN_DOUBT = timedelta(minutes=5)
@@ -226,6 +226,35 @@ def _keep_until(entry, days):
     if entry["state"] != "published" or not isinstance(days, int):
         return None
     return (moment(entry.get("published_at") or entry["at"]) + timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+def add_link(folder, clip, file, url):
+    """Keep the link of a clip that the user posted without Shorty. `clip` is its name in the registry. Return the key to undo it."""
+    found = video_link(url)
+    if not found:
+        raise ValueError("not_a_video")
+    (platform, link, account), sha256 = found, get_cached_file_digest(file)
+    same = [entry for entry in read_registry(folder) if entry["platform"] == platform and entry["state"] not in GONE]
+    if any(entry.get("url") == link for entry in same):
+        raise ValueError("known_link")
+    # A post of Shorty that is online without a link: TikTok never gives some of them.
+    entry = next((entry for entry in same if entry["sha256"] == sha256 and entry["state"] == "published" and not entry.get("url")), None)
+    if entry:
+        entry = {**entry, "url": link, "link_by_hand": True}
+    else:
+        entry = {"key": uuid4().hex, "plan": None, "post": None, "clip": clip, "sha256": sha256, "platform": platform, "account": BY_HAND,
+                 "account_name": account, "visibility": "public", "at": _utc(_now()), "state": "published", "url": link, "by_hand": True}
+    _keep(folder, entry)
+    return entry["key"]
+
+
+def remove_link(folder, key):
+    """Take back a link given by hand. A post made by Shorty stays in the registry."""
+    entry = next((entry for entry in read_registry(folder) if entry.get("key") == key), {})
+    if entry.get("by_hand"):
+        _forget(folder, entry)
+    elif entry.get("link_by_hand"):
+        _keep(folder, {name: value for name, value in entry.items() if name not in ("url", "link_by_hand")})
 
 
 def _table(campaign, posts):

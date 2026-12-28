@@ -1,9 +1,10 @@
 """The only place that talks to Schedchie, through its command line. The user signs in there: Shorty never sees an account secret."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 HOSTS = {"youtube": ("youtube.com", "youtu.be"), "instagram": ("instagram.com",), "tiktok": ("tiktok.com",)}
 REFUSED, USAGE, SIGNED_OUT = 1, 2, 3  # Exit codes of the tool. 4 means « try again later ».
@@ -126,6 +127,32 @@ def is_link(platform, url):
     parts = urlsplit(url)
     host = (parts.hostname or "").removeprefix("www.").removeprefix("m.")
     return parts.scheme == "https" and host in HOSTS[platform] and len(parts.path) > 1
+
+
+def video_link(url):
+    """(platform, clean address, account or None) of the address of one video, or None. What a share button adds at the end is dropped."""
+    text = str(url).strip()
+    try:
+        parts = urlsplit(text if "://" in text else f"https://{text}")
+        host = (parts.hostname or "").removeprefix("www.").removeprefix("m.")
+    except ValueError:
+        return None
+    path = parts.path.rstrip("/")
+    if parts.scheme not in ("http", "https"):
+        return None
+    if host in HOSTS["youtube"]:
+        short = re.fullmatch(r"/([\w-]{11})" if host == "youtu.be" else r"/(?:shorts|live)/([\w-]{11})", path)
+        name = short[1] if short else (parse_qs(parts.query).get("v") or [""])[0] if host != "youtu.be" and path == "/watch" else ""
+        return ("youtube", f"https://www.youtube.com/watch?v={name}", None) if re.fullmatch(r"[\w-]{11}", name) else None
+    if host in HOSTS["instagram"]:
+        found = re.fullmatch(r"(?:/([\w.]+))?/(reel|reels|p|tv)/([\w-]+)", path)
+        return ("instagram", f"https://www.instagram.com/{found[2].replace('reels', 'reel')}/{found[3]}/", found[1] and f"@{found[1]}") if found else None
+    found = re.fullmatch(r"/(@[\w.-]+)/video/(\d+)", path) if host == "tiktok.com" else None
+    if found:
+        return "tiktok", f"https://www.tiktok.com/{found[1]}/video/{found[2]}", found[1]
+    if re.fullmatch(r"/t/\w+", path) if host == "tiktok.com" else host in ("vm.tiktok.com", "vt.tiktok.com") and re.fullmatch(r"/\w+", path):
+        return "tiktok", f"https://{'www.' if host == 'tiktok.com' else ''}{host}{path}/", None
+    return None
 
 
 def live_links(start):

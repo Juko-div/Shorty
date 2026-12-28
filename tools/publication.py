@@ -17,6 +17,7 @@ REGISTRY_SCHEMA = "shorty.publications/v1"
 LIMITS = {"youtube": {"title": 100, "text": 5000}, "tiktok": {"text": 2200, "hashtags": 5}, "instagram": {"text": 2200, "hashtags": 5}}
 PLACES = ("title", "text", "first_line", "first_hashtag", "first_comment")
 GONE = ("failed", "cancelled")  # These posts never went out: their clip is free again.
+BY_HAND = "by-hand"  # The account of a post that the user made without Shorty: its real number is unknown.
 HASHTAG = re.compile(r"(?<!\w)#\w+")
 
 
@@ -296,6 +297,13 @@ def _doubles(post, earlier, sent):
             return
 
 
+def _by_hand(post, sent):
+    """A clip that the user posted without Shorty, on an account that only they can name."""
+    path = clip_path(post["clip"])
+    return any(other["platform"] == post["platform"] and other["account"] == BY_HAND and (
+        _origin(other["clip"]) == _origin(post["clip"]) or (path.is_file() and get_cached_file_digest(path) == other["sha256"])) for other in sent)
+
+
 def _post(post, plan, profile, open_questions, now):
     if not clip_path(post["clip"]).is_file():
         yield "missing_clip", f"Fichier absent : {post['clip']}"
@@ -386,6 +394,8 @@ def examine(path, now=None):
         others = [other for other in sent if other is not entry]
         for code, message in (*_post(post, plan, profile, open_questions, now), *_doubles(post, plan["posts"][:number], others)):
             note(problems, code, message, [post["id"]])
+        if _by_hand(post, sent):
+            note(reminders, "posted_by_hand", f"Clip déjà posté à la main sur {post['platform']} : vérifier que ce n'est pas sur le même compte", [post["id"]])
         for word in _listed(profile.get("hashtags")):
             if not _has(word, post["text"]) and (post["title"] is None or not _has(word, post["title"])):
                 note(reminders, "profile_hashtag", f"Hashtag du profil absent : {word}", [post["id"]])

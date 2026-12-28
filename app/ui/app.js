@@ -211,7 +211,7 @@ const phrase = attente(() => { construire.phrase?.(); $$('.police .ligne').forEa
 const deplie = new Set();
 function tenir() {
   const a = $('#campagnes'), b = $('#fils'), rangs = h => [...h.children].filter(x => !x.matches('.plus-de')), na = rangs(a).length, nb = rangs(b).length;
-  const place = Math.floor((innerHeight - BARRE - 428) / 36), pb = Math.min(nb, Math.max(2, Math.round(place * .4))), pa = Math.max(2, place - pb);
+  const place = Math.floor((innerHeight - BARRE - 470) / 36), pb = Math.min(nb, Math.max(2, Math.round(place * .4))), pa = Math.max(2, place - pb);
   for (const [h, n, max] of [[a, na, pa], [b, nb, Math.max(pb, place - Math.min(na, pa))]]) {
     h.querySelector('.plus-de')?.remove(); const coupe = n > max && !deplie.has(h.id), vus = coupe ? Math.max(1, max - 1) : n; rangs(h).forEach((x, i) => { x.hidden = i >= vus; });
     if (coupe) { const p = el('button', 'plus-de', `<span>${T('{n} more', { n: n - vus })}</span>`); p.onclick = () => { deplie.add(h.id); tenir(); }; h.append(p); }

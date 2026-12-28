@@ -50,6 +50,19 @@ fn montrer(fichier: String) -> Result<(), String> {
     explorateur.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Ouvre un post dans le navigateur. Aucune autre adresse n'est acceptée.
+#[tauri::command]
+fn ouvrir_lien(url: String) -> Result<(), String> {
+    const RESEAUX: [&str; 4] = ["youtube.com", "youtu.be", "instagram.com", "tiktok.com"];
+    let refus = || "This address is not a post".to_string();
+    let adresse = tauri::Url::parse(&url).map_err(|_| refus())?;
+    let hote = adresse.host_str().unwrap_or_default();
+    if adresse.scheme() != "https" || !RESEAUX.iter().any(|r| hote == *r || hote.ends_with(&format!(".{r}"))) {
+        return Err(refus());
+    }
+    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", adresse.as_str()]).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// La page est prête : la fenêtre se montre, déjà à la bonne couleur.
 #[tauri::command]
 fn pret(fenetre: WebviewWindow, sombre: bool, plein: bool) {
@@ -71,7 +84,7 @@ fn taille(app: &tauri::App) -> LogicalSize<f64> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![moteur, montrer, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer])
+        .invoke_handler(tauri::generate_handler![moteur, montrer, ouvrir_lien, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer])
         .setup(|app| {
             let (code, maison) = (code(), maison());
             let lisible = app.asset_protocol_scope();
@@ -82,10 +95,11 @@ fn main() {
             app.manage(ia::Ias::default());
             moteur::reposer(app.handle().clone());
             let _ = std::fs::create_dir_all(maison.join("output"));
-            sorties::surveiller(app.handle().clone(), maison.join("output"), "sorties");
+            sorties::surveiller(app.handle().clone(), maison.join("output"), "sorties", sorties::video);
             for dossier in SOURCES {
-                sorties::surveiller(app.handle().clone(), maison.join(dossier), "sources");
+                sorties::surveiller(app.handle().clone(), maison.join(dossier), "sources", sorties::video);
             }
+            sorties::surveiller(app.handle().clone(), maison.join("campaigns"), "publications", sorties::publication);
             let depart = format!("window.SHORTY={}", serde_json::json!({ "maison": maison }));
             let LogicalSize { width, height } = taille(app);
             let fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())

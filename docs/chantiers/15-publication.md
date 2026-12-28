@@ -2,7 +2,7 @@
 
 Validée par l'utilisateur le : 27 décembre 2026.
 
-Étape 6, dans l'application, ajoutée et validée par l'utilisateur le même jour.
+Étape 6, dans l'application, ajoutée et validée par l'utilisateur le même jour. Complétée à sa demande le 28 décembre 2026 : page Campagnes, arrière-plan, son. Complément validé le même jour, avec un lien au plus tard 5 minutes après la mise en ligne.
 
 ## But
 
@@ -51,7 +51,7 @@ Ajouté le 27 décembre 2026 à la demande de l'utilisateur : `POSTS.md` ne suff
 | 3 · Contrôle | `shorty.py publish check` refuse, avant tout envoi : fichier absent, plateforme non autorisée, mention ou hashtag manquant ou au mauvais endroit pour cette plateforme, texte trop long pour elle, date passée, clip déjà programmé sur ce compte |
 | 4 · Programmation | `shorty.py publish send` n'accepte qu'un plan approuvé et inchangé depuis l'accord. Une reprise après une coupure ne crée pas de doublon |
 | 5 · Liens | `shorty.py publish links` relève l'état et le lien de chaque post, et écrit un tableau par campagne : clip, plateforme, compte, date, lien, et date jusqu'à laquelle le post doit rester en ligne |
-| 6 · Dans l'application | La galerie montre ce qui est posté, donne les liens et prévient quand un lien arrive. Détail ci-dessous |
+| 6 · Dans l'application | Une page Campagnes montre ce qui est posté et donne les liens. L'application reste ouverte en arrière-plan et prévient quand un lien arrive. Détail ci-dessous |
 
 Le registre des publications vit dans le dossier de la campagne, pas dans `output/`. Il sert à la reprise, aux doublons et aux liens.
 
@@ -59,14 +59,33 @@ Le code tient dans un nouveau module et sa commande. Le runbook explique le parc
 
 ### Étape 6 · Dans l'application
 
-Elle vient en dernier, car elle lit le registre rempli par les étapes 4 et 5.
+Elle vient en dernier, car elle lit le registre rempli par les étapes 4 et 5. Rien n'est codé au 28 décembre 2026 : les liens se relèvent avec `publish links`, l'application n'envoie aucune notification et la fermer l'arrête.
 
-- **Filtre** : Tous, À poster, Programmés, Postés. Il s'ajoute au tri par campagne.
-- **Clip posté** : une pastille par plateforme et par compte, la date, « Ouvrir » et « Copier le lien ». Un post en échec se voit aussi.
-- **Campagne** : « Copier tous les liens ».
-- **Relevé automatique** : tant que l'application est ouverte, elle relève les posts dont l'heure est passée et qui n'ont pas encore de lien, puis s'arrête pour ceux qui l'ont. À l'ouverture, elle rattrape ce qui s'est passé pendant qu'elle était fermée. Aucune IA n'intervient.
-- **Notification Windows** : quand un lien arrive et quand un post échoue. Une seule fois par post, et une seule notification si plusieurs liens arrivent ensemble.
-- **Lien collé à la main** : « Déjà posté, coller le lien » pour un clip publié hors de Shorty. L'adresse doit être celle de la plateforme choisie. Elle entre dans le registre, marquée « à la main ».
+**6a · Page Campagnes**
+
+- **Liste**, dans l'esprit de la page Polices : une ligne par campagne, avec une miniature à gauche, le titre, et le nombre de clips à poster, programmés et postés.
+- **Une campagne ouverte** : la liste de ses clips, avec miniature, titre, plateforme, compte, date et état. Un clip publié sur deux comptes montre les deux.
+- **Lien** : « Ouvrir » et un petit bouton pour le copier. « Copier tous les liens » pour la campagne.
+- **Filtre** : Tous, À poster, Programmés, Postés, En échec. Il est ici, et non dans la galerie comme prévu au départ. La galerie ne change pas.
+- **Lien collé à la main** : « Déjà posté, coller le lien » pour un clip publié hors de Shorty. L'adresse doit être celle d'une vidéo YouTube, Instagram ou TikTok : la plateforme est reconnue toute seule. Elle entre dans le registre, marquée « à la main ».
+- **Deux noms pour un clip** : `output/caylus_gta6_20_clips` contient les mêmes fichiers que les lots 2 et 3, sous d'autres noms. Un post fait depuis ce dossier se rattache au clip de la galerie. Un clip classé dans les essais, mais cité par un plan, apparaît dans la campagne de ce plan.
+
+**6b · Arrière-plan**
+
+- Fermer la fenêtre la cache. L'icône de Shorty reste près de l'horloge, comme celle de Claude. Un clic rouvre la fenêtre.
+- Le menu de l'icône propose « Ouvrir » et « Quitter ». « Quitter » arrête vraiment l'application.
+- Lancer Shorty une seconde fois rouvre la fenêtre déjà en place, sans deuxième application.
+- Shorty ne démarre pas tout seul avec Windows.
+
+**6c · Relevé et notifications**
+
+- **Relevé automatique** : l'application, même cachée, relève les posts dont l'heure est passée et qui n'ont pas encore de lien, puis s'arrête pour ceux qui l'ont. À l'ouverture, elle rattrape ce qui s'est passé pendant qu'elle était quittée. Aucune IA n'intervient.
+- **Délai** : exigence de l'utilisateur, le lien arrive au plus tard 5 minutes après la mise en ligne. Passé 5 minutes sans lien, elle prévient au lieu de se taire.
+- **Peu de requêtes**, demandé par l'utilisateur pour sa connexion : rien ne part tant qu'aucun post n'est dû. À l'heure du post, l'application demande son état (6 Ko) après 1 min, puis 2 min, 3 min 30 et 5 min, et s'arrête dès qu'il est en ligne. Alors seulement, elle lit les liens du compte une fois (32 Ko), pour tous ses posts dus. Ensuite, elle espace de plus en plus. Schedchie permet 300 demandes par heure avec l'offre Pro, et garde une lecture de compte 5 minutes : la faire trop tôt cacherait le lien.
+- **Vraie notification Windows**, dans le centre de notifications, au nom et à l'icône de Shorty : quand un lien arrive et quand un post échoue. Une seule fois par post, et une seule notification si plusieurs liens arrivent ensemble. Un clic ouvre la campagne.
+- **Son**, pris dans les SFX de Shorty : `bell_ding` (0,95 s) pour un lien et `glitch` (0,68 s) pour un échec, à valider à l'écoute. Un réglage le coupe.
+
+Dépendances à télécharger pour la fenêtre unique et les notifications : des modules Rust publics, depuis crates.io. Valider ce complément vaut accord.
 
 L'application affiche et relève. Elle ne programme, ne modifie et ne supprime aucun post.
 
@@ -80,7 +99,9 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 ## Limites connues
 
 - Un lien n'existe qu'une fois le post en ligne. Il faut relancer `publish links` après, à la demande ou par l'application quand elle est ouverte.
-- Application fermée, aucun relevé ni notification. Elle rattrape à l'ouverture.
+- Application quittée ou PC éteint, aucun relevé ni notification. Elle rattrape à l'ouverture. Les posts déjà programmés partent quand même, car Schedchie s'en charge.
+- Les 5 minutes comptent à partir de la mise en ligne réelle. Shorty ne maîtrise pas un retard de Schedchie ou d'Instagram pour publier.
+- Cachée, l'application garde de la mémoire. Une fenêtre réduite prenait 135 Mo le 25 décembre 2026. À mesurer à nouveau.
 - Un post publié à la main n'est pas reconnu tout seul : le clip reste « À poster » jusqu'à ce que son lien soit collé.
 - Schedchie annonce que certains posts TikTok n'auront jamais de lien public. Ils sont marqués « à copier depuis TikTok ».
 - TikTok et Instagram ont des réglages de partenariat rémunéré. L'étape 0 dit si Schedchie les propose. Sinon, le sous-agent signale les clips à régler à la main.
@@ -113,9 +134,11 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 - [x] Une règle propre à une plateforme l'emporte sur la règle commune, et une plateforme sans règle propre est signalée.
 - [ ] Un vrai post par plateforme reliée, accepté par l'utilisateur, et son lien ouvert dans un navigateur.
 - [ ] Le tableau des liens d'une vraie campagne, validé par l'utilisateur.
-- [ ] Étape 6 : des tests pour les quatre filtres, le lien collé à la main accepté ou refusé, et la notification envoyée une seule fois.
-- [ ] Étape 6 : un vrai lien arrive dans l'application ouverte, avec sa notification Windows, puis un autre est rattrapé après une fermeture.
-- [ ] Étape 6 : l'utilisateur regarde la galerie et dit ce qu'il garde.
+- [ ] Étape 6 : des tests pour les filtres, le rangement des clips par campagne, le lien collé à la main accepté ou refusé, et la notification envoyée une seule fois.
+- [ ] Étape 6 : un vrai lien arrive pendant que la fenêtre est cachée, avec sa notification Windows et son son, puis un autre est rattrapé après « Quitter ».
+- [ ] Étape 6 : délai mesuré entre la mise en ligne et le lien, 5 minutes au plus, avec deux posts du même compte à moins de 30 minutes d'écart.
+- [ ] Étape 6 : fermer cache la fenêtre, un second lancement la rouvre, « Quitter » ne laisse aucun processus. Mémoire mesurée fenêtre cachée.
+- [ ] Étape 6 : l'utilisateur regarde la page Campagnes, écoute les deux sons et dit ce qu'il garde.
 - [ ] Relecture par un agent sans contexte.
 - [ ] `scripts/check.py full` réussit.
 
@@ -213,7 +236,27 @@ Demandées ensemble par l'utilisateur, avec ensuite un vrai essai sur `32tokens`
 
 À savoir :
 
-- **Non vérifié** : un envoi réel avec `publish send`, et le lien d'un post Instagram.
+- Premier envoi réel le 28 décembre 2026 : le clip Caylus 01, programmé sur Instagram `9thasteroid` pour 17 h GMT, relu dans Schedchie. **Non vérifié** : sa mise en ligne et son lien.
 - Le partenariat rémunéré TikTok : cet outil Schedchie 0.1.1 ne documente pas ces réglages. Un post TikTok sponsorisé est donc refusé à l'envoi. À revoir quand un compte TikTok sera relié.
-- Schedchie ne relit un compte qu'une fois toutes les 30 minutes. Un lien Instagram peut donc attendre, surtout si deux posts se suivent de près.
+- `list-live-posts --refresh`, utilisé aujourd'hui, ne relit un compte qu'une fois toutes les 30 minutes. Un lien Instagram peut donc attendre si deux posts se suivent de près.
+- Deux chemins sans cette attente, essayés le 28 décembre 2026 en lecture seule. `get-account-analytics` rend l'adresse des posts Instagram, et le numéro Schedchie sur un post YouTube fait par Shorty, en 4 à 5 s, deux fois de suite. Le connecteur Schedchie accepte aussi de relire un seul compte tout de suite, mais l'outil 0.1.1 refuse cette option. **Non vérifié** : que le premier montre un post Instagram tout neuf. Le post de 17 h le dira.
 - Shorty arrête le lot si Schedchie ne répond plus, et continue si un seul post est refusé.
+
+### Étape 6a · Page Campagnes, 28 décembre 2026
+
+Le code est dans `tools/app_campaigns.py` et `app/ui/campagnes.js`. Un essai complet a été fait dans la vraie application compilée, sur une copie des données avec de faux posts dans chaque état.
+
+| Vérifié | Résultat |
+|---|---|
+| Vraies données | 5 campagnes. Le post de 17 h est sur le bon clip, alors que son fichier porte un autre nom dans la galerie |
+| Filtres, copie d'un lien, copie de tous les liens | Réussis |
+| Lien collé | Page de profil refusée, lien déjà connu refusé, YouTube et TikTok acceptés, annulation et retrait réussis |
+| Un lien arrive dans le registre | Affiché seul en 1,4 s, un essai |
+| Affichage | 1360 × 760 en sombre et 720 × 520 en clair, sans erreur |
+| Tests | 13 dans `tests/test_app_campaigns.py`, réussis |
+
+À savoir :
+
+- **Non vérifié** : le bouton « Ouvrir » jusque dans le navigateur. Seul le refus d'une mauvaise adresse a été essayé.
+- Un clip posté à la main n'a pas de compte connu. `publish check` le rappelle avant un nouvel envoi sur la même plateforme, sans le refuser.
+- Le lien collé perd ce que le bouton « Partager » ajoute à la fin de l'adresse.

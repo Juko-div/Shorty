@@ -12,14 +12,20 @@ const AU_PLUS: Duration = Duration::from_secs(5);
 const VIDEOS: [&str; 12] = ["mp4", "mov", "mkv", "webm", "m4v", "avi", "mts", "m2ts", "ts", "mpeg", "mpg", "mxf"];
 
 /// Ce que la galerie affiche : les vidéos, leurs légendes et le nom des campagnes.
-fn compte(genre: &EventKind, fichier: &Path) -> bool {
+pub fn video(genre: &EventKind, fichier: &Path) -> bool {
     let nom = fichier.file_name().unwrap_or_default().to_string_lossy();
-    let video = fichier.extension().is_some_and(|e| VIDEOS.iter().any(|v| e.eq_ignore_ascii_case(v)));
-    video || nom == "captions_ready_to_post.json" || nom == ".campaign-profile.json"
+    let film = fichier.extension().is_some_and(|e| VIDEOS.iter().any(|v| e.eq_ignore_ascii_case(v)));
+    film || nom == "captions_ready_to_post.json" || nom == ".campaign-profile.json"
         || (fichier.extension().is_none() && matches!(genre, EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))))
 }
 
-pub fn surveiller(app: AppHandle, dossier: PathBuf, annonce: &'static str) {
+/// Ce que la page Campagnes affiche : les posts et les plans.
+pub fn publication(_: &EventKind, fichier: &Path) -> bool {
+    let nom = fichier.file_name().unwrap_or_default().to_string_lossy();
+    nom == "registry.json" || nom == "plan.json"
+}
+
+pub fn surveiller(app: AppHandle, dossier: PathBuf, annonce: &'static str, compte: fn(&EventKind, &Path) -> bool) {
     std::thread::spawn(move || {
         let (envoi, recu) = channel();
         let suivi = move |e: notify::Result<notify::Event>| {

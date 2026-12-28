@@ -1,0 +1,91 @@
+"""What the page « Campaigns » of the application shows: the clips of each campaign, where they were posted and their links.
+
+The clips are those of the gallery. The posts come from the registry of each campaign: Schedchie is not asked anything here.
+"""
+import json
+from pathlib import Path
+
+from tools.publication import PlanError, REGISTRY, read_registry
+
+STAGES = {"sending": "scheduled", "scheduled": "scheduled", "published": "posted", "failed": "failed", "missing": "failed"}
+
+
+def _read(file):
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):  # Absent, or being written.
+        return {}
+
+
+def folders(home):
+    """{id: (name, folder of the publications)} of every campaign that has a profile."""
+    places = {file.stem: (file, file.with_suffix("")) for file in sorted((home / "campaigns").glob("*.json"))}
+    places.update((file.parent.name, (file, file.parent)) for file in sorted((home / "campaigns").glob("*/profile.json")))
+    return {name: (_read(file).get("name") or name, folder / "publications") for name, (file, folder) in places.items()}
+
+
+def _identity(file):
+    """The same for two names of one file: a delivery folder holds links to the clips of the gallery."""
+    try:
+        state = file.stat()
+    except OSError:  # The clip was removed, its post stays.
+        return str(file)
+    return state.st_dev, state.st_ino
+
+
+def _planned(folder):
+    """The clips that the plans of a campaign want to post."""
+    for file in sorted(folder.glob("*/plan.json")):
+        posts = _read(file).get("posts")
+        yield from (post["clip"] for post in posts if isinstance(post, dict) and isinstance(post.get("clip"), str)) if isinstance(posts, list) else ()
+
+
+def _post(entry):
+    by_hand = bool(entry.get("by_hand"))
+    return {"key": entry.get("key"), "platform": entry["platform"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
+            "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")),
+            "by_hand": by_hand or bool(entry.get("link_by_hand")), "error": entry.get("error") if entry["state"] == "failed" else None,
+            "private": entry["visibility"] == "private"}
+
+
+def _stages(posts):
+    """Where a clip appears. A private trial does not make it posted, and a post removed before it went out leaves it to post."""
+    seen = {STAGES[post["state"]] for post in posts if not post["private"] and post["state"] in STAGES}
+    return sorted(seen | (set() if seen & {"scheduled", "posted"} else {"todo"}))
+
+
+def _latest(shown):
+    """The clips that have a post come first, the latest one on top. The others keep the order of the gallery."""
+    return max((post["at"] or "" for post in shown[1]), default="")
+
+
+def campaigns(home, clips):
+    """Every campaign that has clips or posts, in the order of the gallery."""
+    shown, owner = {}, {}
+    for clip in clips:
+        for version in clip["versions"]:
+            owner[_identity(home / version["file"])] = clip
+        if not clip["trial"]:
+            shown.setdefault(clip["campaign"], {})[clip["id"]] = (clip, [])
+    known, errors = folders(home), {}
+    for name, folder in known.values():
+        if not folder.is_dir():
+            continue
+        try:
+            sent = read_registry(folder) if (folder / REGISTRY).exists() else []
+        except PlanError:
+            sent, errors[name] = [], True
+        for file, entry in [*((file, None) for file in _planned(folder)), *((entry["clip"], entry) for entry in sent)]:
+            clip = owner.get(_identity(home / file))
+            if clip is None and entry is None:
+                continue
+            clip = clip or {"id": f"gone {file}", "gone": True, "versions": [{"file": file, "title": Path(file).stem.replace("_", " ")}]}
+            posts = shown.setdefault(name, {}).setdefault(clip["id"], (clip, []))[1]
+            if entry:
+                posts.append(_post(entry))
+    ids = {name: number for number, (name, _) in known.items()}
+    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "clips": [
+        {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
+         "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}
+        for clip, posts in sorted(found.values(), key=_latest, reverse=True)]} for name, found in shown.items()]

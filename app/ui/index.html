@@ -19,6 +19,7 @@
   <button class="neuf" id="neuf"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>New edit</span><kbd>Ctrl N</kbd></button>
   <div class="menu" id="menu">
     <span class="curseur" id="curseur"></span>
+    <div class="rangs seul"><button data-vue="campagnes"><svg class="ico i-cp" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.2v3.6h2.4L10.5 13V3L4.4 6.2z"/><path d="M13 6.2a3 3 0 0 1 0 3.6"/></svg><span>Campaigns</span></button></div>
     <section data-nom="sorties"><h2><button class="plier" aria-expanded="true">Clips<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs" id="campagnes"></div></section>
     <section data-nom="ressources"><h2><button class="plier" aria-expanded="true">Library<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5L8 9.5l3-3"/></svg></button></h2><div class="rangs deux">
       <button data-vue="sources" class="entier"><svg class="ico i-vi" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M6.6 5.9l3.6 2.1-3.6 2.1z"/></svg><span>Source videos</span><i id="nb-sources"></i></button>
@@ -43,6 +44,13 @@
   <section class="vue" id="v-sorties" aria-label="Rendered clips">
     <p class="vide" id="vide" hidden></p>
     <div class="colonnes" id="mur"></div>
+  </section>
+
+  <section class="vue" id="v-campagnes" aria-label="Campaigns">
+    <header class="tete"><button class="retour" id="campagnes-retour" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg><span>All campaigns</span></button>
+      <div class="haut"><h1 id="campagnes-titre">Campaigns</h1><button class="plein ajouter" id="campagnes-liens" hidden><span></span></button></div><div class="onglets" id="etapes" role="group" aria-label="Status"></div></header>
+    <p class="vide" id="vide-campagnes" hidden></p>
+    <div id="registre"></div>
   </section>
 
   <section class="vue" id="v-fil" aria-label="Edit"><div class="fil" id="fil" aria-live="polite"></div></section>
