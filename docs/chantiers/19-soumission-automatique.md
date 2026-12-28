@@ -79,7 +79,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 
 ## Preuve attendue
 
-- [ ] Étape 0 : connexion faite par l'utilisateur, ses campagnes listées, rien de soumis.
+- [x] Étape 0 : connexion faite par l'utilisateur, ses campagnes listées, rien de soumis.
 - [ ] Étape 1 : un vrai lien soumis, vu par l'utilisateur sur Content Rewards.
 - [ ] Des tests avec un faux Content Rewards : soumission acceptée, chaque refus, panne, délai dépassé, blocage pour trop de clips en attente.
 - [ ] Un test coupe Shorty avant et après la soumission : une seule soumission par post.
@@ -93,7 +93,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 
 ## Résultats
 
-### Étape 0, préparée le 28 décembre 2026
+### Étape 0 · Essai de l'accès, 28 décembre 2026
 
 `shorty.py rewards try` ouvre la page de connexion, liste les campagnes rejointes, puis se déconnecte. Le bouton de l'application viendra à l'étape 2.
 
@@ -101,4 +101,6 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - Rien n'est gardé sur le disque. L'accès est rendu à la fin, même après une erreur.
 - L'assistant de l'application doit demander avant de lancer `rewards`, comme pour `publish`.
 - Vérifié avec un faux Content Rewards : `tests/test_content_rewards.py`.
-- Non vérifié : la connexion avec le vrai compte. L'utilisateur lance la commande et se connecte lui-même.
+- **Essai réel réussi** : l'utilisateur s'est connecté lui-même. Shorty a listé 80 campagnes, dont « CAYLUS GTA 6 » (`cmp_7qsjqtx4h989rtggz16ngkkg36`), ouverte, sur TikTok, Instagram et YouTube. Rien n'a été soumis.
+- Corrigé après l'essai : Shorty disait à tort que la déconnexion n'était pas confirmée. Content Rewards refuse d'arrêter le jeton d'accès, qui s'éteint seul en 10 minutes. Seule l'autorisation longue se rend.
+- Non vérifié : la déconnexion confirmée avec le vrai compte, depuis cette correction.

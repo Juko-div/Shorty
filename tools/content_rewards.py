@@ -113,15 +113,16 @@ def sign_in(client, say=print):
 
 
 def sign_out(client, number, tokens):
-    """Give the authorization back. True when Content Rewards confirmed it."""
-    done = True
-    for name in ("refresh_token", "access_token"):
-        if tokens.get(name):
-            try:
-                done = client.post(f"{SIGN_IN}/oauth2/revoke", data={"token": tokens[name], "token_type_hint": name, "client_id": number}).is_success and done
-            except httpx.HTTPError:
-                done = False
-    return done
+    """Give the lasting authorization back. True when Content Rewards confirmed it.
+
+    The access token cannot be given back (`unsupported_token_type`): it stops by itself after 10 minutes.
+    """
+    if not tokens.get("refresh_token"):
+        return True
+    try:
+        return client.post(f"{SIGN_IN}/oauth2/revoke", data={"token": tokens["refresh_token"], "token_type_hint": "refresh_token", "client_id": number}).is_success
+    except httpx.HTTPError:
+        return False
 
 
 def call(client, tokens, action, **arguments):

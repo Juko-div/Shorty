@@ -41,6 +41,8 @@ class FalseRewards:
                 httpx.Response(400, json={"error": "invalid_grant", "error_description": "The code_verifier doesn't match."})
         if path == "/oauth2/revoke":
             self.revoked.append(form["token"])
+            if form["token"] == "access-secret":  # Seen on the real server on 28 December 2026.
+                return httpx.Response(400, json={"error": "unsupported_token_type"})
             return httpx.Response(self.revoke_status)
         return self.tool(request)
 
@@ -103,7 +105,7 @@ class ContentRewardsTests(unittest.TestCase):
         for number in range(3):
             self.assertIn(f"Campaign {number} (ouverte ; instagram) cmp_{number}", text)
         self.assertIn("Rien n'a été soumis. Shorty est déconnecté", text)
-        self.assertEqual(self.rewards.revoked, ["refresh-secret", "access-secret"])
+        self.assertEqual(self.rewards.revoked, ["refresh-secret"])
 
     def test_asks_only_to_read_campaigns(self):
         self.command()
@@ -147,14 +149,14 @@ class ContentRewardsTests(unittest.TestCase):
         code, text = self.command()
         self.assertEqual(code, 1)
         self.assertIn("(context_not_allowed). Content Rewards a refusé la lecture : Not here.", text)
-        self.assertEqual(len(self.rewards.revoked), 2)
+        self.assertEqual(self.rewards.revoked, ["refresh-secret"])
 
     def test_an_unreadable_list_is_not_an_empty_one(self):
         self.rewards.strange = {"object": "list"}
         code, text = self.command()
         self.assertEqual(code, 1)
         self.assertIn("illisible", text)
-        self.assertEqual(len(self.rewards.revoked), 2)
+        self.assertEqual(self.rewards.revoked, ["refresh-secret"])
 
     def test_says_when_signing_out_is_not_confirmed(self):
         self.rewards.revoke_status = 503
