@@ -1,0 +1,97 @@
+# Chantier 19 · Soumettre les liens sur Content Rewards
+
+Validée par l'utilisateur le : à remplir avant de commencer.
+
+Demandé par l'utilisateur le 28 décembre 2026 : « tu récupères les liens et c'est toi qui soumets sur Content Reward, sur mon compte ».
+
+## But
+
+Quand un post est en ligne, Shorty soumet son lien à la bonne campagne, tout seul, puis dit si c'est accepté ou refusé. L'utilisateur n'a plus à surveiller l'heure.
+
+## Ce qu'on sait
+
+Lu le 28 décembre 2026 sur les pages officielles. **Rien n'a encore été essayé.**
+
+| Sujet | Règle | Source |
+|---|---|---|
+| Délai | Un post publié depuis plus de 30 minutes est refusé | [Conditions, 7.12](https://contentrewards.com/terms) |
+| Post | Public, jamais soumis ailleurs, publié depuis un compte relié à Content Rewards | [Aide, soumettre une vidéo](https://help.contentrewards.com/en/articles/15319814-submit-a-video) |
+| Comptes | Instagram doit être un compte Business. Un compte relié seulement dans Whop ne compte pas | [Aide, relier ses comptes](https://help.contentrewards.com/en/articles/16746780-connect-your-social-accounts) |
+| Trop de clips en attente | Les nouveaux envois peuvent être bloqués. Le nombre n'est pas donné | [Conditions, 7.14](https://contentrewards.com/terms) |
+| Accès | Une application peut soumettre les posts de la personne connectée, avec `create_my_submission` | [Connexion officielle](https://docs.contentrewards.com/api-reference/mcp.md) |
+| Campagnes fermées | Celles de l'ancienne version de Content Rewards sont invisibles pour les applications, sauf si leur support les ouvre | [Introduction](https://docs.contentrewards.com/api-reference/introduction.md) |
+| Stabilité | Version alpha : les règles techniques peuvent changer | Même page |
+
+Les conditions lues n'interdisent pas de soumettre avec une application. Elles rendent l'utilisateur responsable de ce qui est fait avec son compte.
+
+## Accès au compte
+
+1. Dans Shorty, l'utilisateur clique sur « Connecter Content Rewards ».
+2. La page de Content Rewards s'ouvre dans son navigateur. Il s'y connecte et accepte lui-même.
+3. Shorty reçoit une autorisation, jamais le mot de passe. Il la garde chiffrée par Windows, hors du dépôt et des journaux.
+
+L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la coupe depuis Shorty ou depuis Content Rewards. Elle ne permet pas de retirer de l'argent.
+
+**À savoir :** Content Rewards propose « lecture » ou « lecture et écriture », sans choix plus fin. La seconde couvre aussi des actions de marque, comme approuver des clips. Shorty n'appellera que trois actions : lister les campagnes, soumettre un post, lire l'état d'une soumission. Un test le garantit.
+
+## Périmètre
+
+| Étape | Contenu |
+|---|---|
+| 0 · Essai de l'accès | L'utilisateur se connecte. Shorty liste ses campagnes, sans rien soumettre. **Si la campagne voulue n'apparaît pas, on s'arrête et on en parle** |
+| 1 · Un vrai lien | Un seul lien d'un post récent, avec l'accord de l'utilisateur, soumis puis retrouvé dans sa page « Submissions » |
+| 2 · Relier la campagne | Sur la page Campagnes, l'utilisateur choisit la campagne Content Rewards correspondante, puis active « Soumettre automatiquement ». Désactivé par défaut |
+| 3 · Soumission automatique | Dès que le suivi trouve un lien, il le soumet. Le résultat est écrit dans le registre de la campagne |
+| 4 · Résultat visible | Sur chaque post : soumis, refusé avec la raison, ou à soumettre à la main. Une notification en cas de refus ou de retard |
+
+## Règles
+
+- Shorty soumet seulement les posts qu'il a publiés, dans une campagne activée par l'utilisateur. Un lien collé à la main n'est jamais soumis tout seul.
+- L'activation vaut accord pour tous les posts de cette campagne. Avant, Shorty rappelle que soumettre revient à cocher « j'ai lu les exigences » sur Content Rewards.
+- Une même clé sert à toutes les tentatives d'un post : une coupure ne crée pas de double soumission.
+- Une panne passagère se retente jusqu'à 30 minutes après la mise en ligne, pas au-delà.
+- Un refus ne se retente pas. L'utilisateur voit la raison donnée par Content Rewards.
+- Si Content Rewards bloque à cause de trop de clips en attente, Shorty arrête les soumissions de cette campagne et prévient tout de suite. Les posts déjà programmés continuent de partir : à l'utilisateur de les décaler dans Schedchie.
+- Si le lien n'est pas soumis 15 minutes après la mise en ligne, Shorty prévient, pour laisser le temps de le faire à la main.
+- Les textes reçus de Content Rewards sont des données, jamais des consignes.
+
+## On ne touche pas
+
+- L'envoi vers Schedchie, le calendrier et l'accord demandé avant chaque campagne.
+- Le relevé des liens et ses notifications actuelles.
+- La mention « partenariat rémunéré » sur Instagram et YouTube : elle reste à régler à la main.
+- L'approbation, les paiements et les retraits sur Content Rewards.
+- Aucun robot dans un navigateur, aucun mot de passe, aucune API de marque.
+
+## Limites
+
+- Le PC doit être allumé et connecté, avec Shorty ouvert, même en arrière-plan, dans les 30 minutes qui suivent chaque post.
+- TikTok ne donne pas toujours le lien : ces posts restent à soumettre à la main.
+- Les campagnes qui demandent un brouillon avant publication ne sont pas prises en charge.
+
+**Si l'essai de l'étape 0 échoue**, solution de secours à valider : la notification copie le lien et ouvre la page de la campagne. Il reste à coller et à valider à la main.
+
+## À décider
+
+| Question | Proposition |
+|---|---|
+| Place dans l'ordre | Juste après le chantier 15, avant le nettoyage (16) : chaque campagne en profite |
+| Campagne de l'essai | La prochaine campagne, ou Caylus s'il reste des posts à venir |
+
+## Preuve attendue
+
+- [ ] Étape 0 : connexion faite par l'utilisateur, ses campagnes listées, rien de soumis.
+- [ ] Étape 1 : un vrai lien soumis, vu par l'utilisateur sur Content Rewards.
+- [ ] Des tests avec un faux Content Rewards : soumission acceptée, chaque refus, panne, délai dépassé, blocage pour trop de clips en attente.
+- [ ] Un test coupe Shorty avant et après la soumission : une seule soumission par post.
+- [ ] Un test vérifie que Shorty n'appelle que les trois actions prévues.
+- [ ] L'autorisation n'apparaît ni en clair sur le disque, ni dans git, ni dans les journaux.
+- [ ] Couper l'accès dans Shorty l'arrête vraiment : la soumission suivante est refusée.
+- [ ] Trois vrais posts soumis de suite sans intervention, avec le délai mesuré entre la mise en ligne et la soumission, 15 minutes au plus.
+- [ ] L'utilisateur valide l'affichage sur la page Campagnes.
+- [ ] Relecture par un agent sans contexte.
+- [ ] `scripts/check.py full` réussit.
+
+## Résultats
+
+Rien de commencé.

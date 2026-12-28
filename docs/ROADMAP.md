@@ -24,6 +24,7 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 16 | [Nettoyer le code et accélérer le démarrage](chantiers/16-nettoyage.md) | Commandes environ trois fois plus rapides à démarrer, clips identiques | À faire |
 | 17 | [Musique sous la voix](chantiers/17-musique.md) | L'utilisateur valide deux clips à l'écoute | À faire |
 | 18 | [La page Montage](chantiers/18-montage.md) | Un vrai clip réglé dans la page, rendu à l'identique par Shorty | À faire |
+| 19 | [Soumettre les liens sur Content Rewards](chantiers/19-soumission-automatique.md) | Trois vrais posts soumis de suite sans intervention | À faire |
 
 Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 
@@ -36,6 +37,8 @@ Chantier 15 : demandé le 26 décembre 2026. L'utilisateur met le chantier 8 en 
 Chantier 16 : demandé le 28 décembre 2026 après un audit du code. Fiche validée le même jour. L'utilisateur le place juste après le chantier 15. Le chantier 8 reprend donc après le 16.
 
 Chantiers 17 et 18 : demandés le 28 décembre 2026, fiches écrites le même jour. Le 18 a besoin du 17. Leur place dans l'ordre reste à décider par l'utilisateur.
+
+Chantier 19 : demandé le 28 décembre 2026, fiche écrite le même jour, pas encore validée. Proposé juste après le 15.
 
 ## Où trouver le reste
 
