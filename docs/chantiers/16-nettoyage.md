@@ -1,6 +1,6 @@
 # Chantier 16 · Nettoyer le code et accélérer le démarrage
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 28 décembre 2026. À commencer quand le chantier 15 est terminé, pas avant.
 
 Demandé par l'utilisateur le 28 décembre 2026, après un audit du code.
 

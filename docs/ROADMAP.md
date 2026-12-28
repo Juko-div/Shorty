@@ -31,7 +31,7 @@ Chantier 14 : [zones de crop](chantiers/14-zones-de-crop.md), demandé le 25 dé
 
 Chantier 15 : demandé le 26 décembre 2026. L'utilisateur met le chantier 8 en pause pour le faire passer devant. Le chantier 8 est commencé, sa fiche reste validée, et il reprend ensuite.
 
-Chantier 16 : demandé le 28 décembre 2026 après un audit du code. Fiche écrite, pas encore validée. Sa place dans l'ordre reste à décider.
+Chantier 16 : demandé le 28 décembre 2026 après un audit du code. Fiche validée le même jour. L'utilisateur le place juste après le chantier 15. Le chantier 8 reprend donc après le 16.
 
 ## Où trouver le reste
 
