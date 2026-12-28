@@ -1,8 +1,9 @@
 """Answer the desktop application: one JSON request per line, one JSON answer per line. It stays open between requests.
 
 Every answer comes from the code and the folders of Shorty. A style added to tools/caption_styles, a sound, a font, a colour
-table, a video added to input or a clip added to output appears here without any change. The service only writes in temp/app,
-where it keeps the previews: the engine draws them once, in the background, and « None » means that one is not ready.
+table, a video added to input or a clip added to output appears here without any change. The service writes in temp/app,
+where it keeps the previews: the engine draws them once, in the background, and « None » means that one is not ready. It also
+copies in the videos, sounds and music that the person adds.
 """
 import csv
 import hashlib
@@ -492,8 +493,21 @@ def _window(name, scene, key):
     _keep(key, {})
 
 
+def add(kind, files):
+    """Copy files of the person into Shorty, in the background. « added » follows the batch by its number."""
+    from tools import library_files
+
+    return library_files.start(kind, files, HOME)
+
+
+def added(number):
+    from tools import library_files
+
+    return library_files.progress(number)
+
+
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
-            "sounds": sounds, "music": music, "colours": colours, "frames": frames}
+            "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added}
 
 
 def answer(line):

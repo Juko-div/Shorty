@@ -7,7 +7,7 @@ La fiche est dans [docs/chantiers/13-application.md](../docs/chantiers/13-applic
 
 Les sorties viennent du dossier `output/`. Les vidéos sources viennent de `input/`, de `experiments/inputs/` et du dossier `input/` de chaque campagne. La fenêtre surveille ces dossiers. Leurs petites images sont gardées dans `temp/app` : on peut supprimer ce dossier, il se refait.
 
-La bibliothèque montre ce que Shorty possède : `tools/caption_styles/`, `assets/fonts/`, `assets/music/`, les sons, les cadres et les ambiances du moteur, et les tables `.cube` de `input/`, `assets/` et `campaigns/`. Ajouter une ressource à sa place suffit. `ui/donnees.js` ne contient que des noms, en anglais et en français, facultatifs.
+La bibliothèque montre ce que Shorty possède : `tools/caption_styles/`, `assets/fonts/`, `assets/music/`, les sons, les cadres et les ambiances du moteur, et les tables `.cube` de `input/`, `assets/` et `campaigns/`. Ajouter une ressource à sa place suffit. Les vidéos, les sons et les musiques s'ajoutent aussi depuis leur page : `tools/library_files.py` les vérifie et les copie. `ui/donnees.js` ne contient que des noms, en anglais et en français, facultatifs.
 
 L'application est écrite en anglais. `ui/langue.js` donne le français : tout nouveau texte passe par `T('…')` et s'y ajoute, un test le vérifie. La langue et les animations se changent dans les réglages.
 

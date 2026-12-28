@@ -244,3 +244,17 @@ Essayé dans l'application compilée : les dix pages en anglais sans texte fran�
 Choisie par l'utilisateur parmi plusieurs dessins : un disque blanc coupé en biais, moitiés décalées, sur une tuile noire. Le dessin est dans `app/src-tauri/icons/icon.svg`, et `icon.ico` en contient neuf tailles, de 16 à 256 px. La coupe est élargie jusqu'à 32 px pour rester lisible.
 
 Vérifié dans l'application compilée : l'icône du programme, celle de la fenêtre et celle de la barre des tâches de Windows, en thème sombre.
+
+### Ajouter ses vidéos, sons et musiques, le 28 décembre 2026
+
+Demandé par l'utilisateur. Les pages « Source videos », « Sounds » et « Music » ont un bouton d'ajout, et acceptent un fichier glissé dessus. Glissé sur la boîte, ou ailleurs dans l'application, un fichier est joint au message comme avant.
+
+- **Copie** : l'original reste à sa place. Une vidéo va dans `input/`, un son dans `assets/audio/local/`, une musique dans `assets/music/`. Un fichier déjà présent n'est pas copié deux fois, un autre fichier du même nom reçoit un numéro.
+- **Sons** : Shorty mesure le son et l'inscrit dans `sounds.local.json`, donc un montage peut le placer. Son type vient de son nom de fichier : sans mot connu, il va dans « Other ». Au-delà de 30 s, il est refusé et la page conseille Musique.
+- **Refus** : un fichier illisible, un disque presque plein ou une copie ratée se disent en une phrase, et les autres fichiers entrent quand même.
+
+La mesure des sons est passée de `scripts/sounds.py` à `tools/sound_catalogue.py`, sans changer ses résultats.
+
+Essayé dans l'application compilée : une vidéo et une musique par la fenêtre de choix de Windows, un son, une vidéo cassée, un doublon et un son trop long par un dépôt simulé, l'écoute du son ajouté, et la fermeture pendant une copie. Le geste de glisser fait à la souris : non vérifié.
+
+**Limites** : on ne retire pas encore un fichier depuis l'application. Une musique s'ajoute et s'écoute, mais Shorty ne sait toujours pas la poser sur un clip.

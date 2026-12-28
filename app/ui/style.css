@@ -79,6 +79,10 @@ main{position:fixed;inset:var(--barre) 0 0 var(--cote);container-type:size;backg
 .vue.active{visibility:visible}
 .tete{padding:36px 0 30px;display:grid;gap:20px}
 .tete p{color:var(--doux);max-width:60ch}
+.haut{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.ajouter{display:flex;align-items:center;gap:8px;flex:none;padding-left:14px;font-variant-numeric:tabular-nums;white-space:nowrap}.ajouter svg{width:14px;height:14px}.ajouter:disabled{opacity:.6;cursor:default}
+main.survol::after{content:"";position:absolute;inset:10px;border:2px dashed var(--tete);border-radius:12px;pointer-events:none}
+.ajoute{outline:2px solid var(--tete);outline-offset:4px;border-radius:12px}
 
 /* Le titre et la boîte forment un bloc, posé un peu au-dessus du milieu. */
 .heros{padding-top:max(50cqh - 130px,24px);text-align:center}.heros h1{font-family:Belgiano,Georgia,serif;font-weight:400;letter-spacing:-.02em;word-spacing:0}

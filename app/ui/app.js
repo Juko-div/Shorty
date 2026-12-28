@@ -21,7 +21,7 @@ let bulle, dernier;
 function annonce(t, retour, adieu) {
   const h = $('#annonce'), partir = () => { const f = dernier; dernier = null; f?.(); }; bulle?.kill(); partir(); dernier = adieu; h.textContent = t;
   if (retour) { const b = el('button', '', T('Undo')); b.onclick = () => { dernier = null; bulle.kill(); bulle = gsap.to(h, { y: -110, duration: .25, ease: 'power2.in', onComplete: () => b.remove() }); retour(); }; h.append(b); }
-  bulle = gsap.timeline().to(h, { y: 0, duration: .3, ease: 'power3.out' }).to(h, { y: -110, duration: .25, ease: 'power2.in' }, retour ? 7 : 2).call(() => { h.textContent = ''; partir(); });
+  bulle = gsap.timeline().to(h, { y: 0, duration: .3, ease: 'power3.out' }).to(h, { y: -110, duration: .25, ease: 'power2.in' }, retour ? 7 : Math.max(2, t.length / 16)).call(() => { h.textContent = ''; partir(); });
 }
 
 /* ---------- La boîte : une seule, qui suit la vue ---------- */
@@ -73,8 +73,6 @@ function joindre(j, depuis) {
 }
 /* Un fichier joint reste où il est : seul son chemin part avec le message. */
 const fichier = f => joindre({ nom: f.split(/[\\/]/).pop(), pic: '▸', chemin: f });
-$('#joindre').onclick = async () => { const f = await window.__TAURI__.core.invoke('plugin:dialog|open', { options: { multiple: true, title: T('Attach a video or a brief'), filters: [{ name: T('Videos and documents'), extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'png', 'jpg', 'jpeg', 'webp', 'pdf', 'txt', 'md', 'docx'] }] } }).catch(e => annonce(enClair(e))); [f].flat().filter(Boolean).forEach(fichier); saisie.focus(); };
-for (const [nom, geste] of [['drag-enter', () => boite.classList.add('survol')], ['drag-leave', () => boite.classList.remove('survol')], ['drag-drop', e => { boite.classList.remove('survol'); e.payload.paths.forEach(fichier); saisie.focus(); }]]) window.__TAURI__.event.listen('tauri://' + nom, geste);
 
 /* ---------- Cartes de clips : une image légère, la vidéo se charge seulement quand on ouvre le clip ---------- */
 function carte(c, nue) { // Nue, elle ne montre que l'image : son titre reste dit aux lecteurs d'écran.

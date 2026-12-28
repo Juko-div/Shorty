@@ -20,7 +20,11 @@ window.FRANCAIS = {
   /* Clips et sources */
   'Rendered clips': 'Clips rendus', 'All clips': 'Tous les clips', 'Tests': 'Essais', 'Videos': 'Vidéos', 'All': 'Tout', 'Other': 'Autres', 'Add': 'Ajouter', 'Add {name} to the chat': 'Ajouter {name} au chat', 'Not readable yet': 'Pas encore lisible', 'Folder': 'Dossier',
   'No clips here yet. The next one Shorty renders will show up on its own.': 'Aucun clip ici pour le moment. Le prochain rendu de Shorty apparaîtra tout seul.',
-  'No videos yet. The ones Shorty downloads, or that you put in its input folder, show up here.': 'Aucune vidéo pour le moment. Celles que Shorty télécharge, ou que tu mets dans son dossier input, apparaissent ici.',
+  'No videos yet. Add one, or drop it here. The ones Shorty downloads show up too.': 'Aucune vidéo pour le moment. Ajoutes-en une, ou glisse-la ici. Celles que Shorty télécharge apparaissent aussi.',
+  /* Ajouter ses fichiers */
+  'Add videos': 'Ajouter des vidéos', 'Add sounds': 'Ajouter des sons', 'Add music': 'Ajouter des musiques', 'Adding, {n}%': 'Ajout, {n} %', 'Added: {name}': 'Ajouté : {name}', '{n} files added': '{n} fichiers ajoutés', 'Already in Shorty: {name}': 'Déjà dans Shorty : {name}', 'Files are already being added': 'Un ajout est déjà en cours',
+  '{n} files not added. {text}': '{n} fichiers non ajoutés. {text}', '{name} is not a video Shorty can read': 'Shorty ne peut pas lire {name} comme une vidéo', '{name} is not a sound Shorty can read': 'Shorty ne peut pas lire {name} comme un son', '{name} is longer than 30 seconds, add it to Music': '{name} dure plus de 30 secondes, ajoute-le dans Musique',
+  'Not enough space on the disk for {name}': 'Pas assez de place sur le disque pour {name}', '{name} could not be copied': 'Impossible de copier {name}',
   '{n} new clips': '{n} nouveaux clips', 'New version: {name}': 'Nouvelle version : {name}', 'New clip: {name}': 'Nouveau clip : {name}', '{n} new source videos': '{n} nouvelles vidéos sources', 'New source video: {name}': 'Nouvelle vidéo source : {name}',
   /* Lecture */
   'Clip player': 'Lecture du clip', 'Campaign': 'Campagne', 'Length': 'Durée', 'Changes': 'Retouche', 'Rendered on': 'Rendu le', 'Added on': 'Ajoutée le', 'Picture': 'Image', 'File': 'Fichier', 'Versions': 'Versions', 'Unknown': 'Inconnue',

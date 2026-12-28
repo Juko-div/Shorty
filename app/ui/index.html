@@ -48,8 +48,8 @@
   <section class="vue" id="v-fil" aria-label="Edit"><div class="fil" id="fil" aria-live="polite"></div></section>
 
   <section class="vue" id="v-sources" aria-label="Source videos">
-    <header class="tete"><h1>Source videos</h1><div class="onglets" id="dossiers" role="group" aria-label="Folder"></div></header>
-    <p class="vide" id="vide-sources" hidden>No videos yet. The ones Shorty downloads, or that you put in its input folder, show up here.</p>
+    <header class="tete"><div class="haut"><h1>Source videos</h1><button class="plein ajouter" data-ajout="sources"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add videos</span></button></div><div class="onglets" id="dossiers" role="group" aria-label="Folder"></div></header>
+    <p class="vide" id="vide-sources" hidden>No videos yet. Add one, or drop it here. The ones Shorty downloads show up too.</p>
     <div id="sources"></div>
   </section>
 
@@ -80,9 +80,9 @@
 
   <section class="vue" id="v-cadres" aria-label="Frames"><header class="tete"><h1>Frames</h1></header><div class="colonnes" id="cadres"></div></section>
 
-  <section class="vue" id="v-sons" aria-label="Sounds"><header class="tete"><h1>Sounds</h1><div class="onglets" id="types" role="group" aria-label="Sound type"></div></header><div id="sons"></div></section>
+  <section class="vue" id="v-sons" aria-label="Sounds"><header class="tete"><div class="haut"><h1>Sounds</h1><button class="plein ajouter" data-ajout="sons"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add sounds</span></button></div><div class="onglets" id="types" role="group" aria-label="Sound type"></div></header><div id="sons"></div></section>
 
-  <section class="vue" id="v-musique" aria-label="Music"><header class="tete"><h1>Music</h1><div class="essai"><input id="cherche" class="grand" placeholder="Search a title" aria-label="Search a title" spellcheck="false"></div><div class="onglets" id="genres" role="group" aria-label="Mood"></div></header><div id="musiques"></div></section>
+  <section class="vue" id="v-musique" aria-label="Music"><header class="tete"><div class="haut"><h1>Music</h1><button class="plein ajouter" data-ajout="musique"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add music</span></button></div><div class="essai"><input id="cherche" class="grand" placeholder="Search a title" aria-label="Search a title" spellcheck="false"></div><div class="onglets" id="genres" role="group" aria-label="Mood"></div></header><div id="musiques"></div></section>
 
   <section class="vue" id="v-reglages" aria-label="Settings"><header class="tete"><h1>Settings</h1></header>
     <div class="reglage"><h2>Language</h2><div class="onglets" role="group" aria-label="Language"><button data-langue="en">English</button><button data-langue="fr">Français</button></div></div>
