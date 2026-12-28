@@ -1,4 +1,5 @@
 """The plan written by shorty-publisher, read and checked before anything leaves. Nothing here calls Schedchie."""
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,7 @@ REGISTRY_SCHEMA = "shorty.publications/v1"
 # A title counts characters, a YouTube description counts bytes.
 LIMITS = {"youtube": {"title": 100, "text": 5000}, "tiktok": {"text": 2200, "hashtags": 5}, "instagram": {"text": 2200, "hashtags": 5}}
 PLACES = ("title", "text", "first_line", "first_hashtag", "first_comment")
+GONE = ("failed", "cancelled")  # These posts never went out: their clip is free again.
 HASHTAG = re.compile(r"(?<!\w)#\w+")
 
 
@@ -214,6 +216,8 @@ def _platform(post):
     """Limits of the platform, whatever the plan says."""
     name, title, text = post["platform"], post["title"], post["text"]
     limits = LIMITS[name]
+    if post["paid_partnership"] == "settings" and name != "tiktok":
+        yield "invalid_partnership", f"Schedchie ne sait pas déclarer un partenariat sur {name} : à régler à la main"
     if name == "youtube":
         if not _text(title) or _units(title) > limits["title"] or set("<>") & set(title):
             yield "invalid_title", f"YouTube veut un titre de {limits['title']} caractères au plus, sans < ni >"
@@ -226,6 +230,8 @@ def _platform(post):
         yield "too_long", f"Légende {name} de plus de {limits['text']} caractères"
     if len(HASHTAG.findall(text)) > limits["hashtags"]:
         yield "too_many_hashtags", f"Plus de {limits['hashtags']} hashtags sur {name}"
+    if name == "tiktok" and post["visibility"] == "unlisted":
+        yield "invalid_visibility", "TikTok n'a pas de vidéo non répertoriée"
     if post["visibility"] != "public" and (name == "instagram" or post["paid_partnership"] != "none"):
         yield "invalid_visibility", ("Instagram ne publie qu'en public" if name == "instagram" else "TikTok refuse un post de marque privé")
 
@@ -256,14 +262,20 @@ def _campaign(post, profile):
             yield "missing_hashtag", f"Hashtag obligatoire absent : {word}"
 
 
+def moment(text):
+    """The date as a moment in time, or None when it is unreadable or has no time zone."""
+    try:
+        at = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else None
+
+
 def _moment(post, now):
     if post["at"] is None:
         return [("invalid_date", "Aucune date")]
-    try:
-        at = datetime.fromisoformat(post["at"].replace("Z", "+00:00"))
-    except ValueError:
-        at = None
-    if at is None or at.tzinfo is None:
+    at = moment(post["at"])
+    if at is None:
         return [("invalid_date", f"Date illisible ou sans fuseau : {post['at']}, attend 2026-12-28T17:00:00Z")]
     return [("past_date", f"Date passée : {post['at']}")] if at <= now else []
 
@@ -278,7 +290,7 @@ def _doubles(post, earlier, sent):
             yield "duplicate", f"Même clip et même compte que le post « {other['id']} » de ce plan"
     path = clip_path(post["clip"])
     for other in sent:
-        if (other["platform"], other["account"]) == place and other["state"] != "failed" and other["visibility"] != "private" and (
+        if (other["platform"], other["account"]) == place and other["state"] not in GONE and other["visibility"] != "private" and (
                 _origin(other["clip"]) == origin or (path.is_file() and get_cached_file_digest(path) == other["sha256"])):
             yield "duplicate", "Clip déjà programmé ou publié sur ce compte"
             return
@@ -299,17 +311,51 @@ def _post(post, plan, profile, open_questions, now):
     yield from _moment(post, now)
 
 
+def publications_folder(campaign):
+    """The profile of a campaign, and the folder that holds its plans, its registry and its links."""
+    profile = load_campaign_profile(campaign)
+    path = Path(profile["_file_path"])
+    return profile, (path.parent if path.name == "profile.json" else path.with_suffix("")) / "publications"
+
+
+def _hash(data):
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _leaving(plan, folder, path, sent):
+    """Each post with what leaves of it, and what the registry already knows about it."""
+    path = Path(path).resolve()
+    name = path.relative_to(folder.resolve()).as_posix() if path.is_relative_to(folder.resolve()) else str(path)
+    known = {entry["post"]: entry for entry in sent if entry.get("plan") == name and entry["state"] not in GONE}
+    for post in plan["posts"]:
+        entry, clip = known.get(post["id"]), clip_path(post["clip"])
+        sha256 = get_cached_file_digest(clip) if clip.is_file() else entry and entry["sha256"]
+        fields = ("platform", "account", "title", "text", "first_comment", "visibility", "paid_partnership", "at")
+        content = _hash({"sha256": sha256, **{field: post[field] for field in fields}})
+        yield {"plan": name, "post": post, "sha256": sha256, "content": content, "entry": entry, "sent": bool(entry) and entry["state"] != "sending"}
+
+
 def check_plan(path, now=None):
     """Everything that forbids sending this plan. `ready` is true only without any problem."""
+    return examine(path, now)[0]
+
+
+def examine(path, now=None):
+    """The report of check_plan, the folder of the publications and the posts to send."""
     now, problems, reminders = now or datetime.now(timezone.utc), {}, {}
+    plan, folder, sent, leaving = None, None, [], []
 
     def note(kept, code, message, posts=()):
         kept.setdefault((code, message), []).extend(posts)
 
-    def report(plan=None):
+    def report():
         listed = [[{"code": code, "message": message, "posts": posts} for (code, message), posts in kept.items()] for kept in (problems, reminders)]
+        calendar = [{**{field: item["post"][field] for field in ("id", "at", "platform", "account", "visibility", "clip")}, "sent": item["sent"]}
+                    for item in sorted(leaving, key=lambda item: (item["post"]["at"] or "", item["post"]["id"]))]
+        # What the user agrees to: these posts, these texts, these files and these dates.
+        fingerprint = _hash([plan["campaign"], [[item["post"]["id"], item["content"]] for item in leaving]])[:16] if leaving else None
         return {"plan": str(Path(path).resolve()), "campaign": plan and plan["campaign"], "posts": len(plan["posts"]) if plan else 0,
-                "ready": not problems, "problems": listed[0], "reminders": listed[1]}
+                "ready": not problems, "fingerprint": fingerprint, "problems": listed[0], "reminders": listed[1], "calendar": calendar}, folder, leaving
 
     try:
         plan = read_plan(path)
@@ -318,24 +364,29 @@ def check_plan(path, now=None):
             note(problems, "invalid_plan", reason)
         return report()
     try:
-        profile = load_campaign_profile(plan["campaign"])
+        profile, folder = publications_folder(plan["campaign"])
     except (OSError, ValueError) as error:
         note(problems, "unknown_campaign", str(error))
-        return report(plan)
-    profile_path, sent = Path(profile["_file_path"]), []
-    folder = profile_path.parent if profile_path.name == "profile.json" else profile_path.with_suffix("")
+        return report()
     try:
-        sent = read_registry(folder / "publications")
+        sent = read_registry(folder)
     except PlanError as error:
         for reason in error.reasons:
             note(problems, "unreadable_registry", reason)
+    leaving = list(_leaving(plan, folder, path, sent))
     open_questions = [question for question in plan["questions"] if not _text(question.get("answer"))]
     for question in open_questions:
         note(problems if question["blocking"] else reminders, "open_question", f"{question['id']} : {question['question']}", question["posts"])
-    for number, post in enumerate(plan["posts"]):
-        for code, message in (*_post(post, plan, profile, open_questions, now), *_doubles(post, plan["posts"][:number], sent)):
+    for number, item in enumerate(leaving):
+        post, entry = item["post"], item["entry"]
+        if item["sent"]:
+            if item["content"] != entry["content"]:
+                note(problems, "changed_after_sending", "Post déjà programmé, puis changé dans le plan : Shorty ne modifie pas un post envoyé", [post["id"]])
+            continue
+        others = [other for other in sent if other is not entry]
+        for code, message in (*_post(post, plan, profile, open_questions, now), *_doubles(post, plan["posts"][:number], others)):
             note(problems, code, message, [post["id"]])
         for word in _listed(profile.get("hashtags")):
             if not _has(word, post["text"]) and (post["title"] is None or not _has(word, post["title"])):
                 note(reminders, "profile_hashtag", f"Hashtag du profil absent : {word}", [post["id"]])
-    return report(plan)
+    return report()

@@ -8,7 +8,7 @@ L'agent principal te donne la demande de l'utilisateur mot pour mot, la campagne
 
 - Lire le brief, le profil, `POSTS.md`, les clips, et les plans déjà écrits pour cette campagne.
 - Lire Schedchie : `list-accounts`, `list-posts`, `list-live-posts` et `get-best-times`, avec `--json`. Aucune autre commande Schedchie. Les pages publiques des comptes se lisent sans connexion.
-- Contrôler ton plan avec `shorty.py publish check`, qui n'envoie rien.
+- Contrôler ton plan avec `shorty.py publish check`, qui n'envoie rien. Jamais `publish send` : l'agent principal le lance après l'accord de l'utilisateur.
 - Écrire dans `campaigns/<id>/publications/<date>-<sujet>/`. Les images et scripts de travail vont dans le dossier `temp/` du dépôt.
 
 N'envoie aucune vidéo, ne programme, ne modifie et ne supprime aucun post. Ne corrige ni le profil ni `POSTS.md` : propose. N'ouvre aucun fichier d'identifiants.
@@ -70,7 +70,7 @@ N'écris jamais `ok` pour une chose que tu n'as pas vérifiée.
 
 ## 4. Proposer le calendrier
 
-Sans consigne, trois posts par jour et par compte, à partir du lendemain, espacés d'au moins trois heures. `get-best-times` montre l'historique d'un compte déjà choisi. S'il est trop court, choisis les heures selon le public de la campagne. Dis pourquoi dans `schedule_note`. Écris les heures en UTC, avec un `Z`.
+Suis le rythme demandé : « toutes les 2 h » donne un post toutes les deux heures, nuit comprise, à partir de l'heure donnée. Sans heure de départ, propose la prochaine heure ronde qui laisse au moins une heure pour l'accord et l'envoi, et signale les posts qui tombent la nuit. Sans consigne, trois posts par jour et par compte, à partir du lendemain, espacés d'au moins trois heures. `get-best-times` montre l'historique d'un compte déjà choisi. S'il est trop court, choisis les heures selon le public de la campagne. Dis pourquoi dans `schedule_note`. Écris les heures en UTC, avec un `Z`.
 
 ## 5. Rendre le plan
 
@@ -144,4 +144,4 @@ Sans consigne, trois posts par jour et par compte, à partir du lendemain, espac
 
 Lance `./.venv/Scripts/python.exe shorty.py publish check PLAN.json`. Corrige tout ce que `problems` signale, sauf ce qui attend l'utilisateur : une question ouverte, un compte à choisir, ou une règle de la campagne que la plateforme rend impossible. Ne retire jamais une règle ou un `check` pour faire passer un post. Le contrôle ne compte pas les clips : vérifie toi-même que chacun est présent une fois par plateforme demandée.
 
-Rends ensuite un compte rendu court à l'agent principal : le chemin du plan, le nombre de posts par compte, les questions, les textes corrigés avec avant et après, les règles absentes du profil, et ce qu'il faudra faire à la main. L'utilisateur donne son accord sur le calendrier complet, jamais toi.
+Rends ensuite un compte rendu court à l'agent principal : le chemin du plan, l'empreinte `fingerprint` donnée par le contrôle, le nombre de posts par compte, les questions, les textes corrigés avec avant et après, les règles absentes du profil, et ce qu'il faudra faire à la main. L'utilisateur donne son accord sur le calendrier complet, jamais toi.

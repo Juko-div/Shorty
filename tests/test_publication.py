@@ -31,7 +31,9 @@ def post(name, clip, platform, account, title, text, rules, **changes):
             "rules": [{"rule": item, "state": "ok", "evidence": "…"} for item in rules], **changes}
 
 
-class PublicationPlan(unittest.TestCase):
+class PlanCase(unittest.TestCase):
+    """A campaign with a correct plan of two posts, in a temporary folder."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -77,6 +79,8 @@ class PublicationPlan(unittest.TestCase):
         if only:
             self.assertEqual({item["code"] for item in report["problems"]}, {code})
 
+
+class PublicationPlan(PlanCase):
     def test_a_correct_plan_is_ready(self):
         report = self.check()
         self.assertEqual((report["ready"], report["problems"], report["reminders"], report["posts"]), (True, [], [], 2))
@@ -180,6 +184,8 @@ class PublicationPlan(unittest.TestCase):
         self.refused("invalid_visibility", "01-tiktok")
         self.plan["posts"][0]["paid_partnership"] = "none"
         self.assertTrue(self.check()["ready"])
+        self.plan["posts"][0]["visibility"] = "unlisted"
+        self.refused("invalid_visibility", "01-tiktok")
 
     def test_date(self):
         self.youtube["at"] = "2026-12-28T12:00:00Z"

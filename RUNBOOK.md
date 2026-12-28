@@ -268,9 +268,9 @@ Chaque clip rendu garde son montage dans `.manifests/`. Un titre, un mot, un eff
 
 Remets les **MP4 existants**, leurs titres et durées, le dossier audité et `POSTS.md` si les légendes sont utiles. Indique les clips écartés ou les éléments de campagne encore manquants. La demande de clips couvre la préparation locale. La programmation et la publication se font sur demande distincte.
 
-### 8. Préparer la publication
+### 8. Publier et récupérer les liens
 
-Pour une demande comme « publie la première moitié sur TikTok, l’autre sur Instagram », confie au [sous-agent shorty-publisher](docs/agents/shorty-publisher.md) la demande mot pour mot, la campagne, le dossier des clips et le fuseau horaire. Il relit le brief, dresse les règles de chaque plateforme, corrige les textes et écrit `campaigns/<id>/publications/<date>-<sujet>/plan.json`. Il ne publie rien.
+Pour une demande comme « programme les 15 clips toutes les 2 h sur l’Instagram 32tokens », confie au [sous-agent shorty-publisher](docs/agents/shorty-publisher.md) la demande mot pour mot, la campagne, le dossier des clips et le fuseau horaire. Il relit le brief, dresse les règles de chaque plateforme, corrige les textes et écrit `campaigns/<id>/publications/<date>-<sujet>/plan.json`. Il ne publie rien.
 
 Montre ensuite à l’utilisateur le calendrier complet, les textes corrigés avec avant et après, les questions et les règles absentes du profil. Reporte ses réponses en redonnant le plan au sous-agent. Une règle s’ajoute au profil seulement après son accord.
 
@@ -282,11 +282,32 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 
 - `ready` vaut `true` quand rien n’empêche l’envoi. Sinon, `problems` donne chaque refus, sa raison et les posts touchés, et la commande sort avec le code 1.
 - Sont refusés : fichier absent, compte manquant, plateforme non autorisée par le plan ou par le profil, mention ou hashtag manquant ou mal placé, texte trop long, date passée, clip déjà envoyé sur ce compte, règle non jugée et question bloquante sans réponse.
+- `calendar` donne le calendrier à montrer, `fingerprint` l’empreinte de tout ce qui partirait : clips, comptes, textes et dates.
 - `reminders` ne bloque pas : questions facultatives et hashtags du profil absents d’un post.
 - Le contrôle connaît les posts envoyés par Shorty pour cette campagne, pas ceux publiés ailleurs. Le sous-agent les cherche dans Schedchie.
 - Il ne vérifie la place d’une mention que si le plan la décrit dans `check`. Il ne juge ni l’image, ni le son, ni le ton.
 
-Shorty n’envoie pas encore ce plan à Schedchie : voir le [chantier 15](docs/chantiers/15-publication.md).
+**Programmer.** Seulement après un oui de l’utilisateur au calendrier complet, avec l’empreinte de ce calendrier :
+
+```powershell
+& $shortyPython shorty.py publish send campaigns/ID/publications/DATE-SUJET/plan.json --approved EMPREINTE
+```
+
+- Un seul oui suffit pour tout le lot. Si un texte, une date, un compte ou un clip change ensuite, l’envoi est refusé : montre le nouveau calendrier et redemande l’accord. N’utilise jamais une empreinte que l’utilisateur n’a pas acceptée.
+- Compte environ une minute par clip. Lance la commande en arrière-plan pour un lot.
+- `done` vaut `true` quand tous les posts sont programmés. Sinon, `errors` dit pourquoi. Après une coupure, relance la même commande : les posts déjà programmés ne repartent pas. `in_doubt` demande d’attendre 5 minutes avant de relancer.
+- Schedchie publie ensuite à l’heure, même PC éteint. Shorty ne modifie et ne supprime aucun post : l’utilisateur le fait dans Schedchie.
+
+**Relever les liens.** Quelques minutes après l’heure d’un post :
+
+```powershell
+& $shortyPython shorty.py publish links ID
+```
+
+- La commande donne l’état et le lien de chaque post, et écrit le tableau `campaigns/ID/publications/LINKS.md`. `waiting` compte les posts dont on attend encore quelque chose.
+- Schedchie ne relit un compte qu’une fois toutes les 30 minutes. Un lien peut donc manquer au premier essai : relance plus tard.
+- Un post `failed` donne sa raison. Un post `missing` n’existe plus dans Schedchie alors que son heure est passée : il compte toujours comme publié.
+- `warnings` signale une étape ratée après la mise en ligne, par exemple un premier commentaire.
 
 ## Trouver l’outil adapté
 

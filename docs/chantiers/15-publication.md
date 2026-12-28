@@ -105,8 +105,8 @@ L'application affiche et relève. Elle ne programme, ne modifie et ne supprime a
 
 - [x] Étape 0 : un clip local envoyé par commande, publié en privé, son état relu.
 - [x] Des tests pour chaque refus de `publish check`, sans appeler Schedchie.
-- [ ] Un test coupe l'envoi au milieu d'un lot : la reprise ne crée aucun doublon.
-- [ ] Un plan modifié après l'accord est refusé.
+- [x] Un test coupe l'envoi au milieu d'un lot : la reprise ne crée aucun doublon.
+- [x] Un plan modifié après l'accord est refusé.
 - [x] Sur les 20 clips Caylus, le sous-agent répartit « première moitié TikTok, l'autre Instagram » : 10 et 10, sans oubli.
 - [x] Trois fautes glissées dans une copie du `POSTS.md` Caylus (mention absente, hashtag absent, mention YouTube au mauvais endroit) sont toutes trouvées.
 - [x] Un même clip The Iced Coffee Hour préparé pour YouTube et Instagram : deux textes, chacun avec ses mentions, aucune de l'autre plateforme.
@@ -195,3 +195,25 @@ Ajouté aux refus prévus, car un tel plan ne peut pas partir : compte manquant,
 - Tests : `tests/test_app_chat.py` vérifie les deux listes de droits, et quatorze façons d'écrire `publish` avec ChatGPT.
 - Essai réel avec Claude Code 2.1.355 et les droits de l'application : onze commandes, une fois chacune. Les neuf qui atteignent `publish` ont demandé l'accord. `formats` est passé sans demander, et `-- publish` a été refusé par Shorty.
 - Les droits sont inclus dans le programme : une application déjà construite garde les anciens jusqu'à sa prochaine construction.
+
+### Étapes 4 et 5 · Programmer et relever les liens, 28 décembre 2026
+
+Demandées ensemble par l'utilisateur, avec ensuite un vrai essai sur `32tokens`. Le code est dans `tools/publication_send.py`, et `tools/schedchie.py` est le seul fichier qui parle à Schedchie.
+
+- **Accord** : `publish check` donne une empreinte de tout ce qui partirait. `publish send` ne part qu'avec l'empreinte acceptée.
+- **Coupure** : chaque post est noté dans le registre avant d'être créé. À la reprise, Shorty cherche dans Schedchie le post qui porte la même vidéo envoyée.
+- **Liens** : YouTube le donne dès la mise en ligne. Pour les autres, Shorty demande à Schedchie de relire les comptes, mais seulement quand un post est déjà en ligne.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 26 tests dans `tests/test_publication_send.py`, réussis |
+| Coupure à chaque appel, avant et après, sur un lot de deux posts | 10 coupures, aucun doublon, aucun oubli |
+| Les tests servent-ils ? | 28 protections neutralisées tour à tour : 27 vues par un test. La dernière, une première comparaison de l'empreinte, est doublée par une seconde |
+| Lecture du vrai Schedchie, sans rien envoyer | Six comptes lus. L'essai privé du 27 décembre retrouvé par sa vidéo, avec son vrai lien |
+
+À savoir :
+
+- **Non vérifié** : un envoi réel avec `publish send`, et le lien d'un post Instagram.
+- Le partenariat rémunéré TikTok : cet outil Schedchie 0.1.1 ne documente pas ces réglages. Un post TikTok sponsorisé est donc refusé à l'envoi. À revoir quand un compte TikTok sera relié.
+- Schedchie ne relit un compte qu'une fois toutes les 30 minutes. Un lien Instagram peut donc attendre, surtout si deux posts se suivent de près.
+- Shorty arrête le lot si Schedchie ne répond plus, et continue si un seul post est refusé.
