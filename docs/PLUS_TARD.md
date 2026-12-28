@@ -20,7 +20,8 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Police des sous-titres « simple » | Le style demande Rubik, absente du dépôt et de ce PC. Une police de remplacement est utilisée. Installer Rubik changerait donc le rendu. Vu au chantier 2 |
 | Webcam de `stream_split` | Le format la suppose toujours en haut à gauche. Sur un stream où elle est en haut à droite, la moitié basse montre du jeu. Vu au chantier 3 |
 | Placement « spatial » décidé avant le rendu | Il analyse l'image déjà cadrée, entre les deux encodages. Il pourra devenir une décision avec le passage à une seule passe |
-| Démarrage lent de chaque commande | Environ 7 s avant de commencer, car toutes chargent les outils d'analyse, `scipy` surtout. Mesuré au chantier 5 avec `shorty.py --version` |
+| Démarrage lent de chaque commande | Environ 7 s avant de commencer, car toutes chargent les outils d'analyse, `scipy` surtout. Mesuré au chantier 5 avec `shorty.py --version`. Repris dans la fiche du [chantier 16](chantiers/16-nettoyage.md) |
+| Fichiers qui s'importent en rond | Trois groupes : `curation` et `curation_guard`, `cli` et `commands`, les anciens sous-titres animés et `editorial_plan`. Sans effet visible, mais on ne peut pas modifier l'un sans lire l'autre. Vu le 28 décembre 2026 à l'audit |
 | Dernier sous-titre tenu jusqu'à la fin | Règle existante : si le clip finit sur un silence, la dernière phrase reste affichée. Plus visible quand on rallonge un clip. Vu au chantier 5 |
 | Accents sonores sur la partie ajoutée | Rallonger un clip n'ajoute pas de bruitage aux nouveaux sous-titres. À voir avec les SFX |
 | Qualité du son avec l'encodeur Intel | L'option `-global_quality` règle aussi le son : l'export diffère légèrement de celui de l'encodeur logiciel. La limiter à l'image changerait le son des clips actuels, à décider avec un avant et après. Vu au chantier 5 |
