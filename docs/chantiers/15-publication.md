@@ -315,3 +315,13 @@ Demandé par l'utilisateur pour les prochaines campagnes : « dès que je te sou
 | Tests avec un faux Schedchie | 11 dans `tests/test_publication_pace.py`, réussis : départ, intervalles, nuit en hiver, en été et aux changements d'heure, coupures, envoi lent |
 | Plans Caylus déjà envoyés | Mêmes empreintes, 9 et 10 posts, rien à renvoyer |
 | Un vrai départ immédiat | **Non vérifié** : ce sera la prochaine campagne |
+
+### Premiers posts de la grille, soir du 28 décembre 2026
+
+| Post | Prévu, GMT | Lien trouvé |
+|---|---|---|
+| 11 YouTube, premier post public sur ce compte | 17:00:00 | 17:02:00 |
+| 03 Instagram | 17:00:00 | 17:03:31 |
+| 04 Instagram | 19:00:00 | Échec : Instagram a demandé une vérification de sécurité du compte. Le post est parti ensuite dans Schedchie, vers 20:11 |
+
+**Défaut à corriger** : l'application ne regarde plus un post en échec. Relancé dans Schedchie, le clip 04 est resté « en échec » et son lien n'a pas été annoncé. `publish links` l'a retrouvé à la main, plus d'une heure après.
