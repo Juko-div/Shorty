@@ -123,11 +123,13 @@ class ChatRightsTests(unittest.TestCase):
         post = {"state": "scheduled", "held": False, "private": False, "platform": "instagram", "account": "one", "account_id": "1", "at": "2026-12-30T10:00:00Z"}
         campaign = {"id": "demo", "name": "Demo", "paused": None, "paused_accounts": {}, "clips": [
             {"file": "output/demo/01.mp4", "title": "One", "gone": False, "posts": [post, {**post, "held": True, "account": "two"}]},
-            {"file": "output/demo/02.mp4", "title": "Two", "gone": False, "posts": []}]}
+            {"file": "output/demo/02.mp4", "title": "Two", "gone": False, "posts": []},
+            {"file": "output/demo/03.mp4", "title": "Three", "gone": False, "posts": [{**post, "state": "cancelled"}]}]}
         self.assertEqual(self.decide([["Programme la suite", campaign]], "rediger(c, [], d)"), ["\n\n".join((
             "Programme la suite", "Campagne ouverte dans l'application : « Demo », identifiant demo.\nSes clips :\n"
             "- output/demo/01.mp4 « One » : programmé sur instagram one (2026-12-30T10:00:00Z) ; en attente, sans heure sur instagram two\n"
-            "- output/demo/02.mp4 « Two » : pas programmé"))])
+            "- output/demo/02.mp4 « Two » : pas programmé\n"
+            "- output/demo/03.mp4 « Three » : pas programmé ; retiré de Schedchie sur instagram one (2026-12-30T10:00:00Z)"))])
         stopped = {**campaign, "id": None, "paused_accounts": {"1": {}}, "clips": []}
         self.assertIn("sans profil de campagne. En pause : 1.", self.decide([["", stopped]], "rediger(c, [], d)")[0])
 

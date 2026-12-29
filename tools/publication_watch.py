@@ -71,7 +71,8 @@ def put_back(folder, entry, now):
     """Whether a failure is certain and recent enough for the post to take its place again at the end of the queue, without the user."""
     if entry["state"] != "failed" or entry.get("by_hand") or not entry.get("number") or entry.get("moving") or entry.get("retried") or not entry.get("failed_at"):
         return False
-    return (LATE <= (now - moment(entry["failed_at"])).total_seconds() <= BACK and not is_paused(folder, entry["account"])
+    # The age counts from the hour of the post too: a failure found days later, when the PC comes back, is the user's to settle.
+    return (LATE <= (now - moment(entry["failed_at"])).total_seconds() and (now - moment(entry["at"])).total_seconds() <= BACK and not is_paused(folder, entry["account"])
             and bool(read_rhythm(folder, entry["platform"], entry["account"])))
 
 

@@ -116,11 +116,11 @@ window.__TAURI__.event.listen('ia-fin', ({ payload: { cle, pid, erreur } }) => {
 /* Ce que l'IA reçoit : la demande, puis chaque pièce avec son chemin. */
 const lignes = l => l.map(j => `- ${j}`).join('\n');
 /* La campagne ouverte à l'écran : son identifiant et où en est chaque clip, compte par compte. */
-const ETATS_POST = { sending: 'envoi en cours', scheduled: 'programmé', published: 'posté', failed: 'raté', missing: 'introuvable dans Schedchie' };
+const ETATS_POST = { sending: 'envoi en cours', scheduled: 'programmé', published: 'posté', failed: 'raté', missing: 'introuvable dans Schedchie', cancelled: 'retiré de Schedchie' };
 function direCampagne(c) {
   const post = p => `${p.private ? 'essai privé' : p.held ? 'en attente, sans heure' : ETATS_POST[p.state] || p.state} sur ${p.platform} ${p.account || p.account_id}${p.at && !p.held ? ` (${p.at})` : ''}`;
   const pauses = [c.paused && 'toute la campagne', ...Object.keys(c.paused_accounts || {})].filter(Boolean);
-  return `Campagne ouverte dans l'application : « ${c.name} », ${c.id ? `identifiant ${c.id}` : 'sans profil de campagne'}.${pauses.length ? ` En pause : ${pauses.join(', ')}.` : ''}\nSes clips :\n${lignes(c.clips.map(x => `${x.file} « ${x.title} » : ${x.gone ? 'fichier disparu, ' : ''}${x.posts.length ? x.posts.map(post).join(' ; ') : 'pas programmé'}`))}`;
+  return `Campagne ouverte dans l'application : « ${c.name} », ${c.id ? `identifiant ${c.id}` : 'sans profil de campagne'}.${pauses.length ? ` En pause : ${pauses.join(', ')}.` : ''}\nSes clips :\n${lignes(c.clips.map(x => `${x.file} « ${x.title} » : ${x.gone ? 'fichier disparu, ' : ''}${[x.posts.every(p => p.private || p.state === 'cancelled') && 'pas programmé', ...x.posts.map(post)].filter(Boolean).join(' ; ')}`))}`;
 }
 function rediger(demande, joints, campagne) {
   const clips = joints.filter(j => j.video && !j.source), sources = joints.filter(j => j.source), fichiers = joints.filter(j => j.chemin), choix = joints.filter(j => !j.video && !j.chemin);

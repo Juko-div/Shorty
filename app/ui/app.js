@@ -249,7 +249,7 @@ function aller(v) {
 }
 $$('#menu [data-vue]').forEach(b => b.onclick = () => aller(b.dataset.vue));
 $('#neuf').onclick = () => { etat.fil = null; aller('accueil'); };
-$('#ou').onclick = () => { etat.fil = null; choixIa(); bouton(); placer(); saisie.focus(); }; // Le message partira dans un nouveau montage.
+$('#ou').onclick = () => { etat.neuve = campagneIci()?.name; etat.fil = null; choixIa(); bouton(); placer(); saisie.focus(); }; // Le message partira dans un nouveau montage.
 addEventListener('keydown', e => { if (!e.ctrlKey) return; const t = e.key.toLowerCase(); if (t === 'n') { e.preventDefault(); $('#neuf').click(); } if (t === 'b') { e.preventDefault(); volet(); } });
 const theme = t => { document.documentElement.dataset.theme = t; $('#theme span').textContent = T(t === 'sombre' ? 'Dark' : 'Light'); $('#theme').setAttribute('aria-label', T(t === 'sombre' ? 'Switch to light' : 'Switch to dark')); garder({ theme: t }); };
 theme(garde.theme || 'sombre');

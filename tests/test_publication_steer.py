@@ -564,6 +564,15 @@ class BackInTheQueue(SteerCase):
                 self.assertEqual(app_campaigns._post(entry, {})["seen"], case == "seen")
                 self.assertEqual(bool(entry.get("retried")), case in ("seen", "refused", "sent again"))  # Settled, so not looked at again each time.
 
+    def test_a_failure_found_days_later_waits_for_the_user(self):
+        self.fails()
+        self.schedchie.now = self.at + timedelta(days=3)  # The PC was off.
+        self.assertNotIn("again", self.wait(40))
+        entry = self.entry("instagram")
+        self.assertEqual((entry["state"], moment(entry["at"])), ("failed", self.at))
+        self.assertGreater(moment(entry["failed_at"]), self.at + timedelta(days=2))
+        self.assertNotIn("reschedule-post", self.schedchie.calls)
+
     def test_without_an_answer_it_is_tried_again(self):
         self.fails()
         self.schedchie.now = self.at + timedelta(seconds=60)

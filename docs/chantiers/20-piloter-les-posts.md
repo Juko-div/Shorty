@@ -231,7 +231,7 @@ Un PC éteint ou sans Internet n'empêche pas un post déjà programmé de parti
 ### Étape 6 · Deuxième retour de l'utilisateur, 29 décembre 2026
 
 - **Flèche** : une vraie flèche, juste après le nom de la campagne. Elle ne quitte jamais le dernier mot.
-- **Ordre** : le compte qui a posté en dernier est en tête. La liste des campagnes suit la même règle. Sans post en ligne, les campagnes restent par ordre alphabétique, après les autres.
+- **Ordre** : le compte qui a posté en dernier est en tête. La liste des campagnes suit la même règle. Sans post en ligne, les campagnes suivent, celle du clip le plus récent d'abord.
 - **Mots** : quatre états, avec les mêmes noms partout.
 
 | Avant | Maintenant | Sens |
