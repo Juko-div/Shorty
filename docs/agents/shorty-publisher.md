@@ -76,10 +76,10 @@ Par défaut, donne un **rythme** et aucune heure : `pace` dans le plan, et `at` 
 
 | Réglage | Valeur par défaut |
 |---|---|
-| `every_minutes` | Instagram 60, YouTube 0. Zéro veut dire « à la main » : les posts attendent en réserve, sans heure, et l'utilisateur les fait partir depuis la page Campagnes de l'application. TikTok n'a pas de valeur choisie par l'utilisateur : propose 120 et dis-le |
+| `every_minutes` | Instagram 60, YouTube 0. Zéro veut dire « à la main » : les posts sont « En attente » dans l'application, sans heure, et l'utilisateur les fait partir depuis la page Campagnes de l'application. TikTok n'a pas de valeur choisie par l'utilisateur : propose 120 et dis-le |
 | `us_day` | `true` pour une campagne en anglais : posts de 6 h à minuit à New York, pause la nuit, reprise à 6 h. Sinon `false` |
 
-- Pour un compte à la main, dis que l'accord dépose les posts en réserve, et qu'aucun ne partira sans un clic de l'utilisateur.
+- Pour un compte à la main, dis que l'accord met les posts « En attente » dans l'application, sans heure, et qu'aucun ne partira sans un clic de l'utilisateur.
 - L'ordre des posts dans le plan est l'ordre de départ sur chaque compte.
 - Un rythme donné par l'utilisateur remplace celui par défaut. S'il donne des heures précises, retire `pace` et écris chaque `at` en UTC, avec un `Z`.
 - Shorty compte aussi les posts déjà programmés sur ce compte pour la même campagne. Il ne voit pas ceux d'une autre campagne : cherche-les dans Schedchie et signale-les.

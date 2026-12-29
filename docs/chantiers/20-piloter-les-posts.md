@@ -75,6 +75,7 @@ Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de C
 | 3 | Pause et reprise d'une campagne |
 | 4 | Les vues |
 | 5 | Les retours de l'utilisateur sur la page, demandés le 29 décembre 2026 |
+| 6 | Son deuxième retour : flèche, ordre, mots et contraste, demandé le même jour |
 
 Chaque étape finit par un commit local.
 
@@ -222,3 +223,28 @@ Un PC éteint ou sans Internet n'empêche pas un post déjà programmé de parti
 | Application compilée, copie des données, faux Schedchie | 10 essais sur neuf comptes. Un post raté remis en file, page à jour en 1,9 s, un essai. Les 58 essais des étapes précédentes refaits, ceux des liens adaptés |
 
 **Non vérifié** : un vrai post raté remis en file, une vraie pause d'un compte, et la notification de la remise en file à l'écran.
+
+### Étape 6 · Deuxième retour de l'utilisateur, 29 décembre 2026
+
+- **Flèche** : une vraie flèche, juste après le nom de la campagne. Elle ne quitte jamais le dernier mot.
+- **Ordre** : le compte qui a posté en dernier est en tête. La liste des campagnes suit la même règle. Sans post en ligne, les campagnes restent par ordre alphabétique, après les autres.
+- **Mots** : quatre états, avec les mêmes noms partout.
+
+| Avant | Maintenant | Sens |
+|---|---|---|
+| Postés, En ligne | Postés | En ligne |
+| Programmés, Prochains | Programmés | Une heure de départ est prévue |
+| En réserve | En attente | Envoyé à Schedchie, sans heure. Le clip porte « Sans heure » |
+| À poster, Sans post | Pas programmés | Rien n'est prévu |
+
+Le bouton « En réserve » devient « Retirer l'heure ». Dans le code et cette fiche, « réserve » désigne toujours « En attente ».
+
+- **Contraste** : textes et boutons moins blancs en sombre, moins noirs en clair, et couleurs des étapes moins vives. Le changement vaut pour toute l'application. Choix de Claude, à confirmer à l'œil : le texte principal passe de 14,3 à 10,4 en sombre et de 15,4 à 9,9 en clair. Le texte gris reste au-dessus de 4,5, le minimum de lisibilité des règles WCAG.
+
+| Vérifié | Résultat |
+|---|---|
+| Application compilée, copie des données, faux Schedchie | Les 68 essais des boutons refaits avec les nouveaux noms : 23, 17, 11, 7 et 10 |
+| Retour à la liste au clavier | Se plaçait sur la mauvaise campagne avec le nouvel ordre. Corrigé, 5 campagnes sur 5 |
+| Vrai registre, lecture seule | Instagram en tête (11 h), puis YouTube (5 h) |
+
+L'essai des vues a échoué une fois sur la fenêtre réduite puis rouverte : la page n'affichait plus la campagne. Il est passé aux quatre autres passages sur cette étape. Cause non prouvée.

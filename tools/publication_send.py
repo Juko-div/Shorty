@@ -193,7 +193,7 @@ def _send_all(path, approved, folder):
         _say(f"{number}/{len(waiting)} · {name} : envoi de la vidéo")
         try:
             _send(folder, item, begun)
-            _say(f"{number}/{len(waiting)} · {name} : " + ("en réserve" if item["held"] else f"programmé pour {item['at']}"))
+            _say(f"{number}/{len(waiting)} · {name} : " + ("en attente, sans heure" if item["held"] else f"programmé pour {item['at']}"))
         except SchedchieError as error:
             failed([name], error)
             _say(f"{number}/{len(waiting)} · {name} : {error}")
@@ -331,7 +331,7 @@ def _table(campaign, posts):
     for post in posts:
         link = post["url"] or ("à copier depuis TikTok" if post["no_link"] else "")
         lines.append("| " + " | ".join(cell(text) for text in (clip_path(post["clip"]).stem, post["platform"], post["account"], post["at"] and post["at"][:16].replace("T", " "),
-                                                                "en réserve" if post["held"] else STATES.get(post["state"], post["state"]), link, post["keep_until"])) + " |")
+                                                                "en attente, sans heure" if post["held"] else STATES.get(post["state"], post["state"]), link, post["keep_until"])) + " |")
     return "\n".join(lines) + "\n"
 
 
