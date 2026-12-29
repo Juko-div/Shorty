@@ -13,11 +13,12 @@ from filelock import FileLock, Timeout
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
 from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, last_post, moment, publications_folder, read_registry
-from tools.publication_pace import LEAD, MARGIN, next_slot, utc
+from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, save_rhythm, utc
 from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
 IN_DOUBT = timedelta(minutes=5)
+OF_A_DATE = ("asked_at", "read_at", "online_at", "failed_at", "told", "error")  # What was learnt about the former date of a post.
 CLOCKS = timedelta(minutes=10)  # The clock of this PC and the one of Schedchie may differ.
 STATES = {"sending": "envoi à vérifier", "scheduled": "programmé", "published": "en ligne", "failed": "échec",
           "cancelled": "supprimé de Schedchie avant son départ", "missing": "introuvable dans Schedchie"}
@@ -39,10 +40,17 @@ def _write(folder, change):
 
 
 def keep(folder, entry):
+    """What was learnt about a post. If the user moved it in the meantime, this is about its former date and says nothing any more."""
     def change(posts):
         known = [post.get("key") for post in posts]
-        return [{**entry, **_submitted(post)} if post.get("key") == entry["key"] else post for post in posts] + ([] if entry["key"] in known else [entry])
+        return [{**entry, **_submitted(post)} if post.get("key") == entry["key"] and post.get("steered") == entry.get("steered") else post
+                for post in posts] + ([] if entry["key"] in known else [entry])
     _write(folder, change)
+
+
+def replace(folder, entry):
+    """The same when the user moves the post: it wins over what was being learnt."""
+    _write(folder, lambda posts: [{**entry, **_submitted(post)} if post.get("key") == entry["key"] else post for post in posts])
 
 
 def _submitted(post):
@@ -93,11 +101,14 @@ def _send(folder, item, begun):
     if not clip.is_file() or get_cached_file_digest(clip) != item["sha256"]:
         raise SchedchieError("clip_changed", "Le clip a changé depuis le contrôle", certain=True, stop=False)
     media = schedchie.upload(clip)
-    if pace:  # Counted from what really left, once the upload is over: a cut or a slow upload moves what follows.
+    if item["held"]:
+        item["at"] = utc(now() + FAR)
+    elif pace:  # Counted from what really left, once the upload is over: a cut or a slow upload moves what follows.
         item["at"] = utc(next_slot(pace, post["platform"], last_post(read_registry(folder), post["account"]), max(begun + LEAD, now() + MARGIN)))
     entry = {"key": uuid4().hex, "plan": item["plan"], "post": post["id"], "content": item["content"], "clip": post["clip"], "sha256": item["sha256"],
              "platform": post["platform"], "account": post["account"], "account_name": item["account_name"], "visibility": post["visibility"],
-             "at": utc(moment(item["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": utc(now())}
+             "at": utc(moment(item["at"])), "state": "sending", "media": media["gcsObjectName"], "tried_at": utc(now()),
+             **({"held": True} if item["held"] else {})}
     keep(folder, entry)
     try:
         entry["number"] = schedchie.schedule({**post, "at": entry["at"]}, media)
@@ -167,12 +178,14 @@ def _send_all(path, approved, folder):
         for code, message, name in problems:
             _refuse(report, code, message, [name])
         return report
-    for number, item in enumerate(sorted(waiting, key=lambda item: moment(item["at"])), 1):
+    if waiting and report["pace"]:  # The page of the campaign shows what the user just agreed to.
+        save_rhythm(folder, {item["post"]["account"]: report["pace"]["every_minutes"][item["post"]["platform"]] for item in waiting})
+    for number, item in enumerate(sorted(waiting, key=lambda item: (item["held"], moment(item["at"]) if item["at"] else begun)), 1):
         name = item["post"]["id"]
         _say(f"{number}/{len(waiting)} · {name} : envoi de la vidéo")
         try:
             _send(folder, item, begun)
-            _say(f"{number}/{len(waiting)} · {name} : programmé pour {item['at']}")
+            _say(f"{number}/{len(waiting)} · {name} : " + ("en réserve" if item["held"] else f"programmé pour {item['at']}"))
         except SchedchieError as error:
             failed([name], error)
             _say(f"{number}/{len(waiting)} · {name} : {error}")
@@ -192,13 +205,17 @@ def _values(data, names):
 
 def follow(entry):
     """What became of a scheduled post."""
-    post = schedchie.get_post(entry["number"])
+    post, moving = schedchie.get_post(entry["number"]), entry.get("moving")
+    reserves = [moment(date["at"]) for date in (entry, moving) if date and date.get("held")]
+    entry = {name: value for name, value in entry.items() if name not in ("moving", "held")}
     if post is None:
         return {**entry, "state": "cancelled" if moment(entry["at"]) > now() else "missing"}
     entry = {name: value for name, value in entry.items() if name != "error"}  # A post started again may have repaired it.
     changes, results = {}, post.get("publishResults") or []
     if post.get("scheduledTime"):
         changes["at"] = post["scheduledTime"]  # It may have been moved in Schedchie.
+        if moving and moment(post["scheduledTime"]) == moment(moving["at"]):  # What was known concerned its former date.
+            entry = {name: value for name, value in entry.items() if name not in OF_A_DATE}
     # A first comment that did not go out, for example. This readback fails even on a good video.
     steps = [str(step.get("step")) for step in post.get("postPublishSteps") or [] if isinstance(step, dict) and step.get("ok") is False]
     changes["warnings"] = [step for step in steps if step != "youtube_readback"]
@@ -217,6 +234,8 @@ def follow(entry):
         changes.update(state="failed", error=reasons[0][:300] if reasons else "Schedchie ne donne pas la raison")
     else:
         changes["state"] = "scheduled"
+        if moment(changes.get("at") or entry["at"]) in reserves:
+            changes["held"] = True
     return {**entry, **changes}
 
 
@@ -288,7 +307,7 @@ def _table(campaign, posts):
     for post in posts:
         link = post["url"] or ("à copier depuis TikTok" if post["no_link"] else "")
         lines.append("| " + " | ".join(cell(text) for text in (clip_path(post["clip"]).stem, post["platform"], post["account"], post["at"] and post["at"][:16].replace("T", " "),
-                                                                STATES.get(post["state"], post["state"]), link, post["keep_until"])) + " |")
+                                                                "en réserve" if post["held"] else STATES.get(post["state"], post["state"]), link, post["keep_until"])) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -320,7 +339,7 @@ def collect_links(campaign):
     rules = profile["rules"] if isinstance(profile.get("rules"), dict) else {}
     days = rules.get("keep_post_days", profile.get("keep_post_days"))
     posts = [{"id": entry.get("post"), "clip": entry["clip"], "platform": entry["platform"], "account": entry.get("account_name") or entry["account"],
-              "visibility": entry["visibility"], "at": entry.get("at"), "state": entry["state"], "url": entry.get("url"),
+              "visibility": entry["visibility"], "at": None if entry.get("held") else entry.get("at"), "held": bool(entry.get("held")), "state": entry["state"], "url": entry.get("url"),
               "no_link": bool(entry.get("no_link")), "keep_until": _keep_until(entry, days), "error": entry.get("error") if entry["state"] == "failed" else None,
               "warnings": entry.get("warnings") or []}
              for entry in sorted(read_registry(folder), key=lambda entry: entry.get("at") or "")]
@@ -328,6 +347,6 @@ def collect_links(campaign):
     if posts:
         table.write_text(_table(campaign, posts), encoding="utf-8")
     return {"campaign": campaign, "posts": posts, "links": [post["url"] for post in posts if post["url"]],
-            "waiting": sum(post["state"] in ("sending", "scheduled") or post["state"] == "published" and not post["url"] and not post["no_link"] for post in posts),
+            "waiting": sum(post["state"] in ("sending", "scheduled") and not post["held"] or post["state"] == "published" and not post["url"] and not post["no_link"] for post in posts),
             "table": str(table) if posts else None, "errors": errors}
 

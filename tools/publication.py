@@ -58,7 +58,7 @@ def _is(kind):
 
 
 PLAN = {"schema": _one_of(SCHEMA), "campaign": _text, "platforms": _is(dict), "posts": _is(list), "questions": _is(list)}
-PACE = {"every_minutes": lambda value: isinstance(value, dict) and all(name in LIMITS and _count(minutes) and minutes for name, minutes in value.items()),
+PACE = {"every_minutes": lambda value: isinstance(value, dict) and all(name in LIMITS and _count(minutes) for name, minutes in value.items()),  # 0: in reserve, the user says when each one leaves.
         "us_day": _is(bool)}
 PLATFORM = {"allowed": _is(bool), "rules": _is(list)}
 RULE = {"id": _text, "rule": _text, "check": _is(list)}
@@ -353,19 +353,21 @@ def _leaving(plan, folder, path, sent):
 
 
 def last_post(sent, account):
-    """The last date taken on an account, all plans of the campaign together."""
-    return max((moment(entry["at"]) for entry in sent if entry["account"] == account and entry["state"] not in GONE and entry.get("at")), default=None)
+    """The last date taken on an account, all plans of the campaign together. A post in reserve has none."""
+    return max((moment(entry["at"]) for entry in sent if entry["account"] == account and entry["state"] not in GONE and entry.get("at") and not entry.get("held")),
+               default=None)
 
 
 def _dates(leaving, pace, sent, now):
-    """Give each post its date. With a pace, what is not sent yet gets the date it would have if it were sent now."""
+    """Give each post its date. With a pace, what is not sent yet gets the date it would have if it were sent now. In reserve, it has none."""
     last = {}
     for item in leaving:
         post, entry = item["post"], item["entry"]
         item["pace"], item["at"] = pace, post["at"]
+        item["held"] = bool(entry.get("held")) if entry else bool(pace) and not pace["every_minutes"][post["platform"]]
         if pace and entry:
-            item["at"] = entry["at"]
-        elif pace:
+            item["at"] = None if item["held"] else entry["at"]
+        elif pace and not item["held"]:
             account = post["account"]
             last[account] = next_slot(pace, post["platform"], last.get(account) or last_post(sent, account), now + LEAD)
             item["at"] = utc(last[account])
@@ -387,7 +389,7 @@ def examine(path, now=None):
     def report():
         listed = [[{"code": code, "message": message, "posts": posts} for (code, message), posts in kept.items()] for kept in (problems, reminders)]
         pace = plan.get("pace") if plan else None
-        calendar = [{**{field: item["post"][field] for field in ("id", "platform", "account", "visibility", "clip")}, "at": item["at"], "sent": item["sent"]}
+        calendar = [{**{field: item["post"][field] for field in ("id", "platform", "account", "visibility", "clip")}, "at": item["at"], "held": item["held"], "sent": item["sent"]}
                     for item in sorted(leaving, key=lambda item: (item["at"] or "", item["post"]["id"]))]
         # What the user agrees to: these posts, these texts, these files, and these dates or this pace.
         agreed = [plan["campaign"], [[item["post"]["id"], item["content"]] for item in leaving], *([pace] if pace else [])] if leaving else None

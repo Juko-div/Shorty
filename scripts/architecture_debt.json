@@ -17,7 +17,7 @@
     "tools/subtitles.py:generate_subtitles_ass": 488,
     "tools/title.py:create_title_overlay": 415
   },
-  "tests": 363,
+  "tests": 388,
   "tests_removed_with_agreement": {
     "docs/chantiers/07-moteur-unique.md": 83,
     "docs/chantiers/12-contenu-et-retention.md": 3

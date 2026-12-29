@@ -1,6 +1,6 @@
 # Chantier 20 · Piloter les posts depuis l'application
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 29 décembre 2026. Il la place avant la fin du chantier 15 et avant la suite de la soumission automatique.
 
 ## But
 
@@ -19,7 +19,9 @@ Vérifié le 29 décembre 2026.
 - Les vues viennent de la commande qui sert déjà aux liens, `get-account-analytics`. Une seule demande rend tous les posts d'un compte. Mesuré une fois par compte : 6,4 s pour les 9 posts Instagram, 3,2 s pour les 7 posts YouTube.
 - Pour ces 7 posts YouTube, les pages publiques donnent les mêmes chiffres : 952 vues contre 951, et 0 pour les six autres.
 
-## La page
+## Périmètre
+
+### La page
 
 Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en ligne, le plus récent d'abord. Les clips sont montrés en image, au format vertical.
 
@@ -33,7 +35,7 @@ Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en lign
 | Clip en échec | La raison donnée par Schedchie | Publier à nouveau |
 | Clips sans post | Leurs images, en bas de page | Les regarder, coller un lien fait à la main |
 
-## Règles
+### Règles
 
 - **Publier** : le post part 3 minutes plus tard, avec un bouton « Annuler » pendant les 2 premières. Ce délai évite de dépendre d'un départ immédiat que l'outil ne documente pas.
 - **Accord** : un clic vaut accord pour ce post, déjà relu et accepté avec son texte. Pour un groupe de posts, les nouvelles heures sont montrées avant d'être appliquées. Les IA de l'application n'ont pas accès à ces boutons.
@@ -43,14 +45,14 @@ Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en lign
 - **Pause** : tout ce qui n'est pas parti passe en réserve. À la reprise, les comptes automatiques reçoivent de nouvelles heures, avec la nuit américaine respectée. Les comptes à la main restent en réserve.
 - **Échec de Schedchie** : la page garde l'ancien état et le dit. Elle n'affiche jamais un changement que Schedchie n'a pas confirmé.
 
-## Vues
+### Vues
 
 - Une demande par compte à l'ouverture de la page, puis toutes les 10 minutes tant qu'elle est affichée. Aucune quand la page ou la fenêtre est cachée.
 - Avec deux comptes, cela fait 12 demandes par heure sur les 300 permises.
 - Les derniers chiffres sont gardés sur le PC : la page s'ouvre sans attendre, puis se met à jour.
 - L'heure du dernier relevé est visible au survol.
 
-## Étapes
+### Étapes
 
 | Étape | Contenu |
 |---|---|
@@ -83,4 +85,22 @@ Chaque étape finit par un commit local.
 
 ## Résultats
 
-Rien n'est codé.
+### Étape 1 · Réserve, heure et publication, 29 décembre 2026
+
+Le code est dans `tools/publication_steer.py`. L'application pourra demander `rhythm` (les heures proposées), `steer` (déplacer) et `steered` (où ça en est). Les boutons arrivent à l'étape 2 : rien ne change encore à l'écran.
+
+- **Coupure** : ce qui est voulu est noté dans le registre avant la demande à Schedchie. Si la réponse se perd, l'application redemande l'état réel 4 minutes plus tard.
+- **Relevé en cours** : une information lue avant un clic ne peut plus effacer ce clic.
+- **Post échoué** : le publier à nouveau efface l'ancien échec, et ses nouvelles sont annoncées comme pour un premier départ.
+- **Plan d'une campagne** : un rythme de 0 minute veut dire « à la main ». Les posts partent alors directement en réserve. Le contrat du sous-agent sera mis à jour à l'étape 2, quand le bouton « Publier » existera.
+- **TikTok** : toutes les 2 heures par défaut, la valeur déjà proposée par le sous-agent. L'utilisateur ne l'a pas choisie.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 25 dans `tests/test_publication_steer.py`, réussis |
+| Les tests servent-ils ? | 12 protections neutralisées dans des copies, avec une copie intacte comme témoin : 11 vues par un test. La dernière, un tri inutile, a été retirée |
+| Vrai Schedchie, un essai | Les posts 18, 19 et 20 mis en réserve en 1,2 à 1,9 s chacun, puis relus : mêmes dates des deux côtés. Le clip 10 n'a pas bougé |
+
+Un ancien test refusait un rythme de 0 minute, qui a maintenant un sens. Il refuse à la place une valeur négative.
+
+**Non vérifié** : publier pour de vrai, et relancer un vrai post en échec.

@@ -92,6 +92,14 @@ class FalseSchedchie:
         found = next((post for post in self.posts if post["_id"] == number), None)
         return found or self.answer([], {"message": f"Error: no post with id {number} in this workspace."})
 
+    def reschedule_post(self, options, body):
+        number, at = options[options.index("--post-id") + 1], options[options.index("--scheduled-time") + 1]
+        post = next((post for post in self.posts if post["_id"] == number), None)
+        if post is None or post["successCount"]:
+            return self.answer([], {"message": f"Error: post {number} cannot be rescheduled."})
+        post.update(scheduledTime=at, processingStatus="pending", failureCount=0, publishResults=[])
+        return {"message": "Post rescheduled."}
+
     def get_account_analytics(self, options, body):
         """Like the real one: what it answered for an account does not change for 5 minutes."""
         account = options[options.index("--account-id") + 1]

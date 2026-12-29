@@ -112,7 +112,7 @@ class PaceSend(SendCase):
         self.youtube["at"] = "2026-12-28T17:00:00Z"
         self.refused("invalid_date", "01-youtube")
         self.youtube["at"] = None
-        for pace in ({"us_day": True}, {**PACE, "every_minutes": {"instagram": 60}}, {**PACE, "every_minutes": {"instagram": 0, "youtube": 120}},
+        for pace in ({"us_day": True}, {**PACE, "every_minutes": {"instagram": 60}}, {**PACE, "every_minutes": {"instagram": -1, "youtube": 120}},
                      {**PACE, "hours": 2}, []):
             with self.subTest(pace):
                 self.plan["pace"] = pace

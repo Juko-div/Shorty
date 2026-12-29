@@ -11,7 +11,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-from tools import app_campaigns, publication_send
+from tools import app_campaigns, publication_send, publication_steer
 from tools.publication import PlanError, moment, read_registry
 from tools.publication_pace import utc
 from tools.schedchie import SchedchieError
@@ -20,6 +20,7 @@ HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1]
 STEPS = (60, 120, 210, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 86400, 172800)  # Seconds after the hour of the post, then it is over.
 CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has read an account.
 REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for this long: the user may start it again in Schedchie.
+CUT = 240  # Seconds before asking what became of a move that Shorty did not see to its end.
 LATE = 300  # The user wants the link within five minutes, or to know why.
 
 
@@ -29,6 +30,10 @@ def _seconds(entry, name):
 
 def due(entry):
     """When to ask about a post, or None when nothing more is expected."""
+    if entry.get("moving"):
+        return moment(entry["moving"]["asked_at"]) + timedelta(seconds=CUT)
+    if entry.get("held") and entry["state"] == "scheduled":
+        return moment(entry["at"]) - publication_steer.RENEW
     if entry.get("by_hand") or not entry.get("number") or entry.get("no_link") or entry["state"] not in ("scheduled", "published", "failed") or entry.get("url"):
         return None
     if entry["state"] == "failed":
@@ -107,6 +112,12 @@ def look(now=None):
         except PlanError:  # The page « Campaigns » says it.
             continue
         waiting = [entry for entry in entries if (at := due(entry)) and at <= now]
+        reserve = [entry for entry in waiting if entry.get("held") and not entry.get("moving")]
+        if reserve and not errors:  # Their date comes close, and they must not leave alone.
+            refused = publication_steer.steer(folder, [{"key": entry["key"], "when": "reserve"} for entry in reserve])
+            errors = [item["why"] for item in refused]
+            entries = read_registry(folder)
+        waiting = [entry for entry in waiting if entry not in reserve]
         if waiting and not errors:
             asked, errors = _ask(waiting, now)
             for entry in asked:

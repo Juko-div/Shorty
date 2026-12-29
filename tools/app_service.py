@@ -529,9 +529,42 @@ def remove_link(campaign, key):
     publication_send.remove_link(app_campaigns.folders(HOME)[campaign][1], key)
 
 
+_moves, _mover = [], ThreadPoolExecutor(1)
+
+
+def rhythm(campaign, account, minutes):
+    """The hours that a rhythm would give to what has not left. Nothing moves before « steer »."""
+    from tools import app_campaigns, publication_steer
+
+    return publication_steer.proposal(app_campaigns.folders(HOME)[campaign][1], account, minutes)
+
+
+def steer(campaign, moves, rhythm=None):
+    """Move posts in the background: Schedchie takes a few seconds for each. « steered » follows the batch by its number."""
+    from tools import app_campaigns, publication_steer
+
+    folder, batch = app_campaigns.folders(HOME)[campaign][1], {"done": [], "refused": [], "over": False}
+
+    def run():
+        try:
+            batch["refused"] = publication_steer.steer(folder, moves, rhythm, batch["done"].append)
+        except Exception as error:  # The page must not wait for ever.
+            batch["refused"] = [{"key": move.get("key"), "why": "error", "message": f"{type(error).__name__} : {error}"} for move in moves]
+        batch["over"] = True
+
+    _moves.append(batch)
+    _mover.submit(run)
+    return len(_moves) - 1
+
+
+def steered(number):
+    return _moves[number]
+
+
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
             "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
-            "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link}
+            "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link, "rhythm": rhythm,
+            "steer": steer, "steered": steered}
 
 
 def answer(line):

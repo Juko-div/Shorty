@@ -95,6 +95,11 @@ def schedule(post, media):
     return str(number)
 
 
+def move(number, at):
+    """Give another date to a post that has not left. One that failed is tried again at that date."""
+    call("reschedule-post", "--post-id", number, "--scheduled-time", at, timeout=60)
+
+
 def get_post(number):
     """The post as Schedchie knows it, or None when it does not exist any more."""
     try:

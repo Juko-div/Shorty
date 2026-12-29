@@ -1,8 +1,14 @@
 """When each post leaves, for a plan that gives a pace instead of dates: at once, then one post per interval on each account."""
+import json
 from datetime import datetime, timedelta, timezone
 
+from tools.manifest import write_json
+
 LEAD = timedelta(minutes=5)  # Between the sending and the first post.
+FAR = timedelta(days=365)  # Where a post in reserve waits: Schedchie has no drafts.
 MARGIN = timedelta(minutes=2)  # When the upload took longer than LEAD.
+RHYTHM = "rhythm.json"  # In the publications of a campaign: what the user chose for each account.
+BY_DEFAULT = {"youtube": 0, "instagram": 60, "tiktok": 120}  # Minutes between two posts. 0: by hand, the user says when.
 DAY_STARTS = 6  # In New York. The day ends at midnight, included.
 
 
@@ -29,6 +35,22 @@ def _american_day(at):
         return at
     morning = midnight + timedelta(hours=DAY_STARTS)
     return morning - _new_york(morning - _new_york(at))
+
+
+def _rhythms(folder):
+    try:
+        data = json.loads((folder / RHYTHM).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def read_rhythm(folder, platform, account):
+    return _rhythms(folder).get(account, BY_DEFAULT[platform])
+
+
+def save_rhythm(folder, chosen):
+    write_json(folder / RHYTHM, {**_rhythms(folder), **chosen})
 
 
 def next_slot(pace, platform, previous, earliest):
