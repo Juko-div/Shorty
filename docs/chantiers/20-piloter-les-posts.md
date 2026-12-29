@@ -77,6 +77,7 @@ Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de C
 | 5 | Les retours de l'utilisateur sur la page, demandés le 29 décembre 2026 |
 | 6 | Son deuxième retour : flèche, ordre, mots et contraste, demandé le même jour |
 | 7 | Un seul bouton « Publier », qui demande maintenant ou à quelle date, demandé le même jour |
+| 8 | La carte se retourne : le choix du départ est à son dos, demandé le même jour |
 
 Chaque étape finit par un commit local.
 
@@ -95,7 +96,7 @@ Chaque étape finit par un commit local.
 - [x] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
 - [x] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
 - [x] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien. Clip 18, le 29 décembre 2026.
-- [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
+- [x] Un vrai post déplacé puis remis en réserve, relu dans Schedchie. Clip 19, le 29 décembre 2026.
 - [ ] L'utilisateur regarde la page et dit ce qu'il garde.
 - [x] Relecture par un agent sans contexte.
 - [x] `scripts/check.py full` réussit. Fait sur `ff7833f`, puis sur `0e329dd` après l'étape 5, dossier propre, le 29 décembre 2026.
@@ -261,3 +262,13 @@ L'utilisateur a cliqué sur « Publier » pour le clip 18, sur YouTube. Départ 
 Un double clic sur « Publier » ne fait rien partir : « Publier maintenant » ne répond qu'après 0,4 s.
 
 Vérifié dans l'application compilée, avec une copie des données et un faux Schedchie : 58 essais refaits, 23, 17, 11 et 7. Le style du menu retiré touchait aussi le bouton « + » de la page Sons : il est à sa place, relu à l'écran.
+
+### Un vrai post déplacé puis remis en attente, 29 décembre 2026
+
+L'utilisateur a donné une heure au clip 19 depuis la page, puis l'a retirée. Remis en attente à 19:02:08 GMT. Relu à 19:05 : même date dans Shorty et dans Schedchie pour les clips 19 et 20.
+
+### Étape 8 · La carte se retourne, 29 décembre 2026
+
+« Publier », « Modifier » et « Republier » retournent la carte. Au dos : « Maintenant », ou un jour et une heure puis « Programmer », et « Retirer l'heure » s'il y en a une. La page ne bouge plus : la bande garde sa hauteur, 435 px avant et après. Le mouvement joue même si Windows coupe ses animations, ce qui est le cas sur ce PC.
+
+Vérifié dans l'application compilée, avec une copie des données et un faux Schedchie : 47 essais refaits, 23, 17 et 7. Bouton « Fermer », touche Échap et clics au dos essayés.

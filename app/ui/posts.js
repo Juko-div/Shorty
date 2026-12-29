@@ -37,19 +37,19 @@ function annuler(c, p) { const lieu = avant.get(p.key) || 'reserve', tard = lieu
 
 /* ---------- Une carte ---------- */
 const geste = (nom, f, cls = '') => { const b = el('button', cls, net(nom)); b.dataset.geste = nom; b.onclick = f; return b; };
-/* « Publier » demande quand : tout de suite, ou au jour et à l'heure choisis. */
+/* « Publier » retourne la carte. Au dos, on dit quand : tout de suite, ou au jour et à l'heure choisis. */
 function choisirDepart(c, p) {
   const deux = n => String(n).padStart(2, '0'), d = new Date(p.held || new Date(p.at) < Date.now() ? Date.now() + 36e5 : p.at), jour = x => `${x.getFullYear()}-${deux(x.getMonth() + 1)}-${deux(x.getDate())}`;
   const jours = Array.from({ length: 60 }, (_, n) => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + n); return { valeur: jour(x), nom: n < 2 ? T(n ? 'Tomorrow' : 'Today') : x.toLocaleDateString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }; });
   if (!jours.some(o => o.valeur === jour(d))) jours.push({ valeur: jour(d), nom: dateDe(d, false) });
   const f = el('form', 'heure', `<input type="time" name="heure" required value="${deux(d.getHours())}:${deux(d.getMinutes())}" aria-label="${net(T('Hour'))}"><button class="go doux">${T('Schedule')}</button>`), ouvertA = Date.now();
-  const fin = () => { heureOuverte = null; poserCampagnes(); }, faire = (nom, cls, g) => { const b = geste(T(nom), g, cls); b.type = 'button'; return b; };
-  let choisi = jour(d); f.prepend(faire('Publish now', 'go', () => { if (Date.now() - ouvertA > 400) { heureOuverte = null; publier(c, p); } }), menuChoix(`jour ${p.key}`, T('Day'), jours, choisi, v => { choisi = v; })); // Un double clic sur « Publier » ne fait rien partir.
-  if (!p.held) f.append(faire(p.state === 'failed' ? 'Put on hold' : 'Remove the hour', 'leger', () => { heureOuverte = null; deplacer(c, [{ key: p.key, when: 'reserve' }], null, T('Waiting, it leaves when you say so')); }));
-  f.append(faire('Close', 'leger', fin));
-  f.onsubmit = e => { e.preventDefault(); const at = new Date(`${choisi}T${f.elements.heure.value}`); if (at - Date.now() < BIENTOT) return annonce(REFUS_POST.too_soon); heureOuverte = null; deplacer(c, [{ key: p.key, when: at.toISOString() }], null, T('Leaves: {hour}', { hour: depart(at) })); };
+  const refermer = async () => { const im = f.closest('.im'); if (im?.matches('.revient')) return false; if (im) { im.classList.add('revient'); await new Promise(ok => setTimeout(ok, 260)); } if (heureOuverte?.f === f) heureOuverte = null; return true; };
+  const fin = async () => { if (!await refermer()) return; poserCampagnes(); $$('#registre [data-cle]').find(e => e.dataset.cle === p.key)?.querySelector('.go')?.focus({ preventScroll: true }); }, faire = (nom, cls, g) => { const b = geste(T(nom), g, cls); b.type = 'button'; return b; };
+  let choisi = jour(d); f.prepend(faire('Now', 'go', async () => { if (Date.now() - ouvertA > 400 && await refermer()) publier(c, p); }), el('p', '', T('Or later')), menuChoix(`jour ${p.key}`, T('Day'), jours, choisi, v => { choisi = v; })); // Un double clic sur « Publier » ne fait rien partir.
+  if (!p.held) f.append(faire(p.state === 'failed' ? 'Put on hold' : 'Remove the hour', 'leger', async () => { if (await refermer()) deplacer(c, [{ key: p.key, when: 'reserve' }], null, T('Waiting, it leaves when you say so')); }));
+  f.onsubmit = async e => { e.preventDefault(); const at = new Date(`${choisi}T${f.elements.heure.value}`); if (at - Date.now() < BIENTOT) return annonce(REFUS_POST.too_soon); if (await refermer()) deplacer(c, [{ key: p.key, when: at.toISOString() }], null, T('Leaves: {hour}', { hour: depart(at) })); };
   f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(); } };
-  heureOuverte = { cle: p.key, f }; poserCampagnes(); f.elements.heure.focus();
+  heureOuverte = { cle: p.key, f, fin }; poserCampagnes(); f.closest('.im')?.classList.add('va'); f.elements.heure.focus({ preventScroll: true });
 }
 const COPIER = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.2A1.7 1.7 0 0 0 9 2.5H4.2a1.7 1.7 0 0 0-1.7 1.7V9a1.7 1.7 0 0 0 .7 1.5"/></svg>';
 const copie = (nom, texte, dit) => { const b = el('button', 'copie', COPIER); b.title = nom; b.setAttribute('aria-label', nom); b.dataset.geste = 'copier'; b.onclick = () => copier(texte, dit); return b; };
@@ -74,8 +74,11 @@ function cartePost(c, x, p) {
     if (p.private) marque(T('Private trial')); else if (p.views != null) { marque(vues(p.views)); b.firstChild.lastChild.title = releve(c, p.account_id); } dire(age(p.at)); pied.lastChild.title = dateDe(new Date(p.at));
     if (!p.url) dire(T(p.no_link ? 'TikTok gives no link' : 'Link on its way'));
   }
-  if (p && heureOuverte?.cle === p.key && ['scheduled', 'failed'].includes(p.state) && !agites.has(p.key) && !part(p) && !arret) pied.replaceChildren(heureOuverte.f);
-  const im = el('div', 'im'); im.append(b); if (p?.state === 'published' && p.url) im.append(copie(T('Copy link'), p.url, T('Link copied'))); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
+  const im = el('div', 'im'); im.append(b);
+  if (p && heureOuverte?.cle === p.key && ['scheduled', 'failed'].includes(p.state) && !agites.has(p.key) && !part(p) && !arret) {
+    const dos = el('div', 'dos'); dos.append(heureOuverte.f); im.append(dos); im.classList.add('dessous'); b.inert = true; pied.replaceChildren(geste(T('Close'), heureOuverte.fin, 'go doux'));
+  }
+ if (p?.state === 'published' && p.url) im.append(copie(T('Copy link'), p.url, T('Link copied'))); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
 }
 
 /* ---------- Une bande ---------- */
