@@ -1,0 +1,86 @@
+# Chantier 20 · Piloter les posts depuis l'application
+
+Validée par l'utilisateur le : à remplir avant de commencer.
+
+## But
+
+Aujourd'hui, la page d'une campagne montre une liste de posts sans rien pouvoir y faire. L'utilisateur veut voir d'un coup d'œil ce qui est en ligne et ce qui part ensuite, puis décider : publier, changer l'heure, mettre en réserve, mettre la campagne en pause.
+
+Sur YouTube, il veut choisir lui-même quand part la vidéo suivante. D'après lui, une vidéo peut mettre 3 à 5 heures à décoller, et publier par-dessus peut casser son élan. C'est son observation, pas une règle vérifiée.
+
+## État de départ
+
+Vérifié le 29 décembre 2026.
+
+- La page lit le registre et n'agit pas sur Schedchie. La fiche 15 l'interdit : cette fiche change cette règle.
+- Schedchie sait déplacer un post pas encore parti (`reschedule-post`). Il n'a pas de brouillon, et supprimer un post efface aussi la vidéo envoyée.
+- L'outil installé, `schedchie` 0.1.1, ne documente pas de départ immédiat.
+- Les posts YouTube 18, 19 et 20 ont été repoussés à la main à fin décembre 2027. La page les dit « Programmés » sans montrer l'année, et le calcul du rythme compterait ces dates.
+- Les vues viennent de la commande qui sert déjà aux liens, `get-account-analytics`. Une seule demande rend tous les posts d'un compte. Mesuré une fois par compte : 6,4 s pour les 9 posts Instagram, 3,2 s pour les 7 posts YouTube.
+- Pour ces 7 posts YouTube, les pages publiques donnent les mêmes chiffres : 952 vues contre 951, et 0 pour les six autres.
+
+## La page
+
+Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en ligne, le plus récent d'abord. Les clips sont montrés en image, au format vertical.
+
+| Endroit | Ce qu'on voit | Ce qu'on peut faire |
+|---|---|---|
+| En haut | Le nom de la campagne | Mettre en pause ou reprendre, copier les liens |
+| Titre de la bande | La plateforme, le compte, son rythme, le total des vues | Changer le rythme |
+| Clip en réserve | Image, titre | Publier, donner une heure |
+| Clip programmé | Son heure de départ | Publier maintenant, changer l'heure, mettre en réserve |
+| Clip en ligne | Ses vues, son âge | Regarder, ouvrir le post, copier le lien |
+| Clip en échec | La raison donnée par Schedchie | Publier à nouveau |
+| Clips sans post | Leurs images, en bas de page | Les regarder, coller un lien fait à la main |
+
+## Règles
+
+- **Publier** : le post part 3 minutes plus tard, avec un bouton « Annuler » pendant les 2 premières. Ce délai évite de dépendre d'un départ immédiat que l'outil ne documente pas.
+- **Accord** : un clic vaut accord pour ce post, déjà relu et accepté avec son texte. Pour un groupe de posts, les nouvelles heures sont montrées avant d'être appliquées. Les IA de l'application n'ont pas accès à ces boutons.
+- **En réserve** : le post reste dans Schedchie, à une date très lointaine, et le registre le note. La page affiche « En réserve », jamais cette date. Il ne compte pas dans le rythme. S'il reste moins de 30 jours avant cette date, l'application la repousse.
+- **Rien n'est supprimé**, ni dans Schedchie ni sur le PC.
+- **Rythme** : « à la main », ou un post toutes les N heures. YouTube est à la main par défaut, Instagram toutes les heures. Passer à la main met en réserve ce qui n'est pas parti.
+- **Pause** : tout ce qui n'est pas parti passe en réserve. À la reprise, les comptes automatiques reçoivent de nouvelles heures, avec la nuit américaine respectée. Les comptes à la main restent en réserve.
+- **Échec de Schedchie** : la page garde l'ancien état et le dit. Elle n'affiche jamais un changement que Schedchie n'a pas confirmé.
+
+## Vues
+
+- Une demande par compte à l'ouverture de la page, puis toutes les 10 minutes tant qu'elle est affichée. Aucune quand la page ou la fenêtre est cachée.
+- Avec deux comptes, cela fait 12 demandes par heure sur les 300 permises.
+- Les derniers chiffres sont gardés sur le PC : la page s'ouvre sans attendre, puis se met à jour.
+- L'heure du dernier relevé est visible au survol.
+
+## Étapes
+
+| Étape | Contenu |
+|---|---|
+| 1 | Le moteur : réserve, changement d'heure, publication, rythme par compte. Les posts 18, 19 et 20 passent en réserve |
+| 2 | La nouvelle page avec ses boutons |
+| 3 | Pause et reprise d'une campagne |
+| 4 | Les vues |
+
+Chaque étape finit par un commit local.
+
+## On ne touche pas
+
+- Au rendu des clips et aux textes déjà acceptés.
+- À la soumission sur Content Rewards, qui reste dans la fiche 19.
+- Au relevé des liens et aux notifications de la fiche 15.
+- Changer le texte ou la vidéo d'un post, créer un post depuis un clip qui n'en a pas, être prévenu qu'une vidéo ralentit : plus tard.
+
+## Preuve attendue
+
+- [ ] Des tests avec un faux Schedchie pour chaque bouton : accepté, refusé, sans réponse, post déjà parti entre-temps.
+- [ ] Un double clic sur « Publier » ne crée ni doublon ni second départ.
+- [ ] Un post en réserve ne change pas l'heure des posts suivants du même compte.
+- [ ] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
+- [ ] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
+- [ ] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien.
+- [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
+- [ ] L'utilisateur regarde la page et dit ce qu'il garde.
+- [ ] Relecture par un agent sans contexte.
+- [ ] `scripts/check.py full` réussit.
+
+## Résultats
+
+Rien n'est codé.
