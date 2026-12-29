@@ -88,6 +88,10 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
         ("failed", false, 1) => "A post failed".into(),
         ("failed", true, _) => format!("{n} posts ont échoué"),
         ("failed", false, _) => format!("{n} posts failed"),
+        ("again", true, 1) => "Post raté, remis en fin de file".into(),
+        ("again", false, 1) => "Failed post, back at the end of the queue".into(),
+        ("again", true, _) => format!("{n} posts ratés, remis en fin de file"),
+        ("again", false, _) => format!("{n} failed posts, back at the end of the queue"),
         (_, true, 1) if l[0]["online"] == true => "Post en ligne, son lien tarde".into(),
         (_, false, 1) if l[0]["online"] == true => "Post online, its link is late".into(),
         (_, true, 1) => "Un post n'est pas encore confirmé".into(),
@@ -105,14 +109,14 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
 
 fn annoncer(app: &AppHandle, nouvelles: &[Value]) {
     let (fr, muet) = app.state::<Choix>().lire();
-    for sorte in ["link", "failed", "late"] {
+    for sorte in ["link", "failed", "again", "late"] {
         let l: Vec<_> = nouvelles.iter().filter(|p| p["kind"] == sorte).collect();
         if l.is_empty() {
             continue;
         }
         let (titre, texte) = dire(sorte, &l, fr);
         let montree = prevenir(app, &titre, &texte, l[0]["campaign"].as_str().map(str::to_owned));
-        if montree.is_ok() && !muet && sorte != "late" && disponible() {
+        if montree.is_ok() && !muet && matches!(sorte, "link" | "failed") && disponible() {
             jouer(if sorte == "failed" { ECHEC } else { LIEN });
         }
     }
@@ -167,5 +171,6 @@ mod tests {
         assert_eq!(dire("link", &[&p], true), ("Lien disponible".into(), "Le clip\nInstagram · moi".into()));
         assert_eq!(dire("link", &[&p, &p], true), ("2 liens disponibles".into(), "Caylus".into()));
         assert_eq!(dire("failed", &[&p], false).0, "A post failed");
+        assert_eq!(dire("again", &[&p], true).0, "Post raté, remis en fin de file");
     }
 }

@@ -1,7 +1,7 @@
 /* La page d'une campagne : une bande par compte, ce qui va partir puis ce qui est en ligne. Un bouton déplace un post dans Schedchie, le moteur le confirme avant que la page change. */
 const BIENTOT = 180000, SANS_RETOUR = 60000; // Un post publié part 3 minutes plus tard, et s'annule tant qu'il reste une minute.
 const agites = new Set(), avant = new Map(), grands = new Set(); // Ce qui bouge en ce moment, où était un post avant « Publier », et les listes dépliées.
-let volets = {}, heureOuverte = null; // Le panneau ouvert dans une bande, et le clip dont on choisit l'heure. Leurs formulaires passent d'un affichage à l'autre : rien de ce qui s'écrit ne se perd.
+let compteVu = '', volets = {}, heureOuverte = null; // Le panneau ouvert dans une bande, et le clip dont on choisit l'heure. Leurs formulaires passent d'un affichage à l'autre : rien de ce qui s'écrit ne se perd.
 const heure = d => d.toLocaleTimeString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const dateDe = (d, avecHeure = true) => d.toLocaleString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), ...(avecHeure && { hour: '2-digit', minute: '2-digit' }) });
 function depart(at) {
@@ -21,7 +21,7 @@ const releve = (c, compte) => { const r = c.read?.[compte]; return !r ? '' : (r.
 const nomClip = x => /(^|\/)\d\d[ _][^/]*$/.test(x.file) ? x.title.replace(/^\d\d (?=\S)/, '') : x.title;
 
 /* ---------- Déplacer ---------- */
-const REFUS_POST = { left: T('This post is already leaving or online'), gone: T('This post is no longer in Schedchie'), too_soon: T('Choose an hour at least 3 minutes away'), busy: T('Another change is under way, try again'), paused: T('This campaign is paused'), double: T('This clip already has another post on this account') };
+const REFUS_POST = { left: T('This post is already leaving or online'), gone: T('This post is no longer in Schedchie'), too_soon: T('Choose an hour at least 3 minutes away'), busy: T('Another change is under way, try again'), paused: T('This campaign or this account is paused'), double: T('This clip already has another post on this account') };
 /* Lance un lot de déplacements et attend sa fin. Rend le premier refus, ou rien. */
 async function suivreLot(cles, demande, dit) {
   if (cles.some(k => agites.has(k))) return { why: 'busy' }; // Un double clic.
@@ -39,41 +39,46 @@ function annuler(c, p) { const lieu = avant.get(p.key) || 'reserve', tard = lieu
 const geste = (nom, f, cls = '') => { const b = el('button', cls, net(nom)); b.dataset.geste = nom; b.onclick = f; return b; };
 function choisirHeure(c, p) {
   const deux = n => String(n).padStart(2, '0'), d = new Date(p.held || new Date(p.at) < Date.now() ? Date.now() + 36e5 : p.at), jour = x => `${x.getFullYear()}-${deux(x.getMonth() + 1)}-${deux(x.getDate())}`;
-  const f = el('form', 'heure', `<input type="date" required min="${jour(new Date())}" value="${jour(d)}" aria-label="${net(T('Day'))}"><input type="time" required value="${deux(d.getHours())}:${deux(d.getMinutes())}" aria-label="${net(T('Hour'))}"><span><button class="plein">${T('OK')}</button><button type="button">${T('Close')}</button></span>`);
+  const jours = Array.from({ length: 60 }, (_, n) => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + n); return { valeur: jour(x), nom: n < 2 ? T(n ? 'Tomorrow' : 'Today') : x.toLocaleDateString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }; });
+  if (!jours.some(o => o.valeur === jour(d))) jours.push({ valeur: jour(d), nom: dateDe(d, false) });
+  const f = el('form', 'heure', `<input type="time" name="heure" required value="${deux(d.getHours())}:${deux(d.getMinutes())}" aria-label="${net(T('Hour'))}"><span><button class="plein">${T('OK')}</button><button type="button" class="fermer">${T('Close')}</button></span>`);
+  let choisi = jour(d); f.prepend(menuChoix(`jour ${p.key}`, T('Day'), jours, choisi, v => { choisi = v; }));
   const fin = () => { heureOuverte = null; poserCampagnes(); };
-  f.onsubmit = e => { e.preventDefault(); const at = new Date(`${f[0].value}T${f[1].value}`); if (at - Date.now() < BIENTOT) return annonce(REFUS_POST.too_soon); heureOuverte = null; deplacer(c, [{ key: p.key, when: at.toISOString() }], null, T('Leaves: {hour}', { hour: depart(at) })); };
-  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(); } }; f.querySelector('[type=button]').onclick = fin;
-  heureOuverte = { cle: p.key, f }; poserCampagnes(); f[1].focus();
+  f.onsubmit = e => { e.preventDefault(); const at = new Date(`${choisi}T${f.elements.heure.value}`); if (at - Date.now() < BIENTOT) return annonce(REFUS_POST.too_soon); heureOuverte = null; deplacer(c, [{ key: p.key, when: at.toISOString() }], null, T('Leaves: {hour}', { hour: depart(at) })); };
+  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(); } }; f.querySelector('.fermer').onclick = fin;
+  heureOuverte = { cle: p.key, f }; poserCampagnes(); f.elements.heure.focus();
 }
-function cartePost(c, x, p, bande) {
+const COPIER = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.2A1.7 1.7 0 0 0 9 2.5H4.2a1.7 1.7 0 0 0-1.7 1.7V9a1.7 1.7 0 0 0 .7 1.5"/></svg>';
+const copie = (nom, texte, dit) => { const b = el('button', 'copie', COPIER); b.title = nom; b.setAttribute('aria-label', nom); b.dataset.geste = 'copier'; b.onclick = () => copier(texte, dit); return b; };
+const enPause = (c, compte) => c.paused || c.paused_accounts[compte];
+function cartePost(c, x, p) {
   const connu = !x.gone && clip(x.id), k = el('article', 'k'), b = el('button', 'carte', `<span class="media">${x.picture ? `<img src="${adresse(x.picture)}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}</span>`), plus = el('div', 'plus'), pied = el('div', 'pied-k');
   b.setAttribute('aria-label', T('Play {name}', { name: nomClip(x) })); b.disabled = !connu; b.dataset.id = x.id; b.dataset.geste = 'lire'; b.onclick = () => ouvrir(clip(x.id), b.firstChild, [...new Set($$('#registre .carte:not(:disabled)').map(y => y.dataset.id))]);
   k.dataset.cle = p ? p.key : x.id; const marque = t => b.firstChild.append(el('span', 'marque-k', net(t))), dire = (t, cls = '') => pied.append(el('p', cls, net(t)));
-  const lien = () => plus.append(geste(T(p ? 'Another link' : 'Paste a link'), () => { volets = { [bande]: { lien: x } }; poserCampagnes(); $('#registre .coller input')?.focus(); }));
-  const heureDe = () => c.paused || plus.append(geste(T(p.held ? 'Give an hour' : 'Change the hour'), () => choisirHeure(c, p))), reserve = () => c.paused || plus.append(geste(T('In reserve'), () => deplacer(c, [{ key: p.key, when: 'reserve' }], null, T('In reserve, it leaves when you say so'))));
-  if (!p) { if (x.gone) dire(T('The video file is gone')); else if (c.id) lien(); }
+  const arret = p && enPause(c, p.account_id);
+  const heureDe = () => arret || plus.append(geste(T(p.held ? 'Give an hour' : 'Change the hour'), () => choisirHeure(c, p))), reserve = () => arret || plus.append(geste(T('In reserve'), () => deplacer(c, [{ key: p.key, when: 'reserve' }], null, T('In reserve, it leaves when you say so'))));
+  if (!p) { if (x.gone) dire(T('The video file is gone')); }
   else if (agites.has(p.key)) dire(T('One moment…'), 'agite');
   else if (part(p)) {
     const reste = new Date(p.at) - Date.now(); marque(T('Going out'));
     if (reste > 0) { const t = el('p', 'compte'); t.dataset.at = p.at; pied.append(t); } else dire(T('The link follows'));
-    if (reste > SANS_RETOUR && !c.paused) pied.append(geste(T('Undo'), () => annuler(c, p), 'go doux'));
+    if (reste > SANS_RETOUR && !arret) pied.append(geste(T('Undo'), () => annuler(c, p), 'go doux'));
   } else if (p.state === 'scheduled') {
-    if (p.unsure) dire(T('Schedchie has not confirmed yet')); if (!p.held) marque(depart(p.at)); heureDe(); if (!p.held) reserve(); if (!c.paused) pied.append(geste(T(p.held ? 'Publish' : 'Publish now'), () => publier(c, p), p.held ? 'go' : 'go doux'));
-  } else if (p.state === 'failed') { marque(T('Failed')); dire(p.error || '', 'raison-k'); pied.lastChild.title = p.error || ''; if (!p.by_hand && !c.paused) { heureDe(); reserve(); pied.append(geste(T('Publish again'), () => publier(c, p), 'go doux')); } }
+    if (p.unsure) dire(T('Schedchie has not confirmed yet')); if (!p.held) marque(depart(p.at)); heureDe(); if (!p.held) reserve(); if (p.again) dire(T('Second try')); if (!arret) pied.append(geste(T(p.held ? 'Publish' : 'Publish now'), () => publier(c, p), p.held ? 'go' : 'go doux'));
+  } else if (p.state === 'failed') { marque(T('Failed')); const dit = p.seen ? T('A video came out on this account at that hour. Look before you publish again.') : p.error || ''; dire(dit, 'raison-k'); pied.lastChild.title = dit; if (!p.by_hand && !arret) { heureDe(); reserve(); pied.append(geste(T('Publish again'), () => publier(c, p), 'go doux')); } }
   else if (p.state !== 'published') dire(T(p.state === 'sending' ? 'Being checked' : 'Not found in Schedchie'));
   else {
     if (p.private) marque(T('Private trial')); else if (p.views != null) { marque(vues(p.views)); b.firstChild.lastChild.title = releve(c, p.account_id); } dire(age(p.at)); pied.lastChild.title = dateDe(new Date(p.at));
-    if (p.url) { plus.append(geste(T('Open'), () => invoke('ouvrir_lien', { url: p.url }).catch(e => annonce(enClair(e))))); const l = geste(T('Copy link'), () => copier(p.url, T('Link copied'))); plus.append(l); } else dire(T(p.no_link ? 'Copy its link from TikTok' : 'Link on its way'));
-    if (p.by_hand) plus.append(geste(T('Remove this link'), () => retirer(c, p, true))); if (!x.gone && c.id) lien();
+    if (!p.url) dire(T(p.no_link ? 'TikTok gives no link' : 'Link on its way'));
   }
-  if (p && heureOuverte?.cle === p.key && ['scheduled', 'failed'].includes(p.state) && !agites.has(p.key) && !part(p) && !c.paused) pied.replaceChildren(heureOuverte.f);
-  const im = el('div', 'im'); im.append(b); if (plus.children.length && !agites.has(p?.key)) im.append(plus); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
+  if (p && heureOuverte?.cle === p.key && ['scheduled', 'failed'].includes(p.state) && !agites.has(p.key) && !part(p) && !arret) pied.replaceChildren(heureOuverte.f);
+  const im = el('div', 'im'); im.append(b); if (plus.children.length && !agites.has(p?.key)) im.append(plus); if (p?.state === 'published' && p.url) im.append(copie(T('Copy link'), p.url, T('Link copied'))); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
 }
 
 /* ---------- Une bande ---------- */
-function lot(nom, cle, cartes, cls = '') {
+function lot(nom, cle, cartes, cls = '', liens = []) {
   const l = el('div', `lot ${cls}`), t = el('h3', 'dit-lot', `${net(nom)}<i>${cartes.length}</i>`), f = el('div', 'file'), v = geste(T(grands.has(cle) ? 'Show less' : 'Show all'), () => { grands.delete(cle) || grands.add(cle); poserCampagnes(); }, 'tout-voir');
-  l.classList.toggle('grand', grands.has(cle)); f.dataset.file = cle; f.append(...cartes); t.append(v); l.append(t, f); return l;
+  l.classList.toggle('grand', grands.has(cle)); f.dataset.file = cle; f.append(...cartes); if (liens.length) t.append(copie(T('Copy all links ({n})', { n: liens.length }), liens.join('\n'), T('{n} links copied', { n: liens.length }))); t.append(v); l.append(t, f); return l;
 }
 /* Les heures proposées, avant que rien ne bouge. */
 const listeHeures = (c, moves) => {
@@ -91,43 +96,48 @@ async function changerRythme(c, b, minutes) {
   if (moves.length) { volets = { [b.cle]: { moves, minutes } }; return poserCampagnes(); } volets = {}; deplacer(c, [], { [b.compte]: minutes }, T('Rhythm changed'));
 }
 function poserBande(c, b) {
-  const s = el('section', 'bande-k'), h = el('header', '', `<h2>${RESEAUX[b.reseau]}<i>${net(b.nom)}</i></h2>`), r = el('div', 'lots'), v = volets[b.cle], cartes = l => l.map(({ x, p }) => cartePost(c, x, p, b.cle)); s.append(h, r);
+  const s = el('section', 'bande-k'), h = el('header', '', `<h2>${RESEAUX[b.reseau]}<i>${net(b.nom)}</i></h2>`), r = el('div', 'lots'), v = volets[b.cle], cartes = l => l.map(({ x, p }) => cartePost(c, x, p)), arret = b.compte && enPause(c, b.compte); s.dataset.cle = b.cle; s.append(h, r);
   if (b.compte && c.id) {
-    const ici = c.rhythms[b.compte], choix = [...new Set([0, 60, 120, 180, 240, 360, ici])].sort((x, y) => x - y), m = el('select', 'mode', choix.map(n => `<option value="${n}"${n === (v?.moves ? v.minutes : ici) ? ' selected' : ''}>${net(rythme(n))}</option>`).join(''));
-    m.setAttribute('aria-label', T('Rhythm of {name}', { name: b.nom || RESEAUX[b.reseau] })); m.dataset.geste = 'rythme'; m.disabled = !!c.paused || b.posts.some(({ p }) => agites.has(p.key)); m.onchange = () => changerRythme(c, b, +m.value); h.append(m);
+    const ici = c.rhythms[b.compte], choix = [...new Set([0, 60, 120, 180, 240, 360, ici])].sort((x, y) => x - y).map(n => ({ valeur: n, nom: rythme(n) }));
+    const m = menuChoix(`rythme ${b.cle}`, T('Rhythm of {name}', { name: b.nom || RESEAUX[b.reseau] }), choix, v ? v.minutes : ici, n => changerRythme(c, b, n));
+    m.dataset.geste = 'rythme'; m.disabled = !!arret || b.posts.some(({ p }) => agites.has(p.key)); h.append(m);
+    const seul = c.paused_accounts[b.compte];
+    if (!c.paused && (seul || b.posts.some(({ p }) => p.state === 'scheduled' || p.state === 'sending'))) { const g = geste(T(seul ? 'Resume' : 'Pause'), () => seul ? reprendre(c, b) : mettreEnPause(c, b), 'choix'); g.dataset.geste = 'pause'; g.disabled = agites.size > 0 || !!(seul && volets[cleVolet(b)]); h.append(g); }
   }
   const lues = b.posts.filter(({ p }) => p.views != null && !p.private), total = lues.reduce((n, { p }) => n + p.views, 0);
   if (lues.length) { const t = el('span', 'total', net(vues(total))); t.title = [T('Total of this campaign on this account'), releve(c, b.compte)].filter(Boolean).join(' · '); h.append(t); }
-  if (v) h.after(v.lien ? v.forme ??= coller(c, v.lien) : proposer(c, b, v.moves, v.minutes));
+  if (v) h.after(proposer(c, b, v.moves, v.minutes)); else if (!c.paused && c.paused_accounts[b.compte]) h.after(bandeauPause(c, b));
   const par = (f, sens = 1) => b.posts.filter(({ p }) => f(p)).sort((x, y) => sens * (new Date(x.p.at) - new Date(y.p.at)));
-  for (const [nom, l, cls] of [[T('To check'), par(p => ['failed', 'missing', 'sending'].includes(p.state))], [T('Next'), par(p => p.state === 'scheduled' && !p.held)], [T('In reserve'), par(p => p.state === 'scheduled' && p.held).sort((x, y) => x.x.file.localeCompare(y.x.file))], [T('Online'), par(p => p.state === 'published', -1), 'reste']]) if (l.length) r.append(lot(nom, `${b.cle} ${nom}`, cartes(l), cls));
+  for (const [nom, l, cls] of [[T('To check'), par(p => ['failed', 'missing', 'sending'].includes(p.state))], [T('Next'), par(p => p.state === 'scheduled' && !p.held)], [T('In reserve'), par(p => p.state === 'scheduled' && p.held).sort((x, y) => x.x.file.localeCompare(y.x.file))], [T('Online'), par(p => p.state === 'published', -1), 'reste']]) if (l.length) r.append(lot(nom, `${b.cle} ${nom}`, cartes(l), cls, cls ? [...new Set(l.filter(({ p }) => p.url && !p.private).map(({ p }) => p.url))] : []));
   return s;
 }
 
 /* ---------- Pause ---------- */
-const clePause = c => `pause ${c.id}`, partants = c => c.clips.flatMap(x => x.posts).filter(p => p.unsure || p.state === 'scheduled' && !p.held && new Date(p.at) > Date.now()); // Dans le doute, un post peut encore partir.
-function mettreEnPause(c) { volets = {}; heureOuverte = null; suivreLot([clePause(c), ...partants(c).map(p => p.key)], { demande: 'pause', campaign: c.id }, T('Paused, nothing leaves any more')); }
-async function reprendre(c) {
-  let moves; try { moves = await moteur({ demande: 'after_pause', campaign: c.id }); } catch (e) { return annonce(enClair(e)); }
-  if (moves.length) { volets = { pause: { moves } }; poserCampagnes(); $('#v-campagnes').scrollTop = 0; $('#registre .en-pause .plein')?.focus(); } else finirPause(c, moves);
+/* Toute la campagne, ou un seul compte quand `b` est sa bande. */
+const clePause = (c, b) => `pause ${c.id} ${b ? b.compte : ''}`, cleVolet = b => b ? `pause ${b.cle}` : 'pause';
+const partants = (c, b) => c.clips.flatMap(x => x.posts).filter(p => (!b || p.account_id === b.compte) && (p.unsure || p.state === 'scheduled' && !p.held && new Date(p.at) > Date.now())); // Dans le doute, un post peut encore partir.
+function mettreEnPause(c, b) { volets = {}; heureOuverte = null; suivreLot([clePause(c, b), ...partants(c, b).map(p => p.key)], { demande: 'pause', campaign: c.id, account: b?.compte }, T(b ? 'Paused on this account' : 'Paused, nothing leaves any more')); }
+async function reprendre(c, b) {
+  let moves; try { moves = await moteur({ demande: 'after_pause', campaign: c.id, account: b?.compte }); } catch (e) { return annonce(enClair(e)); }
+  if (moves.length) { volets = { [cleVolet(b)]: { moves } }; poserCampagnes(); if (!b) $('#v-campagnes').scrollTop = 0; $('#registre .en-pause .plein')?.focus({ preventScroll: !!b }); } else finirPause(c, moves, b);
 }
-async function finirPause(c, moves) {
-  volets = {}; const x = await suivreLot([clePause(c), ...moves.map(m => m.key)], { demande: 'resume', campaign: c.id, moves }, T('The campaign goes on'));
-  if (x?.why === 'too_soon') { await reprendre(c); annonce(T('Those hours were too close, here are new ones')); }
+async function finirPause(c, moves, b) {
+  volets = {}; const x = await suivreLot([clePause(c, b), ...moves.map(m => m.key)], { demande: 'resume', campaign: c.id, account: b?.compte, moves }, T(b ? 'This account goes on' : 'The campaign goes on'));
+  if (x?.why === 'too_soon') { await reprendre(c, b); annonce(T('Those hours were too close, here are new ones')); }
 }
 /* Le bouton en haut de la page : une campagne sans aucun post à venir n'a rien à mettre en pause. */
 function poserPause(c) {
   const b = $('#campagnes-pause'); b.hidden = !c?.id || !c.paused && !c.clips.some(x => x.posts.some(p => p.state === 'scheduled' || p.state === 'sending')); if (b.hidden) return;
-  b.textContent = T(c.paused ? 'Resume' : 'Pause'); b.disabled = agites.size > 0 || !!(c.paused && volets.pause); b.onclick = () => c.paused ? reprendre(c) : mettreEnPause(c);
+  b.textContent = T(c.paused ? 'Resume the campaign' : 'Pause the campaign'); b.disabled = agites.size > 0 || !!(c.paused && volets.pause); b.onclick = () => c.paused ? reprendre(c) : mettreEnPause(c);
 }
-function bandeauPause(c) {
-  const s = el('div', 'en-pause propose'), n = partants(c).length, moves = volets.pause?.moves, dire = t => s.append(el('p', '', net(t)));
+function bandeauPause(c, b) {
+  const s = el('div', 'en-pause propose'), n = partants(c, b).length, { since } = b ? c.paused_accounts[b.compte] : c.paused, moves = volets[cleVolet(b)]?.moves, dire = t => s.append(el('p', '', net(t)));
   if (moves) {
     dire(T('Here are the new hours. Nothing has moved yet.')); s.append(listeHeures(c, moves));
-    const g = el('div'); g.append(geste(T('Resume with these hours'), () => finirPause(c, moves), 'plein'), geste(T('Stay paused'), () => { volets = {}; poserCampagnes(); })); s.append(g);
+    const g = el('div'); g.append(geste(T('Resume with these hours'), () => finirPause(c, moves, b), 'plein'), geste(T('Stay paused'), () => { volets = {}; poserCampagnes(); })); s.append(g);
   } else {
-    s.append(el('p', '', `<b>${net(T(c.paused.since ? 'Paused since {hour}' : 'Paused', { hour: c.paused.since && dateDe(new Date(c.paused.since)) }))}</b>`)); dire(T('Nothing leaves before you resume.'));
-    if (n && !agites.has(clePause(c))) { const g = el('div'); g.append(el('p', 'raison-k', net(T(n > 1 ? '{n} posts still have their hour. Shorty tries again by itself.' : '1 post still has its hour. Shorty tries again by itself.', { n }))), geste(T('Try now'), () => mettreEnPause(c))); s.append(g); }
+    s.append(el('p', '', `<b>${net(T(since ? 'Paused since {hour}' : 'Paused', { hour: since && dateDe(new Date(since)) }))}</b>`)); dire(T('Nothing leaves before you resume.'));
+    if (n && !agites.has(clePause(c, b))) { const g = el('div'); g.append(el('p', 'raison-k', net(T(n > 1 ? '{n} posts still have their hour. Shorty tries again by itself.' : '1 post still has its hour. Shorty tries again by itself.', { n }))), geste(T('Try now'), () => mettreEnPause(c, b))); s.append(g); }
   }
   return s;
 }
@@ -139,12 +149,23 @@ function bandes(c) {
   }
   return [...l.values()].sort((x, y) => Object.keys(RESEAUX).indexOf(y.reseau) - Object.keys(RESEAUX).indexOf(x.reseau) || !x.compte - !y.compte);
 }
+/* Le compte que l'on regarde : tous, ceux d'une plateforme, ou un seul. Chacun dit ce qui y est prévu et déjà en ligne. */
+const etapeDe = p => p.state === 'published' ? 'posted' : p.state === 'scheduled' && p.held ? 'reserve' : ['scheduled', 'sending'].includes(p.state) ? 'scheduled' : 'failed', choisie = b => !compteVu || compteVu === b.cle || compteVu === b.reseau;
+function poserCompte(c) {
+  const h = $('#campagnes-compte'), l = c ? bandes(c) : []; if (!l.some(choisie)) compteVu = ''; h.hidden = l.length < 2; if (h.hidden) return h.replaceChildren();
+  const resume = l => { const n = compter(l.flatMap(b => b.posts), ({ p }) => etapeDe(p)); return { note: ['scheduled', 'reserve', 'failed', 'posted'].filter(e => n[e]).map(e => ditPart(e, n[e])).join(', '), dessin: jauge(n) }; }, options = [{ valeur: '', nom: T('All accounts ({n})', { n: l.length }), ...resume(l) }];
+  for (const reseau of new Set(l.map(b => b.reseau))) {
+    const siens = l.filter(b => b.reseau === reseau), groupe = RESEAUX[reseau]; if (siens.length > 1) options.push({ valeur: reseau, nom: T('All of {name} ({n})', { name: groupe, n: siens.length }), groupe, ...resume(siens) });
+    options.push(...siens.map(b => ({ valeur: b.cle, nom: b.nom || groupe, court: `${groupe} ${b.nom}`, groupe, ...resume([b]) })));
+  }
+  h.replaceChildren(menuChoix('compte', T('Account'), options, compteVu, v => { compteVu = v; volets = {}; poserCampagnes(); }));
+}
 /* Ce que la page montre pour une campagne. */
 function poserPosts(c) {
-  const libres = c.clips.filter(x => x.stages.includes('todo') && !x.posts.some(p => ['failed', 'missing'].includes(p.state))), l = bandes(c).map(b => poserBande(c, b));
+  const libres = c.clips.filter(x => x.stages.includes('todo') && !x.posts.some(p => ['failed', 'missing'].includes(p.state))), l = bandes(c).filter(choisie).map(b => poserBande(c, b));
   if (c.paused) l.unshift(bandeauPause(c));
-  if (libres.length) {
-    const s = el('section', 'bande-k libres'), v = volets.libres; if (v) s.append(v.forme ??= coller(c, v.lien)); const r = el('div', 'lots'); r.append(lot(T('Without a post'), 'libres', libres.map(x => cartePost(c, x, null, 'libres')), grands.has('libres') || !l.some(e => e.matches('section')) ? 'reste' : 'reste petits')); s.append(r); l.push(s);
+  if (libres.length && !compteVu) {
+    const s = el('section', 'bande-k libres'), r = el('div', 'lots'); r.append(lot(T('Without a post'), 'libres', libres.map(x => cartePost(c, x, null)), grands.has('libres') || !l.some(e => e.matches('section')) ? 'reste' : 'reste petits')); s.append(r); l.push(s);
   }
   return l;
 }

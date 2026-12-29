@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tools.campaign import load_campaign_profile
 from tools.manifest import get_cached_file_digest
-from tools.publication_pace import LEAD, next_slot, read_pause, utc
+from tools.publication_pace import LEAD, is_paused, next_slot, utc
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "shorty.publication/v1"
@@ -416,8 +416,9 @@ def examine(path, now=None):
     leaving = list(_leaving(plan, folder, path, sent))
     _dates(leaving, plan.get("pace"), sent, now)
     unsent = [item["post"]["id"] for item in leaving if not item["sent"]]
-    if unsent and read_pause(folder):
-        note(problems, "paused", "La campagne est en pause : l'utilisateur la reprend depuis la page Campagnes de l'application", unsent)
+    stopped = [item["post"]["id"] for item in leaving if not item["sent"] and is_paused(folder, item["post"]["account"])]
+    if stopped:
+        note(problems, "paused", "La campagne ou ce compte est en pause : l'utilisateur reprend depuis la page Campagnes de l'application", stopped)
     open_questions = [question for question in plan["questions"] if not _text(question.get("answer"))]
     for question in open_questions:
         note(problems if question["blocking"] else reminders, "open_question", f"{question['id']} : {question['question']}", question["posts"])

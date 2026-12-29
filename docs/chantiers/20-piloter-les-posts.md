@@ -27,13 +27,13 @@ Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en lign
 
 | Endroit | Ce qu'on voit | Ce qu'on peut faire |
 |---|---|---|
-| En haut | Le nom de la campagne | Mettre en pause ou reprendre, copier les liens |
-| Titre de la bande | La plateforme, le compte, son rythme, le total des vues | Changer le rythme |
+| En haut | Le nom de la campagne, le compte regardé | Mettre la campagne en pause ou la reprendre, choisir un compte |
+| Titre de la bande | La plateforme, le compte, son rythme, le total des vues | Changer le rythme, mettre ce compte en pause, copier ses liens |
 | Clip en réserve | Image, titre | Publier, donner une heure |
 | Clip programmé | Son heure de départ | Publier maintenant, changer l'heure, mettre en réserve |
-| Clip en ligne | Ses vues, son âge | Regarder, ouvrir le post, copier le lien |
+| Clip en ligne | Ses vues, son âge | Regarder, copier le lien |
 | Clip en échec | La raison donnée par Schedchie | Publier à nouveau |
-| Clips sans post | Leurs images, en bas de page | Les regarder, coller un lien fait à la main |
+| Clips sans post | Leurs images, en bas de page | Les regarder |
 
 ### Règles
 
@@ -52,6 +52,20 @@ Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en lign
 - Les derniers chiffres sont gardés sur le PC : la page s'ouvre sans attendre, puis se met à jour.
 - L'heure du dernier relevé est visible au survol.
 
+### Retours de l'utilisateur, 29 décembre 2026
+
+Il garde la disposition de la page et demande :
+
+- **Liste des campagnes** : une barre de proportions, comme celle des contrôles de GitHub. Elle dit combien de clips a la campagne, et quelle part est postée, programmée, en réserve ou encore sans post.
+- **Menus** : dessinés pour l'application, pas ceux de Windows.
+- **Beaucoup de comptes** : choisir un compte et voir ce qui y est programmé. Il aura bientôt plusieurs comptes par plateforme.
+- **Clip en ligne** : un seul petit bouton au survol, copier le lien. « Ouvrir » disparaît. Le bouton « Copier tous les liens » devient lui aussi une petite icône au survol.
+- **Lien collé à la main** : retiré de la page. C'est au système de trouver les liens.
+- **Pause d'un seul compte**, en plus de celle de la campagne.
+- **Post raté** : il passe derrière le dernier post prévu de son compte, au rythme de ce compte. Exemple donné : dernier post le lendemain à 17 h, toutes les 2 heures, donc 19 h.
+
+Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de Claude, à confirmer : une seule fois par post, 5 minutes au moins après l'échec, et jamais si une vidéo inconnue est apparue sur le compte à l'heure du post. Un compte à la main n'a pas de file : le post reste « À vérifier ».
+
 ### Étapes
 
 | Étape | Contenu |
@@ -60,6 +74,7 @@ Une bande par compte. À gauche, ce qui va partir. À droite, ce qui est en lign
 | 2 | La nouvelle page avec ses boutons |
 | 3 | Pause et reprise d'une campagne |
 | 4 | Les vues |
+| 5 | Les retours de l'utilisateur sur la page, demandés le 29 décembre 2026 |
 
 Chaque étape finit par un commit local.
 
@@ -188,3 +203,22 @@ L'agent a comparé le code à la fiche, sans rien modifier. Il n'a trouvé aucun
 | Application compilée, copie des données, faux Schedchie | 7 essais avec des réponses perdues. Après une reprise sans réponse, tout revient en réserve sans clic en 2 s, un essai. Les 51 essais des étapes 2, 3 et 4 refaits |
 
 **Non vérifié** : si le vrai Schedchie exécute parfois un changement en retard. La page cachée n'a pas de test automatique, seulement les essais dans l'application.
+
+### Étape 5 · Retours de l'utilisateur, 29 décembre 2026
+
+- **Barre** : dans la liste, chaque clip compte une fois, à son étape la plus avancée. Les parts font donc toujours le total. Les nombres restent écrits dessous. Au survol d'une part, les autres s'effacent, et son pourcentage apparaît, avec le prochain départ pour les programmés.
+- **Menus** : un seul menu, dans `app/ui/choix.js`, sert au rythme, au jour et au compte. Il marche aussi au clavier.
+- **Comptes** : le choix du compte est sous le titre, rangé par plateforme. Chaque compte y dit ce qui est programmé, en réserve, en échec et en ligne. Une recherche apparaît quand la liste dépasse 9 lignes.
+- **Liens** : une icône au survol du clip, une autre au survol de « En ligne » pour tous les liens du compte. L'ouverture du post et la saisie d'un lien ont quitté l'application. `add_link` et `remove_link` restent dans le moteur, avec leurs tests.
+- **Pause d'un compte** : notée dans le même `pause.json`. Elle survit à la pause et à la reprise de la campagne.
+- **Post raté** : remis en file par `tools/publication_watch.py`, avec une notification sans son. Sa carte dit « Deuxième essai ». Un échec vieux de plus d'un jour attend l'utilisateur. Un second échec aussi.
+
+Un PC éteint ou sans Internet n'empêche pas un post déjà programmé de partir : Schedchie publie depuis ses serveurs. La remise en file sert quand Schedchie ou la plateforme refuse le post. Elle se fait dès que Shorty est ouvert et connecté.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests du moteur | 10 nouveaux, réussis, dont l'exemple de l'utilisateur : dernier post à 17 h, toutes les 2 heures, remis à 19 h |
+| Les tests servent-ils ? | 14 protections neutralisées dans des copies : 11 vues, puis 14 après correction de 3 tests |
+| Application compilée, copie des données, faux Schedchie | 10 essais sur neuf comptes. Un post raté remis en file, page à jour en 1,9 s, un essai. Les 58 essais des étapes précédentes refaits, ceux des liens adaptés |
+
+**Non vérifié** : un vrai post raté remis en file, une vraie pause d'un compte, et la notification de la remise en file à l'écran.

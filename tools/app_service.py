@@ -513,22 +513,6 @@ def campaigns():
     return app_campaigns.campaigns(HOME, outputs(), publication_views.load(HOME))
 
 
-def add_link(campaign, file, url):
-    """Keep the link of a clip posted without Shorty. The page has a sentence for each refusal."""
-    from tools import app_campaigns, publication_send
-
-    try:
-        return {"key": publication_send.add_link(app_campaigns.folders(HOME)[campaign][1], file, HOME / file, url)}
-    except ValueError as refusal:
-        return {"refused": str(refusal)}
-
-
-def remove_link(campaign, key):
-    from tools import app_campaigns, publication_send
-
-    publication_send.remove_link(app_campaigns.folders(HOME)[campaign][1], key)
-
-
 _moves, _mover, _reader = [], ThreadPoolExecutor(1), ThreadPoolExecutor(1)  # Reading the views must not delay a post.
 
 
@@ -539,11 +523,11 @@ def rhythm(campaign, account, minutes):
     return publication_steer.proposal(app_campaigns.folders(HOME)[campaign][1], account, minutes)
 
 
-def after_pause(campaign):
+def after_pause(campaign, account=None):
     """The hours that would end a pause. Nothing moves before « resume »."""
     from tools import app_campaigns, publication_steer
 
-    return publication_steer.after_pause(app_campaigns.folders(HOME)[campaign][1])
+    return publication_steer.after_pause(app_campaigns.folders(HOME)[campaign][1], account)
 
 
 def _batch(campaign, name, *arguments):
@@ -568,12 +552,12 @@ def steer(campaign, moves, rhythm=None):
     return _batch(campaign, "steer", moves, rhythm)
 
 
-def pause(campaign):
-    return _batch(campaign, "pause")
+def pause(campaign, account=None):
+    return _batch(campaign, "pause", account)
 
 
-def resume(campaign, moves):
-    return _batch(campaign, "resume", moves)
+def resume(campaign, moves, account=None):
+    return _batch(campaign, "resume", moves, account)
 
 
 def views(campaign):
@@ -608,7 +592,7 @@ def steered(number):
 
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
             "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
-            "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link, "rhythm": rhythm,
+            "campaigns": campaigns, "rhythm": rhythm,
             "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "views": views, "steered": steered}
 
 

@@ -53,19 +53,6 @@ fn montrer(fichier: String) -> Result<(), String> {
     explorateur.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Ouvre un post dans le navigateur. Aucune autre adresse n'est acceptée.
-#[tauri::command]
-fn ouvrir_lien(url: String) -> Result<(), String> {
-    const RESEAUX: [&str; 4] = ["youtube.com", "youtu.be", "instagram.com", "tiktok.com"];
-    let refus = || "This address is not a post".to_string();
-    let adresse = tauri::Url::parse(&url).map_err(|_| refus())?;
-    let hote = adresse.host_str().unwrap_or_default();
-    if adresse.scheme() != "https" || !RESEAUX.iter().any(|r| hote == *r || hote.ends_with(&format!(".{r}"))) {
-        return Err(refus());
-    }
-    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", adresse.as_str()]).spawn().map(|_| ()).map_err(|e| e.to_string())
-}
-
 static PRETE: AtomicBool = AtomicBool::new(false);
 
 /// La page est prête : la fenêtre se montre, déjà à la bonne couleur.
@@ -94,7 +81,7 @@ fn main() {
     }
     shorty
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![moteur, montrer, ouvrir_lien, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer, suivi::choix, suivi::ecouter, fond::rappeler])
+        .invoke_handler(tauri::generate_handler![moteur, montrer, pret, memoire::alleger, ia::ia_ouvrir, ia::ia_ecrire, ia::ia_fermer, suivi::choix, suivi::ecouter, fond::rappeler])
         .setup(|app| {
             let (code, maison) = (code(), maison());
             let lisible = app.asset_protocol_scope();

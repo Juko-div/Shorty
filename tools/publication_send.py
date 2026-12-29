@@ -13,13 +13,13 @@ from filelock import FileLock, Timeout
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
 from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, last_post, moment, publications_folder, read_registry
-from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, patiently, read_pause, save_rhythm, utc
+from tools.publication_pace import FAR, LEAD, MARGIN, is_paused, next_slot, patiently, save_rhythm, utc
 from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
 IN_DOUBT = timedelta(minutes=5)
 UNSURE = timedelta(minutes=4)  # The same for a move: before this delay, the former date proves nothing.
-OF_A_DATE = ("asked_at", "read_at", "online_at", "failed_at", "told", "error")  # What was learnt about the former date of a post.
+OF_A_DATE = ("asked_at", "read_at", "online_at", "failed_at", "told", "error", "retried")  # What was learnt about the former date of a post.
 CLOCKS = timedelta(minutes=10)  # The clock of this PC and the one of Schedchie may differ.
 STATES = {"sending": "envoi à vérifier", "scheduled": "programmé", "published": "en ligne", "failed": "échec",
           "cancelled": "supprimé de Schedchie avant son départ", "missing": "introuvable dans Schedchie"}
@@ -94,21 +94,21 @@ def _account_problems(leaving):
             yield "unverified_partnership", "Cet outil Schedchie ne dit pas comment déclarer un partenariat sur TikTok", post["id"]
 
 
-def _not_paused(folder):
-    if read_pause(folder):
-        raise SchedchieError("paused", "La campagne vient d'être mise en pause : la reprendre, puis relancer l'envoi", certain=True)
+def _not_paused(folder, account):
+    if is_paused(folder, account):
+        raise SchedchieError("paused", "La campagne ou ce compte vient d'être mis en pause : la reprendre, puis relancer l'envoi", certain=True)
 
 
 def _send(folder, item, begun):
     """Upload one clip and schedule its post, whose date is then in item["at"]. Raise SchedchieError otherwise."""
     post, clip, pace = item["post"], clip_path(item["post"]["clip"]), item["pace"]
-    _not_paused(folder)
+    _not_paused(folder, post["account"])
     if not pace and moment(post["at"]) <= now():
         raise SchedchieError("too_late", f"L'heure du post est passée pendant l'envoi : {post['at']}", certain=True, stop=False)
     if not clip.is_file() or get_cached_file_digest(clip) != item["sha256"]:
         raise SchedchieError("clip_changed", "Le clip a changé depuis le contrôle", certain=True, stop=False)
     media = schedchie.upload(clip)
-    _not_paused(folder)
+    _not_paused(folder, post["account"])
     if item["held"]:
         item["at"] = utc(now() + FAR)
     elif pace:  # Counted from what really left, once the upload is over: a cut or a slow upload moves what follows.
@@ -224,6 +224,8 @@ def follow(entry):
         changes["at"] = post["scheduledTime"]  # It may have been moved in Schedchie.
         if moving and moment(post["scheduledTime"]) == moment(moving["at"]):  # What was known concerned its former date.
             entry = {name: value for name, value in entry.items() if name not in OF_A_DATE}
+            if moving.get("retried"):
+                entry["retried"] = moving["retried"]
     # A first comment that did not go out, for example. This readback fails even on a good video.
     steps = [str(step.get("step")) for step in post.get("postPublishSteps") or [] if isinstance(step, dict) and step.get("ok") is False]
     changes["warnings"] = [step for step in steps if step != "youtube_readback"]
@@ -247,6 +249,18 @@ def follow(entry):
     if moving and changes["state"] != "published" and moment(changes.get("at") or entry["at"]) != moment(moving["at"]) and now() - moment(moving["asked_at"]) < UNSURE:
         changes["moving"] = moving  # Schedchie may still be doing it.
     return {**entry, **changes}
+
+
+def seen_online(entry, known):
+    """Whether a video came out on the account at the hour of a post that failed: Schedchie may be wrong, and a second try would make a double.
+
+    `known` holds the numbers of the other posts."""
+    at = moment(entry["at"])
+    for item in schedchie.account_posts(entry["account"], max(0, (now() - at).days) + 2):
+        date = moment(str(item.get("publishedAt")))
+        if item.get("postId") == entry["number"] or (item.get("postId") not in known and date and at - timedelta(minutes=2) <= date <= at + timedelta(minutes=20)):
+            return True
+    return False
 
 
 def add_live_links(entries):

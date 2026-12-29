@@ -104,12 +104,14 @@ class WatchTests(SendCase):
     def test_a_failure_is_told_once(self):
         self.only("instagram")
         self.post("instagram").update(processingStatus="failed", failureCount=1)
-        self.assertEqual(self.follow("instagram", 3600), [(60, "failed")])
+        self.assertEqual([item for item in self.follow("instagram", 3600) if item[1] == "failed"], [(60, "failed")])
         self.assertEqual(self.look()["news"], [])
 
     def refused(self, minutes, **changes):
-        """The post was refused at its hour. Look every time it is asked during `minutes`, and return the news."""
+        """The post was refused at its hour, after its second chance. Look every time it is asked during `minutes`, and return the news."""
         self.post("instagram").update(processingStatus="failed", failureCount=1, publishResults=[{"success": False, "error": "locked"}], **changes)
+        entry, = self.registry()
+        publication_send.keep(self.campaign / "publications", {**entry, "retried": {"at": entry["at"], "why": "locked"}})
         return self.follow("instagram", minutes * 60)
 
     def sent_again(self, at):

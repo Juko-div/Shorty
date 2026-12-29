@@ -9,6 +9,7 @@ from tools import app_campaigns, app_service, publication_send, publication_stee
 from tools.publication import last_post, moment
 from tools.publication_pace import read_pause, read_rhythm, save_rhythm, utc
 from tools.publication_steer import after_pause, pause, proposal, resume, steer, waiting
+from tools.schedchie import SchedchieError
 
 
 class SteerCase(SendCase):
@@ -441,6 +442,152 @@ class Pause(SteerCase):
         pause(self.folder)
         save_rhythm(self.folder, {self.entry("instagram")["account"]: 0})
         self.assertEqual(after_pause(self.folder), [])
+
+
+class PauseOfOneAccount(SteerCase):
+    def setUp(self):
+        super().setUp()
+        self.account = self.entry("instagram")["account"]
+
+    def held(self):
+        return {entry["platform"]: bool(entry.get("held")) for entry in self.registry()}
+
+    def test_only_this_account_stops_and_starts_again(self):
+        self.assertEqual(pause(self.folder, self.account), [])
+        self.assertEqual((self.held(), read_pause(self.folder), len(read_pause(self.folder, self.account)["moved"])), ({"youtube": False, "instagram": True}, None, 1))
+        self.assertEqual([self.move("now", "instagram")[0]["why"], self.move("now")], ["paused", []])
+        moves = after_pause(self.folder, self.account)
+        self.assertEqual((len(moves), resume(self.folder, moves, self.account), read_pause(self.folder, self.account)), (1, [], None))
+        self.assertEqual((self.held()["instagram"], self.same_date("instagram"), (self.folder / "pause.json").exists()), (False, True, False))
+
+    def test_it_outlasts_the_pause_of_the_campaign(self):
+        pause(self.folder, self.account)
+        pause(self.folder)
+        self.assertEqual(resume(self.folder, [], self.account)[0]["why"], "paused")
+        self.assertEqual((after_pause(self.folder), resume(self.folder, [])), ([], []))
+        self.assertEqual((read_pause(self.folder), bool(read_pause(self.folder, self.account)), self.held()["instagram"]), (None, True, True))
+
+    def test_what_could_not_be_moved_is_tried_again_alone(self):
+        self.schedchie.fail = dict(LOST)
+        self.assertTrue(pause(self.folder, self.account)[0]["stop"])
+        self.schedchie.fail.clear()
+        publication_watch.look(self.schedchie.now)
+        self.assertEqual(self.held(), {"youtube": False, "instagram": True})
+
+    def test_the_campaign_goes_on_without_this_account(self):
+        pause(self.folder)
+        pause(self.folder, self.account)
+        self.assertEqual((after_pause(self.folder), resume(self.folder, [])), ([], []))
+        self.assertEqual((read_pause(self.folder), self.held()["instagram"]), (None, True))
+
+    def test_a_plan_for_this_account_waits_and_the_page_says_it(self):
+        self.assertEqual(app_campaigns.campaigns(self.root, [])[0]["paused_accounts"], {})
+        pause(self.folder, self.account)
+        shown = next(campaign for campaign in app_campaigns.campaigns(self.root, []) if campaign["id"] == self.campaign.name)
+        self.assertEqual((shown["paused"], list(shown["paused_accounts"])), (None, [self.account]))
+        (self.folder / "registry.json").unlink()
+        problem, = [problem for problem in self.send()["problems"] if problem["code"] == "paused"]
+        self.assertEqual(len(problem["posts"]), 1)
+
+
+class BackInTheQueue(SteerCase):
+    """A post that fails takes the hour that follows the last one of its account."""
+
+    def setUp(self):
+        super().setUp()
+        entry = self.entry("instagram")
+        self.at, self.account = moment(entry["at"]), entry["account"]
+        save_rhythm(self.folder, {self.account: 120})
+        self.last = moment("2026-12-29T17:00:00.000Z")
+        self.schedchie.schedule_post([], {"scheduledTime": utc(self.last), "media": [{"gcsObjectName": "uploads/last"}], "accountIds": [self.account]})
+        publication_send.keep(self.folder, {**entry, "key": "last", "clip": "output/another.mp4", "sha256": "0", "number": self.schedchie.posts[-1]["_id"], "at": utc(self.last)})
+        self.key = entry["key"]
+
+    def fails(self):
+        self.real("instagram").update(processingStatus="failed", failureCount=1, publishResults=[{"success": False, "error": "locked"}])
+
+    def wait(self, minutes):
+        """Look each time it is asked. Return the news about this account."""
+        end, told = self.schedchie.now + timedelta(minutes=minutes), []
+        while self.schedchie.now < end:
+            answer = publication_watch.look(self.schedchie.now)
+            told += [item["kind"] for item in answer["news"] if item["platform"] == "instagram"]
+            self.schedchie.now += timedelta(seconds=min(300, max(5, answer["next"] or 300)))
+        return told
+
+    def test_last_at_17_every_two_hours_gives_19(self):
+        self.fails()
+        self.schedchie.now = self.at + timedelta(seconds=60)
+        self.assertEqual(self.wait(4), ["failed"])
+        self.assertEqual(self.entry("instagram")["state"], "failed")
+        self.assertEqual(self.wait(8), ["again"])
+        entry = self.entry("instagram")
+        self.assertEqual((entry["key"], entry["state"], entry["at"], self.same_date("instagram")), (self.key, "scheduled", "2026-12-29T19:00:00.000Z", True))
+        self.assertEqual((entry["retried"]["why"], app_campaigns._post(entry, {})["again"], len(self.schedchie.posts)), ("locked", True, 3))
+
+    def test_only_once_then_the_user_decides(self):
+        self.fails()
+        self.schedchie.now = self.at + timedelta(seconds=60)
+        self.wait(12)
+        self.fails()
+        self.schedchie.now = moment(self.entry("instagram")["at"]) + timedelta(seconds=60)
+        self.schedchie.calls.clear()
+        self.assertEqual([kind for kind in self.wait(60) if kind != "late"], ["failed"])
+        self.assertEqual((self.entry("instagram")["state"], self.schedchie.calls.count("reschedule-post")), ("failed", 0))
+
+    def test_the_cases_left_to_the_user(self):
+        for case in ("by hand", "paused", "account paused", "old", "seen", "refused", "sent again"):
+            with self.subTest(case=case):
+                self.setUp()
+                self.fails()
+                self.schedchie.now = self.at + timedelta(seconds=60)
+                self.wait(3)
+                if case == "by hand":
+                    save_rhythm(self.folder, {self.account: 0})
+                if case == "paused":
+                    pause(self.folder)
+                if case == "account paused":
+                    pause(self.folder, self.account)
+                if case == "old":
+                    self.schedchie.now += timedelta(days=2)
+                if case == "seen":  # Schedchie says that it failed, and the account shows it.
+                    self.schedchie.live[self.entry("instagram")["number"]] = "https://www.instagram.com/reel/abc/"
+                if case == "refused":
+                    self.schedchie.fail["reschedule-post"] = {"message": "no"}
+                if case == "sent again":
+                    publication_send.keep(self.folder, {**self.entry("instagram"), "key": "other", "number": "other", "state": "scheduled", "at": utc(self.last)})
+                self.schedchie.calls.clear()
+                self.assertNotIn("again", self.wait(40))
+                entry = self.entry("instagram")
+                self.assertEqual((entry["key"], entry["state"], moment(entry["at"])), (self.key, "failed", self.at))
+                self.assertLessEqual(self.schedchie.calls.count("reschedule-post"), 1)
+                self.assertEqual(app_campaigns._post(entry, {})["seen"], case == "seen")
+                self.assertEqual(bool(entry.get("retried")), case in ("seen", "refused", "sent again"))  # Settled, so not looked at again each time.
+
+    def test_without_an_answer_it_is_tried_again(self):
+        self.fails()
+        self.schedchie.now = self.at + timedelta(seconds=60)
+        self.wait(3)
+        self.schedchie.fail = {"reschedule-post": OFF, "get-post": OFF}
+        self.wait(10)
+        self.assertEqual(self.entry("instagram")["state"], "failed")
+        self.schedchie.fail.clear()
+        self.assertEqual(self.wait(15), ["again"])
+        self.assertEqual(self.entry("instagram")["at"], "2026-12-29T19:00:00.000Z")
+
+    def test_done_without_an_answer_it_keeps_its_second_chance_only(self):
+        self.fails()
+        self.schedchie.now = self.at + timedelta(seconds=60)
+        self.wait(3)
+        self.schedchie.fail = dict(LOST)
+        self.schedchie.calls.clear()
+        with self.assertRaises(SchedchieError):
+            publication_steer.put_back(self.folder, self.key)
+        self.assertTrue(self.entry("instagram")["moving"])
+        self.schedchie.fail.clear()
+        self.wait(12)
+        self.assertEqual(self.schedchie.calls.count("reschedule-post"), 1)
+        self.assertEqual((self.entry("instagram")["state"], self.same_date("instagram"), bool(self.entry("instagram").get("retried"))), ("scheduled", True, True))
 
 
 class PlanDuringAPause(SendCase):

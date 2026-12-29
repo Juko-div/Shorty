@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tools import app_campaigns, publication_send, publication_steer, publication_views
 from tools.publication import PlanError, moment, read_registry
-from tools.publication_pace import read_pause, utc
+from tools.publication_pace import is_paused, paused_accounts, read_pause, read_rhythm, utc
 from tools.schedchie import SchedchieError
 
 HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
@@ -23,6 +23,7 @@ REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for thi
 CUT = publication_send.UNSURE.total_seconds()  # Seconds before asking what became of a move that Shorty did not see to its end.
 PAUSED = 120  # Seconds before moving again what still has an hour in a paused campaign.
 URGENT = 1800  # Content Rewards wants the link within this time.
+BACK = 86400  # A post that failed goes back to the end of the queue between LATE and this delay. Later, the user decides.
 LATE = 300  # The user wants the link within five minutes, or to know why.
 
 
@@ -66,6 +67,14 @@ def expects_link(account, now):
     return False
 
 
+def put_back(folder, entry, now):
+    """Whether a failure is certain and recent enough for the post to take its place again at the end of the queue, without the user."""
+    if entry["state"] != "failed" or entry.get("by_hand") or not entry.get("number") or entry.get("moving") or entry.get("retried") or not entry.get("failed_at"):
+        return False
+    return (LATE <= (now - moment(entry["failed_at"])).total_seconds() <= BACK and not is_paused(folder, entry["account"])
+            and bool(read_rhythm(folder, entry["platform"], entry["account"])))
+
+
 def _title(entry):
     """The title shown in the gallery, or the name of the file without its number."""
     file = HOME / entry["clip"]
@@ -90,6 +99,11 @@ def _news(entry, now):
     else:
         return None
     return None if kind in told else kind
+
+
+def _told(kind, name, campaign, entry):
+    return {"kind": kind, "campaign": name, "id": campaign, "title": _title(entry), "platform": entry["platform"],
+            "account": entry.get("account_name"), "online": entry["state"] == "published", "link": bool(entry.get("url"))}
 
 
 def _ask(entries, now):
@@ -133,12 +147,13 @@ def look(now=None):
             entries = read_registry(folder)
         except PlanError:  # The page « Campaigns » says it.
             continue
-        if read_pause(folder) and publication_steer.leaving(entries):  # Schedchie did not answer, or this post was being sent.
-            if not errors:
-                errors = [item["why"] for item in publication_steer.pause(folder, again=True) if item.get("stop")]
-                entries = read_registry(folder)
-            if publication_steer.leaving(entries):
-                moments.append(now + timedelta(seconds=PAUSED))
+        for account in (*((None,) if read_pause(folder) else ()), *paused_accounts(folder)):
+            if publication_steer.leaving(entries, account):  # Schedchie did not answer, or this post was being sent.
+                if not errors:
+                    errors = [item["why"] for item in publication_steer.pause(folder, account, again=True) if item.get("stop")]
+                    entries = read_registry(folder)
+                if publication_steer.leaving(entries, account):
+                    moments.append(now + timedelta(seconds=PAUSED))
         waiting = [entry for entry in entries if (at := due(entry)) and at <= now]
         reserve = [entry for entry in waiting if entry.get("held") and not entry.get("moving")]
         if reserve and not errors:  # Their date comes close, and they must not leave alone.
@@ -151,10 +166,18 @@ def look(now=None):
             for entry in asked:
                 publication_send.keep(folder, entry)
             entries = read_registry(folder)
+        for entry in [entry for entry in entries if put_back(folder, entry, now)]:
+            if errors:
+                break
+            try:
+                if publication_steer.put_back(folder, entry["key"]):
+                    news.append(_told("again", name, campaign, entry))
+            except SchedchieError as error:
+                errors = [error.code] if error.stop else []
+            entries = read_registry(folder)
         for entry in entries:
             if kind := _news(entry, now):
-                news.append({"kind": kind, "campaign": name, "id": campaign, "title": _title(entry), "platform": entry["platform"],
-                             "account": entry.get("account_name"), "online": entry["state"] == "published", "link": bool(entry.get("url"))})
+                news.append(_told(kind, name, campaign, entry))
                 publication_send.keep(folder, {**entry, "told": [*(entry.get("told") or []), kind]})
             if at := due(entry):
                 moments.append(at)

@@ -9,7 +9,7 @@ LEAD = timedelta(minutes=5)  # Between the sending and the first post.
 FAR = timedelta(days=365)  # Where a post in reserve waits: Schedchie has no drafts.
 MARGIN = timedelta(minutes=2)  # When the upload took longer than LEAD.
 RHYTHM = "rhythm.json"  # In the publications of a campaign: what the user chose for each account.
-PAUSE = "pause.json"  # There while the campaign is paused: since when, and the posts that the pause put in reserve.
+PAUSE = "pause.json"  # There while the campaign or some of its accounts are paused: since when, and the posts that the pause put in reserve.
 BY_DEFAULT = {"youtube": 0, "instagram": 60, "tiktok": 120}  # Minutes between two posts. 0: by hand, the user says when.
 DAY_STARTS = 6  # In New York. The day ends at midnight, included.
 
@@ -65,24 +65,46 @@ def save_rhythm(folder, chosen):
     patiently(write_json, folder / RHYTHM, {**_rhythms(folder), **chosen})
 
 
-def read_pause(folder):
-    """{"since", "moved"} while the campaign is paused, otherwise None. A file that cannot be read still means a pause."""
+def _pauses(folder):
+    """{"since", "moved"} for the campaign when it is paused, and the same for each paused account under "accounts"."""
     file = folder / PAUSE
     if not file.exists():
-        return None
+        return {}
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        data = {}
-    data = data if isinstance(data, dict) else {}
-    return {"since": data.get("since"), "moved": data.get("moved") or []}
+        data = None
+    return data if isinstance(data, dict) and data else {"since": None}  # A file that cannot be read still means a pause of everything.
 
 
-def save_pause(folder, pause):
-    if pause is None:
-        patiently((folder / PAUSE).unlink, True)
+def paused_accounts(folder):
+    return {account: pause for account, pause in (_pauses(folder).get("accounts") or {}).items() if isinstance(pause, dict)}
+
+
+def read_pause(folder, account=None):
+    """{"since", "moved"} while the campaign, or this account alone, is paused. Otherwise None."""
+    found = _pauses(folder) if account is None else paused_accounts(folder).get(account, {})
+    return {"since": found["since"], "moved": found.get("moved") or []} if "since" in found else None
+
+
+def is_paused(folder, account):
+    """Whether nothing may leave on this account."""
+    return bool(read_pause(folder) or read_pause(folder, account))
+
+
+def save_pause(folder, pause, account=None):
+    known, accounts = _pauses(folder), paused_accounts(folder)
+    if account is None:
+        known = pause or {}
+    elif pause:
+        accounts[account] = pause
     else:
-        patiently(write_json, folder / PAUSE, pause)
+        accounts.pop(account, None)
+    data = {**{name: known[name] for name in ("since", "moved") if name in known}, **({"accounts": accounts} if accounts else {})}
+    if data:
+        patiently(write_json, folder / PAUSE, data)
+    else:
+        patiently((folder / PAUSE).unlink, True)
 
 
 def next_slot(pace, platform, previous, earliest):
