@@ -99,9 +99,9 @@ Chaque étape finit par un commit local.
 - [x] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
 - [x] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien. Clip 18, le 29 décembre 2026.
 - [x] Un vrai post déplacé puis remis en réserve, relu dans Schedchie. Clip 19, le 29 décembre 2026.
-- [ ] L'utilisateur regarde la page et dit ce qu'il garde.
-- [x] Relecture par un agent sans contexte.
-- [x] `scripts/check.py full` réussit. Fait sur `ff7833f`, puis sur `0e329dd` après l'étape 5, dossier propre, le 29 décembre 2026.
+- [x] L'utilisateur regarde la page et dit ce qu'il garde. Il accepte de clore le 29 décembre 2026, page gardée comme elle est.
+- [x] Relecture par un agent sans contexte : étapes 1 à 4, puis 5 à 10.
+- [x] `scripts/check.py full` réussit. Fait sur `ff7833f`, puis sur `0e329dd` après l'étape 5, et sur `3e7ab47`, version close : 443 tests, 1 ignoré, 391 s. Dossier propre, le 29 décembre 2026.
 
 ## Résultats
 
@@ -285,6 +285,24 @@ L'utilisateur garde le retournement mais refuse le formulaire de l'étape 8, tro
 - Fermer : la croix, Échap ou un clic ailleurs.
 
 Cartes : 148 px au lieu de 128. « Tout voir » est retiré, les listes défilent sur le côté. Les clips « Pas programmés » étaient des vignettes sans nom que seul « Tout voir » agrandissait : ils ont maintenant la taille des autres.
+
+### Relecture des étapes 5 à 10, 29 décembre 2026
+
+Un agent neuf a comparé le code à la fiche, en lecture seule. Rien de bloquant.
+
+| Constat | Suite |
+|---|---|
+| Un échec découvert plusieurs jours après, PC éteint entre-temps, repartait sans l'utilisateur | Corrigé : l'âge compte aussi depuis l'heure du post. Un test, vu en échec sur l'ancien code |
+| La discussion d'une campagne se perdait en passant par une autre | Corrigé. 5 essais dans l'application compilée |
+| Post pas encore confirmé par Schedchie : « Programmer » pouvait ne rien envoyer, et « Retirer l'heure » manquait | Corrigé, non essayé à l'écran |
+| Un clip retiré de Schedchie n'était pas dit « pas programmé » à l'IA | Corrigé, avec un test |
+| Une remise en file ne regarde que les posts de sa campagne, pas ceux d'une autre sur le même compte | Noté dans [Plus tard](../PLUS_TARD.md). Une seule campagne a des posts aujourd'hui |
+| Un clip ouvert depuis une campagne peut envoyer la demande dans la dernière discussion | Noté dans Plus tard. La boîte affiche laquelle |
+| « Une vidéo est-elle déjà sortie ? » peut s'appuyer sur une lecture de moins de 5 minutes | Noté dans Plus tard. Supposé par l'agent, pas reproduit |
+
+Une relecture de sécurité automatique a aussi fait resserrer l'accord demandé pour les commandes : seul le Shorty de son propre dossier est reconnu, et le résumé affiché vient de la vraie commande.
+
+Après la relecture, les essais de la page ont été refaits dans l'application compilée : 15 et 23, tous bons.
 
 ### Étape 10 · Programmer en discutant, 29 décembre 2026
 

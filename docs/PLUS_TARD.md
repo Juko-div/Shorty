@@ -38,6 +38,9 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Lettres inversées et passages en gris dans l'aperçu de l'application | Editorial et Motion inversent parfois l'image sous les lettres. Le clip le fait, l'application montre ces mots en couleur unie. Vu le 26 décembre 2026, en réunissant les branches |
 | Son des clips enregistré en 96 kHz | Les 20 clips Caylus sont en 96 kHz, sans que Shorty le demande. Le premier post Instagram garde bien son son. À ramener à 48 kHz, avec les références de rendu. Vu le 28 décembre 2026 |
 | Formats complets dans la page « Cadres » | Écran partagé, carte, fond flou : seules les 15 fenêtres sont montrées. Vu au chantier 13 |
+| **Deux campagnes sur le même compte** | La remise en file d'un post raté et les heures proposées ne regardent que la campagne du post. À traiter avant de programmer deux campagnes à la fois sur un compte. Vu au chantier 20 |
+| Discussion d'un clip ouvert depuis une campagne | La demande part dans la dernière discussion, parfois celle d'une autre campagne. Vu au chantier 20 |
+| Fraîcheur du contrôle « déjà sortie ? » | Schedchie répète sa réponse pendant 5 minutes : une vidéo apparue entre-temps pourrait être manquée avant une remise en file. Supposé, pas reproduit. Vu au chantier 20 |
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 
 ## Questions ouvertes
