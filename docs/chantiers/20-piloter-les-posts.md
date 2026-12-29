@@ -79,6 +79,7 @@ Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de C
 | 7 | Un seul bouton « Publier », qui demande maintenant ou à quelle date, demandé le même jour |
 | 8 | La carte se retourne : le choix du départ est à son dos, demandé le même jour |
 | 9 | La carte grandit en se retournant, avec un calendrier ; cartes un peu plus larges ; « Tout voir » retiré, demandé le même jour |
+| 10 | La discussion connaît la campagne ouverte, et sait la préparer et la programmer. Demandé et validé le même jour |
 
 Chaque étape finit par un commit local.
 
@@ -284,3 +285,14 @@ L'utilisateur garde le retournement mais refuse le formulaire de l'étape 8, tro
 - Fermer : la croix, Échap ou un clic ailleurs.
 
 Cartes : 148 px au lieu de 128. « Tout voir » est retiré, les listes défilent sur le côté. Les clips « Pas programmés » étaient des vignettes sans nom que seul « Tout voir » agrandissait : ils ont maintenant la taille des autres.
+
+### Étape 10 · Programmer en discutant, 29 décembre 2026
+
+Depuis la page d'une campagne, la boîte affiche « Programmer cette campagne… ». Le message part avec l'identifiant de la campagne, ses clips et où en est chacun. Chaque campagne a sa discussion. La consigne de l'IA renvoie au contrat `shorty-publisher`, demande le compte s'il manque, montre le calendrier complet et n'envoie rien avant un oui écrit. L'application redemande ensuite l'accord pour la commande d'envoi, avec des mots clairs.
+
+Essayé avec le vrai Claude, dans l'application compilée, sur une copie des données et un faux Schedchie. Mon essai n'acceptait que des lectures :
+
+- « programme cette campagne, la moitié sur quantumclip et le reste sur overclip », Hey Girls, 3 clips : comptes trouvés, plan écrit, calendrier et légendes montrés, une seule question. Après « oui », elle demande l'envoi. Refusé par l'essai : elle s'arrête et le dit.
+- « prépare le reste de cette campagne à être publié », Caylus : 10 clips sur 13 reconnus comme des doublons de posts existants, puis une question sur le compte.
+- **Non vérifié** : un envoi réel depuis la discussion, et la même demande avec ChatGPT.
+- Lire Schedchie, le brief ou contrôler le plan demande à chaque fois un accord dans l'application. Laissé tel quel.

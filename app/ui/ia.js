@@ -3,7 +3,7 @@
 window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
 /* Une commande de Shorty dite en mots simples. */
-const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')]];
+const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check/, T('Checks the calendar, sends nothing')], [/^publish send/, T('Schedules the posts of this calendar')], [/^publish links/, T('Reads the links of the posts')]];
 const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 /* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
    ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
@@ -110,8 +110,15 @@ window.__TAURI__.event.listen('ia-fin', ({ payload: { cle, pid, erreur } }) => {
 
 /* Ce que l'IA reçoit : la demande, puis chaque pièce avec son chemin. */
 const lignes = l => l.map(j => `- ${j}`).join('\n');
-function rediger(demande, joints) {
+/* La campagne ouverte à l'écran : son identifiant et où en est chaque clip, compte par compte. */
+const ETATS_POST = { sending: 'envoi en cours', scheduled: 'programmé', published: 'posté', failed: 'raté', missing: 'introuvable dans Schedchie' };
+function direCampagne(c) {
+  const post = p => `${p.private ? 'essai privé' : p.held ? 'en attente, sans heure' : ETATS_POST[p.state] || p.state} sur ${p.platform} ${p.account || p.account_id}${p.at && !p.held ? ` (${p.at})` : ''}`;
+  const pauses = [c.paused && 'toute la campagne', ...Object.keys(c.paused_accounts || {})].filter(Boolean);
+  return `Campagne ouverte dans l'application : « ${c.name} », ${c.id ? `identifiant ${c.id}` : 'sans profil de campagne'}.${pauses.length ? ` En pause : ${pauses.join(', ')}.` : ''}\nSes clips :\n${lignes(c.clips.map(x => `${x.file} « ${x.title} » : ${x.gone ? 'fichier disparu, ' : ''}${x.posts.length ? x.posts.map(post).join(' ; ') : 'pas programmé'}`))}`;
+}
+function rediger(demande, joints, campagne) {
   const clips = joints.filter(j => j.video && !j.source), sources = joints.filter(j => j.source), fichiers = joints.filter(j => j.chemin), choix = joints.filter(j => !j.video && !j.chemin);
-  return [demande, clips.length && `Clips de Shorty à reprendre :\n${lignes(clips.map(j => `${j.video} (${j.montage ? 'montage gardé' : 'sans montage gardé'})`))}`, sources.length && `Vidéos sources :\n${lignes(sources.map(j => j.video))}`,
+  return [demande, campagne && direCampagne(campagne), clips.length && `Clips de Shorty à reprendre :\n${lignes(clips.map(j => `${j.video} (${j.montage ? 'montage gardé' : 'sans montage gardé'})`))}`, sources.length && `Vidéos sources :\n${lignes(sources.map(j => j.video))}`,
     fichiers.length && `Fichiers joints :\n${lignes(fichiers.map(j => j.chemin))}`, choix.length && `Choisi dans la bibliothèque de Shorty : ${choix.map(j => j.ref || j.nom).join(', ')}`].filter(Boolean).join('\n\n');
 }

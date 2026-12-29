@@ -39,7 +39,7 @@ function cible() {
 function sujet() { // Les clips joints d'abord : une source jointe avec eux sert à les changer.
   const l = vises(), n = l.filter(j => !j.source).length; return n ? T(n > 1 ? 'What should change in these clips?' : 'What should change in this clip?') : l.length ? T(l.length > 1 ? 'What should we do with these videos?' : 'What should we do with this video?') : '';
 }
-const invite = c => sujet() || T(c.serre ? 'Ask Shorty' : etat.vue === 'fil' ? 'Reply' : 'Drop a video, paste a link or describe the edit');
+const invite = c => sujet() || campagneIci() && T('Schedule this campaign…') || T(c.serre ? 'Ask Shorty' : etat.vue === 'fil' ? 'Reply' : 'Drop a video, paste a link or describe the edit');
 function placer(anime) { // y est le bas de la boîte : elle grandit vers le haut.
   let c = cible(); boite.classList.toggle('dock', !!c.dock); boite.classList.toggle('serre', !!c.serre); ajuster(); c = cible(); // Sa hauteur dépend de sa forme.
   boite.classList.toggle('petit', !!etat.clip && c.w < 360); suite(); saisie.placeholder = invite(c);
@@ -57,8 +57,10 @@ const jetons = [];
 const nomVersion = v => v.numero > 1 ? T('Version {n}', { n: v.numero }) : T('Original');
 const jeton = (c, i = 0) => { const v = c.versions[i]; return { nom: (c.versions.length > 1 ? `${nomVersion(v)}${LANGUE === 'fr' ? ' ' : ''}: ` : '') + v.titre, cle: v.chemin, video: v.chemin, source: !!c.source, montage: v.montage, img: v.vignette }; };
 const vises = () => { const l = jetons.filter(j => j.video); return l.length || !etat.clip ? l : [jeton(etat.clip, version)]; };
+/* La page d'une campagne est ouverte : la demande parle d'elle. */
+const campagneIci = () => etat.vue === 'campagnes' && !etat.clip && CAMPAGNES.find(c => c.name === ouverte) || null;
 /* Hors d'une conversation, la boîte dit laquelle recevra le message. */
-function suite() { const f = etat.vue !== 'fil' && filDe(etat.fil), o = $('#ou'); o.hidden = !f; if (f) o.firstChild.textContent = T('In “{name}”', { name: f.nom }); }
+function suite() { const f = etat.vue !== 'fil' && actif(), o = $('#ou'); o.hidden = !f; if (f) o.firstChild.textContent = T('In “{name}”', { name: f.nom }); }
 function joindre(j, depuis) {
   j.cle ||= j.chemin || j.nom; if (jetons.some(x => x.cle === j.cle)) return annonce(T('Already in the box'));
   jetons.push(j);

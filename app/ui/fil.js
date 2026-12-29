@@ -3,7 +3,7 @@ const RANGE = 'fils ' + SHORTY.maison, filHote = $('#fil');
 let FILS = []; try { FILS = JSON.parse(localStorage[RANGE]) || []; } catch {}
 FILS.forEach(f => f.messages.forEach(m => m.blocs?.forEach(b => { if (b.etat === 'ici') b.etat = 'non'; })));
 const garderFils = () => { FILS.sort((a, b) => b.date - a.date); for (let n = FILS.length; n >= 0; n = n ? n >> 1 : -1) { try { localStorage[RANGE] = JSON.stringify(FILS.slice(0, Math.min(n, 80)), (c, v) => c[0] === '_' ? undefined : v); return; } catch {} } }; // Plus de place : les plus vieux partent.
-const filDe = id => FILS.find(f => f.id === id), actif = () => filDe(etat.fil); // Elle reste ouverte pendant qu'on cherche une vidéo ailleurs.
+const filDe = id => FILS.find(f => f.id === id), actif = () => { const f = filDe(etat.fil), c = campagneIci(); return c && f?.campagne !== c.name ? undefined : f; }; // Elle reste ouverte pendant qu'on cherche une vidéo ailleurs. Une campagne a la sienne.
 
 function menuFils() {
   const section = $('#menu [data-nom="montages"]'); section.hidden = !FILS.length;
@@ -99,13 +99,14 @@ function demander(f, q) {
   } }); menuFils(); bouton(); return suite;
 }
 boite.addEventListener('submit', e => {
-  e.preventDefault(); const t = saisie.value.trim(), ouvert = actif(), lu = vises(), joints = [...lu, ...jetons.filter(j => !j.video)];
+  e.preventDefault(); const t = saisie.value.trim(), ouvert = actif(), lu = vises(), joints = [...lu, ...jetons.filter(j => !j.video)], ici = campagneIci();
   if (!t && !jetons.length) { if (ouvert && IA.occupe(ouvert.id) && etat.vue === 'fil' && !etat.clip) IA.arreter(ouvert.id); else saisie.focus(); return; }
   if (!t && lu.some(j => !j.source)) { saisie.focus(); return annonce(T('Say what you want to change')); }
   if (ouvert?._file) return annonce(T('A message is already waiting'));
-  const demande = t || (joints.some(j => j.source || j.chemin) ? T('Turn this into clips.') : T('Keep these choices for the edit.')), q = rediger(demande, joints), pieces = joints.map(({ nom, img, pic }) => ({ nom, img, pic }));
+  const demande = t || (joints.some(j => j.source || j.chemin) ? T('Turn this into clips.') : T('Keep these choices for the edit.')), q = rediger(demande, joints, ici), pieces = joints.map(({ nom, img, pic }) => ({ nom, img, pic })), image = ici?.clips.find(x => x.picture)?.picture;
+  if (ici) pieces.unshift({ nom: ici.name, img: image && adresse(image) });
   jetons.length = 0; $('#jetons').replaceChildren(); saisie.value = ''; saisie.style.height = 'auto';
-  let f = ouvert; if (!f) { f = { id: crypto.randomUUID(), nom: nommer(t || pieces.map(j => j.nom).join(', ')), ia: garde.ia || 'claude', session: null, date: Date.now(), messages: [] }; FILS.unshift(f); }
+  let f = ouvert; if (!f) { f = { id: crypto.randomUUID(), nom: nommer(t || pieces.map(j => j.nom).join(', ')), ia: garde.ia || 'claude', session: null, campagne: ici?.name, date: Date.now(), messages: [] }; FILS.unshift(f); }
   if (etat.vue !== 'fil' || etat.clip || !ouvert) ouvrirFil(f.id);
   const m = { de: 'moi', texte: demande, pieces }; f.messages.push(m); filHote.append(m._place = duMessage(m));
   if (ouvert && IA.occupe(f.id)) { m.file = true; f._file = { m, q }; m._place.classList.add('file'); descendre(); return bouton(); }

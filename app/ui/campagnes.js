@@ -32,6 +32,7 @@ function poserCampagnes() {
   poserPause(c); poserCompte(c); const vide = $('#vide-campagnes'); vide.hidden = c ? !c.unreadable : CAMPAGNES.length > 0;
   vide.textContent = T(c ? 'Shorty cannot read the posts of this campaign. Ask it to repair the registry.' : 'No campaign yet. It shows up here with its first clips.');
   garderPlace(() => $('#registre').replaceChildren(...(c ? poserPosts(c) : recents(CAMPAGNES, x => x.clips.flatMap(y => y.posts)).map(ligneCampagne)))); suivreDepart(c);
+  if (etat.vue === 'campagnes' && poserCampagnes.ici !== ouverte) { poserCampagnes.ici = ouverte; choixIa(); bouton(); placer(); } // La boîte parle à la campagne ouverte.
 }
 /* Quand deux lectures se croisent, chacune s'applique, sauf si une plus récente l'a déjà fait : après un changement, on voit toujours son effet. */
 let tourCampagnes = 0, tourLu = 0;

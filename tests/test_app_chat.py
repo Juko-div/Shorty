@@ -119,6 +119,27 @@ class ChatRightsTests(unittest.TestCase):
             "Vidéos sources :\n- input/s.mp4", "Fichiers joints :\n- D:/brief.pdf", "Choisi dans la bibliothèque de Shorty : son « pop »"))])
         self.assertEqual(self.decide([["Bonjour", []]], "rediger(c, d)"), ["Bonjour"])
 
+    def test_the_assistant_knows_the_campaign_on_the_screen(self):
+        post = {"state": "scheduled", "held": False, "private": False, "platform": "instagram", "account": "one", "account_id": "1", "at": "2026-12-30T10:00:00Z"}
+        campaign = {"id": "demo", "name": "Demo", "paused": None, "paused_accounts": {}, "clips": [
+            {"file": "output/demo/01.mp4", "title": "One", "gone": False, "posts": [post, {**post, "held": True, "account": "two"}]},
+            {"file": "output/demo/02.mp4", "title": "Two", "gone": False, "posts": []}]}
+        self.assertEqual(self.decide([["Programme la suite", campaign]], "rediger(c, [], d)"), ["\n\n".join((
+            "Programme la suite", "Campagne ouverte dans l'application : « Demo », identifiant demo.\nSes clips :\n"
+            "- output/demo/01.mp4 « One » : programmé sur instagram one (2026-12-30T10:00:00Z) ; en attente, sans heure sur instagram two\n"
+            "- output/demo/02.mp4 « Two » : pas programmé"))])
+        stopped = {**campaign, "id": None, "paused_accounts": {"1": {}}, "clips": []}
+        self.assertIn("sans profil de campagne. En pause : 1.", self.decide([["", stopped]], "rediger(c, [], d)")[0])
+
+    def test_the_person_reads_what_a_publishing_command_does(self):
+        asked = [["    def test_the_assistant_sends_nothing_before ./.venv/Scripts/python.exe -B shorty.py " + words, None] for words in ("publish check plan.json", "publish send plan.json --approved a1")]
+        self.assertEqual(self.decide(asked, "direCommande(c)"), ["Checks the calendar, sends nothing", "Schedules the posts of this calendar"])
+
+    def test_the_assistant_sends_nothing_before_a_yes_to_the_calendar(self):
+        rules = (ROOT / "app/src-tauri/src/consigne.md").read_text(encoding="utf-8")
+        for words in ("Campagne ouverte dans l'application", "docs/agents/shorty-publisher.md", "calendrier complet", "Ne lance `publish send` qu'après un oui écrit"):
+            self.assertIn(words, rules)
+
     def test_the_same_command_from_another_folder_is_asked(self):
         self.assertEqual(self.decide([[ALLOWED[0], r"C:\Autre"], [ALLOWED[0], None]]), [False, False])
 
