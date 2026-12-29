@@ -21,7 +21,7 @@ const releve = (c, compte) => { const r = c.read?.[compte]; return !r ? '' : (r.
 const nomClip = x => /(^|\/)\d\d[ _][^/]*$/.test(x.file) ? x.title.replace(/^\d\d (?=\S)/, '') : x.title;
 
 /* ---------- Déplacer ---------- */
-const REFUS_POST = { left: T('This post is already leaving or online'), gone: T('This post is no longer in Schedchie'), too_soon: T('Choose an hour at least 3 minutes away'), busy: T('Another change is under way, try again'), paused: T('This campaign is paused') };
+const REFUS_POST = { left: T('This post is already leaving or online'), gone: T('This post is no longer in Schedchie'), too_soon: T('Choose an hour at least 3 minutes away'), busy: T('Another change is under way, try again'), paused: T('This campaign is paused'), double: T('This clip already has another post on this account') };
 /* Lance un lot de déplacements et attend sa fin. Rend le premier refus, ou rien. */
 async function suivreLot(cles, demande, dit) {
   if (cles.some(k => agites.has(k))) return { why: 'busy' }; // Un double clic.
@@ -58,7 +58,7 @@ function cartePost(c, x, p, bande) {
     if (reste > 0) { const t = el('p', 'compte'); t.dataset.at = p.at; pied.append(t); } else dire(T('The link follows'));
     if (reste > SANS_RETOUR && !c.paused) pied.append(geste(T('Undo'), () => annuler(c, p), 'go doux'));
   } else if (p.state === 'scheduled') {
-    if (!p.held) marque(depart(p.at)); heureDe(); if (!p.held) reserve(); if (!c.paused) pied.append(geste(T(p.held ? 'Publish' : 'Publish now'), () => publier(c, p), p.held ? 'go' : 'go doux'));
+    if (p.unsure) dire(T('Schedchie has not confirmed yet')); if (!p.held) marque(depart(p.at)); heureDe(); if (!p.held) reserve(); if (!c.paused) pied.append(geste(T(p.held ? 'Publish' : 'Publish now'), () => publier(c, p), p.held ? 'go' : 'go doux'));
   } else if (p.state === 'failed') { marque(T('Failed')); dire(p.error || '', 'raison-k'); pied.lastChild.title = p.error || ''; if (!p.by_hand && !c.paused) { heureDe(); reserve(); pied.append(geste(T('Publish again'), () => publier(c, p), 'go doux')); } }
   else if (p.state !== 'published') dire(T(p.state === 'sending' ? 'Being checked' : 'Not found in Schedchie'));
   else {
@@ -105,7 +105,7 @@ function poserBande(c, b) {
 }
 
 /* ---------- Pause ---------- */
-const clePause = c => `pause ${c.id}`, partants = c => c.clips.flatMap(x => x.posts).filter(p => p.state === 'scheduled' && !p.held && new Date(p.at) > Date.now());
+const clePause = c => `pause ${c.id}`, partants = c => c.clips.flatMap(x => x.posts).filter(p => p.unsure || p.state === 'scheduled' && !p.held && new Date(p.at) > Date.now()); // Dans le doute, un post peut encore partir.
 function mettreEnPause(c) { volets = {}; heureOuverte = null; suivreLot([clePause(c), ...partants(c).map(p => p.key)], { demande: 'pause', campaign: c.id }, T('Paused, nothing leaves any more')); }
 async function reprendre(c) {
   let moves; try { moves = await moteur({ demande: 'after_pause', campaign: c.id }); } catch (e) { return annonce(enClair(e)); }

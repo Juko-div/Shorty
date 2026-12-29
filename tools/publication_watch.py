@@ -20,7 +20,7 @@ HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1]
 STEPS = (60, 120, 210, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 86400, 172800)  # Seconds after the hour of the post, then it is over.
 CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has read an account.
 REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for this long: the user may start it again in Schedchie.
-CUT = 240  # Seconds before asking what became of a move that Shorty did not see to its end.
+CUT = publication_send.UNSURE.total_seconds()  # Seconds before asking what became of a move that Shorty did not see to its end.
 PAUSED = 120  # Seconds before moving again what still has an hour in a paused campaign.
 URGENT = 1800  # Content Rewards wants the link within this time.
 LATE = 300  # The user wants the link within five minutes, or to know why.
@@ -61,7 +61,7 @@ def expects_link(account, now):
         except PlanError:
             continue
         if any(entry["account"] == account and entry["state"] in ("scheduled", "published") and due(entry)
-               and now - timedelta(seconds=URGENT) <= moment(entry["at"]) <= now + timedelta(seconds=CACHE) for entry in entries):
+               and any(now - timedelta(seconds=URGENT) <= moment(date["at"]) <= now + timedelta(seconds=CACHE) for date in (entry, entry.get("moving")) if date) for entry in entries):
             return True
     return False
 
@@ -135,7 +135,7 @@ def look(now=None):
             continue
         if read_pause(folder) and publication_steer.leaving(entries):  # Schedchie did not answer, or this post was being sent.
             if not errors:
-                errors = [item["why"] for item in publication_steer.pause(folder) if item.get("stop")]
+                errors = [item["why"] for item in publication_steer.pause(folder, again=True) if item.get("stop")]
                 entries = read_registry(folder)
             if publication_steer.leaving(entries):
                 moments.append(now + timedelta(seconds=PAUSED))

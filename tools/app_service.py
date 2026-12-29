@@ -579,13 +579,20 @@ def resume(campaign, moves):
 def views(campaign):
     """Read the views again if they are old enough. « steered » follows it by its number, and then says when to ask next."""
     from tools import app_campaigns, publication_send, publication_views, publication_watch
-    from tools.publication import read_registry
+    from tools.publication import PlanError, read_registry
 
-    folder, batch = app_campaigns.folders(HOME)[campaign][1], {"next": None, "over": False}
+    folders, batch = app_campaigns.folders(HOME), {"next": None, "over": False}
+
+    def posts(name):
+        try:
+            return read_registry(folders[name][1])
+        except PlanError:  # The page says it.
+            return []
 
     def run():
         try:
-            batch["next"] = publication_views.read(HOME, read_registry(folder), lambda account: publication_watch.expects_link(account, publication_send.now()))
+            batch["next"] = publication_views.read(HOME, posts(campaign), lambda account: publication_watch.expects_link(account, publication_send.now()),
+                                                   [entry for name in folders for entry in posts(name)])
         except Exception:  # The page keeps the figures it has and asks again later.
             batch["next"] = 600
         batch["over"] = True

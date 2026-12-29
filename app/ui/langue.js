@@ -49,6 +49,7 @@ window.FRANCAIS = {
   'Canceled, the post is in reserve': 'Annulé, le post est en réserve', 'Canceled, the post keeps its former hour': 'Annulé, le post garde son heure d’avant',
   'By hand': 'À la main', 'Every hour': 'Toutes les heures', 'Every {n} hours': 'Toutes les {n} h', 'Every {n} minutes': 'Toutes les {n} min', 'Rhythm of {name}': 'Rythme de {name}', 'Rhythm changed': 'Rythme changé', 'Apply': 'Appliquer', 'Keep as it was': 'Ne rien changer',
   '{rhythm}: here are the new hours. Nothing has moved yet.': '{rhythm} : voici les nouvelles heures. Rien n’a encore bougé.', '{n} posts go into reserve. Each one leaves when you say so.': 'Posts mis en réserve : {n}. Chacun partira quand tu le diras.',
+  'This clip already has another post on this account': 'Ce clip a déjà un autre post sur ce compte', 'Schedchie has not confirmed yet': 'Schedchie n’a pas encore confirmé',
   'This post is already leaving or online': 'Ce post est déjà en train de partir, ou en ligne', 'This post is no longer in Schedchie': 'Ce post n’est plus dans Schedchie', 'Choose an hour at least 3 minutes away': 'Choisis une heure dans 3 minutes ou plus', 'Another change is under way, try again': 'Un autre changement est en cours, réessaie',
   'Schedchie did not confirm the change. {text}': 'Schedchie n’a pas confirmé le changement. {text}', 'Not changed. {text}': 'Rien n’a changé. {text}',
   /* Bibliothèque */

@@ -22,7 +22,7 @@ pub fn video(genre: &EventKind, fichier: &Path) -> bool {
 /// Ce que la page Campagnes affiche : les posts et les plans.
 pub fn publication(_: &EventKind, fichier: &Path) -> bool {
     let nom = fichier.file_name().unwrap_or_default().to_string_lossy();
-    nom == "registry.json" || nom == "plan.json"
+    nom == "registry.json" || nom == "plan.json" || nom == "pause.json"
 }
 
 pub fn surveiller(app: AppHandle, dossier: PathBuf, annonce: &'static str, compte: fn(&EventKind, &Path) -> bool) {

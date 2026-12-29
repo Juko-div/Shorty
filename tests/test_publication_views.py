@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from tests.test_publication_send import SendCase
-from tools import app_campaigns, app_service, publication_send, publication_steer, publication_views, publication_watch
+from tools import app_campaigns, app_service, publication_send, publication_steer, publication_views, publication_watch, schedchie
 from tools.publication import moment
 
 SHORT, REEL = "https://www.youtube.com/watch?v=3hRCwod_Axw", "https://www.instagram.com/reel/abc/"
@@ -123,6 +123,13 @@ class ViewsTests(SendCase):
         self.schedchie.now += timedelta(minutes=11)
         self.read()
         self.assertEqual(self.shown()["youtube"], 953)
+
+    def test_one_reading_serves_the_older_campaigns_too(self):
+        days, real = [], schedchie.account_posts
+        old = [{**entry, "key": "old", "at": publication_send.utc(self.schedchie.now - timedelta(days=60))} for entry in self.registry()]
+        with patch.object(schedchie, "account_posts", lambda account, number: days.append(number) or real(account, number)):
+            publication_views.read(self.root, self.registry(), everywhere=old)
+        self.assertEqual(days, [62, 62])
 
     def test_a_broken_file_is_read_again(self):
         self.read()

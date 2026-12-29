@@ -46,7 +46,7 @@ def _planned(folder):
 def _post(entry, views):
     by_hand = bool(entry.get("by_hand"))
     return {"key": entry.get("key"), "platform": entry["platform"], "account_id": None if by_hand else entry["account"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
-            "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")), "held": bool(entry.get("held")),
+            "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")), "held": bool(entry.get("held")), "unsure": bool(entry.get("moving")),
             "by_hand": by_hand or bool(entry.get("link_by_hand")), "error": entry.get("error") if entry["state"] == "failed" else None,
             "private": entry["visibility"] == "private", "views": of_post(views, entry) if entry["state"] == "published" else None}
 

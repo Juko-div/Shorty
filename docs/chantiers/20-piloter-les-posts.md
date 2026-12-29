@@ -72,15 +72,15 @@ Chaque étape finit par un commit local.
 
 ## Preuve attendue
 
-- [ ] Des tests avec un faux Schedchie pour chaque bouton : accepté, refusé, sans réponse, post déjà parti entre-temps.
+- [x] Des tests avec un faux Schedchie pour chaque bouton : accepté, refusé, sans réponse, post déjà parti entre-temps.
 - [x] Un double clic sur « Publier » ne crée ni doublon ni second départ.
-- [ ] Un post en réserve ne change pas l'heure des posts suivants du même compte.
+- [x] Un post en réserve ne change pas l'heure des posts suivants du même compte.
 - [x] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
 - [x] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
 - [ ] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien.
 - [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
 - [ ] L'utilisateur regarde la page et dit ce qu'il garde.
-- [ ] Relecture par un agent sans contexte.
+- [x] Relecture par un agent sans contexte.
 - [ ] `scripts/check.py full` réussit.
 
 ## Résultats
@@ -163,3 +163,28 @@ Chaque clip en ligne montre ses vues, et chaque bande le total de la campagne su
 | Vrai Schedchie, une lecture | 17 posts sur 17 ont leurs vues, en 3,4 s pour les deux comptes. Le registre n'a pas changé |
 
 **Non vérifié** : une heure réelle avec la page ouverte. Le compte d'une heure vient du test, avec une horloge simulée.
+
+### Relecture par un agent sans contexte, 29 décembre 2026
+
+L'agent a comparé le code à la fiche, sans rien modifier. Il n'a trouvé aucun envoi sans clic. Il a trouvé neuf défauts, dont un sérieux. Huit sont corrigés.
+
+| Défaut | Correction |
+|---|---|
+| **Sérieux.** « Publier » dont la réponse se perd, puis une pause : le post partait quand même, et la page disait que rien ne partait | Un post dans le doute compte comme prêt à partir. La pause le remet en réserve |
+| Un changement que Schedchie exécute en retard était oublié | L'ancienne date n'est crue qu'après 4 minutes. D'ici là, la carte dit « Schedchie n'a pas encore confirmé » |
+| Un rythme s'affichait même quand Schedchie n'avait pas confirmé | Il est gardé seulement après la confirmation |
+| Une reprise coupée au milieu laissait la moitié des posts sans heure | La pause continue, et tout revient en réserve |
+| « Republier » pouvait remettre un clip déjà renvoyé sur le même compte | Refusé, avec la raison |
+| Deux campagnes sur un même compte : les vues de la plus ancienne manquaient | La lecture remonte au plus vieux post des deux |
+| Une lecture faite pendant un déplacement pouvait l'effacer du registre | Elle est ignorée |
+| Le suivi pouvait remettre en pause juste après une reprise, et un fichier ouvert ailleurs pouvait arrêter un lot | Pause revérifiée ; nouvel essai pendant 1,6 s |
+
+**Laissé tel quel** : si l'application est fermée pendant les 2 minutes d'« Annuler », le post retourne en réserve au lieu de reprendre son heure d'avant. Le message le dit.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 13 nouveaux, dont chaque bouton accepté, refusé, sans réponse et déjà en ligne |
+| Les tests servent-ils ? | 13 corrections neutralisées dans des copies, avec une copie intacte comme témoin : 13 vues par un test |
+| Application compilée, copie des données, faux Schedchie | 7 essais avec des réponses perdues. Après une reprise sans réponse, tout revient en réserve sans clic en 2 s, un essai. Les 51 essais des étapes 2, 3 et 4 refaits |
+
+**Non vérifié** : si le vrai Schedchie exécute parfois un changement en retard. La page cachée n'a pas de test automatique, seulement les essais dans l'application.

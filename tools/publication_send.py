@@ -13,11 +13,12 @@ from filelock import FileLock, Timeout
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
 from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, last_post, moment, publications_folder, read_registry
-from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, read_pause, save_rhythm, utc
+from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, patiently, read_pause, save_rhythm, utc
 from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
 IN_DOUBT = timedelta(minutes=5)
+UNSURE = timedelta(minutes=4)  # The same for a move: before this delay, the former date proves nothing.
 OF_A_DATE = ("asked_at", "read_at", "online_at", "failed_at", "told", "error")  # What was learnt about the former date of a post.
 CLOCKS = timedelta(minutes=10)  # The clock of this PC and the one of Schedchie may differ.
 STATES = {"sending": "envoi à vérifier", "scheduled": "programmé", "published": "en ligne", "failed": "échec",
@@ -36,7 +37,7 @@ def _write(folder, change):
     """One change to the registry, on its latest content."""
     folder.mkdir(parents=True, exist_ok=True)
     with FileLock(str(folder / "registry.lock"), timeout=30):
-        write_json(folder / REGISTRY, {"schema": REGISTRY_SCHEMA, "posts": change(read_registry(folder))})
+        patiently(write_json, folder / REGISTRY, {"schema": REGISTRY_SCHEMA, "posts": change(read_registry(folder))})
 
 
 def keep(folder, entry):
@@ -243,6 +244,8 @@ def follow(entry):
         changes["state"] = "scheduled"
         if moment(changes.get("at") or entry["at"]) in reserves:
             changes["held"] = True
+    if moving and changes["state"] != "published" and moment(changes.get("at") or entry["at"]) != moment(moving["at"]) and now() - moment(moving["asked_at"]) < UNSURE:
+        changes["moving"] = moving  # Schedchie may still be doing it.
     return {**entry, **changes}
 
 

@@ -11,7 +11,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from tools import publication_send, schedchie
-from tools.publication import last_post, moment, read_registry
+from tools.publication import doubles, last_post, moment, read_registry
 from tools.publication_pace import FAR, LEAD, next_slot, read_pause, read_rhythm, save_pause, save_rhythm, utc
 from tools.schedchie import SchedchieError
 
@@ -21,6 +21,7 @@ RENEW = timedelta(days=30)  # A post in reserve is moved away again when it gets
 
 class Refused(Exception):
     """gone: no such post any more. left: it is out, or leaving. too_soon: less than 3 minutes away. busy: another move is under way.
+    double: it failed, and the clip has another post on this account since.
     paused: the campaign is paused."""
 
 
@@ -53,18 +54,23 @@ def _move(folder, key, when):
     now = publication_send.now()
     entry = _entry(folder, key)
     _movable(entry, now)
-    if when == "reserve" and entry.get("held") and moment(entry["at"]) - now > RENEW:
+    doubt = entry.get("moving")  # An earlier move got no answer: what the registry says may be wrong, so ask in any case.
+    if entry["state"] == "failed" and not doubt and any(doubles(entry, (), [post for post in read_registry(folder) if post.get("key") != key])):
+        raise Refused("double")
+    if when == "reserve" and not doubt and entry.get("held") and moment(entry["at"]) - now > RENEW:
         return
-    if when == "now" and entry["state"] == "scheduled" and not entry.get("held") and moment(entry["at"]) <= now + SOON:
+    if when == "now" and not doubt and entry["state"] == "scheduled" and not entry.get("held") and moment(entry["at"]) <= now + SOON:
         return  # A second click: it is already leaving.
     at, held = _date(when, now)
-    entry = {**entry, "steered": uuid4().hex, "moving": {"at": utc(at), "held": held, "asked_at": utc(now)}}
+    entry = {**entry, "steered": uuid4().hex, "moving": {"at": utc(at), "held": held, "leaves": not held or bool(doubt and doubt["leaves"]), "asked_at": utc(now)}}
     publication_send.replace(folder, entry)
     try:
         schedchie.move(entry["number"], utc(at))
     except SchedchieError as error:
         known = publication_send.follow(entry)  # Without an answer here either, « moving » stays and the follow-up asks again.
-        publication_send.replace(folder, known)
+        if error.certain:
+            known.pop("moving", None)
+        publication_send.replace(folder, {**known, "steered": uuid4().hex})
         if known["state"] == "scheduled" and moment(known["at"]) == moment(utc(at)):
             return  # It was done, only the answer was lost.
         if known["state"] == "published":
@@ -72,7 +78,7 @@ def _move(folder, key, when):
         if known["state"] in ("cancelled", "missing"):
             raise Refused("gone") from None
         raise error
-    publication_send.replace(folder, {**arrived(entry), "state": "scheduled", "at": utc(at), **({"held": True} if held else {})})
+    publication_send.replace(folder, {**arrived(entry), "steered": uuid4().hex, "state": "scheduled", "at": utc(at), **({"held": True} if held else {})})
 
 
 def arrived(entry):
@@ -117,24 +123,33 @@ def steer(folder, moves, rhythm=None, told=lambda key: None):
         with _alone(folder):
             if read_pause(folder) and any(move["when"] != "reserve" for move in moves):
                 raise Refused("paused")
-            if rhythm:
+            refused = _each(folder, moves, told)
+            if rhythm and all(item["why"] in ("left", "gone") for item in refused):  # Otherwise the page keeps the former one, and the user can ask again.
                 save_rhythm(folder, rhythm)
-            return _each(folder, moves, told)
+            return refused
     except Refused as refusal:
         return [{"key": move["key"], "why": str(refusal)} for move in moves]
 
 
 def leaving(entries):
-    """The posts that still have an hour, all accounts together, in order."""
-    now = publication_send.now()
-    found = [entry for entry in entries if entry.get("number") and entry["state"] == "scheduled" and not entry.get("held") and moment(entry["at"]) > now]
-    return sorted(found, key=lambda entry: moment(entry["at"]))
+    """The posts that still have an hour, all accounts together, in order. One that may have got an hour without an answer counts too."""
+    now, hours = publication_send.now(), {}
+    for entry in entries:
+        if entry.get("number") and entry["state"] == "scheduled" and not entry.get("held") and moment(entry["at"]) > now:
+            hours[entry["key"]] = moment(entry["at"])
+        elif (entry.get("moving") or {}).get("leaves"):
+            hours[entry["key"]] = moment(entry["moving"]["at"])
+    return sorted((entry for entry in entries if entry.get("key") in hours), key=lambda entry: hours[entry["key"]])
 
 
-def pause(folder, told=lambda key: None):
-    """Put everything that has an hour in reserve. The pause is written first: what could not be moved is tried again by the follow-up."""
+def pause(folder, told=lambda key: None, again=False):
+    """Put everything that has an hour in reserve. The pause is written first: what could not be moved is tried again by the follow-up.
+
+    `again` is for that follow-up: when the user has resumed in the meantime, there is nothing to do."""
     try:
         with _alone(folder):
+            if again and read_pause(folder) is None:
+                return []
             keys = [entry["key"] for entry in leaving(read_registry(folder))]
             known = read_pause(folder) or {"since": utc(publication_send.now()), "moved": []}
             save_pause(folder, {**known, "moved": list(dict.fromkeys([*known["moved"], *keys]))})
@@ -144,12 +159,9 @@ def pause(folder, told=lambda key: None):
 
 
 def resume(folder, moves, told=lambda key: None):
-    """End the pause with the hours that the user saw. When Schedchie answers nothing from the start, the pause goes on."""
-    now, done = publication_send.now(), []
-
-    def moved(key):
-        done.append(key)
-        told(key)
+    """End the pause with the hours that the user saw. When Schedchie stops answering, the pause goes on, and the follow-up
+    puts back in reserve what had already got its hour."""
+    now = publication_send.now()
 
     try:
         for move in moves:
@@ -159,8 +171,8 @@ def resume(folder, moves, told=lambda key: None):
             if known is None:  # A second click.
                 return []
             save_pause(folder, None)
-            refused = _each(folder, moves, moved)
-            if not done and any(item.get("stop") for item in refused):
+            refused = _each(folder, moves, told)
+            if any(item.get("stop") for item in refused):
                 save_pause(folder, known)
             return refused
     except Refused as refusal:

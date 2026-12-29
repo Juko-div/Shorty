@@ -1,6 +1,7 @@
 """Publishing now, changing the hour and the reserve, with a false Schedchie. Nothing leaves this PC."""
 import json
 from datetime import timedelta
+from threading import Timer
 from unittest.mock import patch
 
 from tests.test_publication_send import START, Cut, SendCase
@@ -182,6 +183,177 @@ class Rhythm(SteerCase):
         self.move("reserve")
         entries = [{**self.entry(), "key": "a"}, {**self.entry("instagram"), "account": self.entry()["account"], "key": "b"}]
         self.assertEqual([entry["key"] for entry in waiting(entries, self.entry()["account"])], ["b", "a"])
+
+
+OFF = {"exit": 4, "code": "network"}
+LOST = {"reschedule-post": {"timeout": True, "done": True}, "get-post": OFF}  # Schedchie does it, and no answer comes back.
+
+
+class Doubt(SteerCase):
+    """Moves whose answer was lost."""
+
+    def soonest(self):
+        return min(moment(post["scheduledTime"]) for post in self.schedchie.posts) - self.schedchie.now
+
+    def test_a_pause_catches_a_post_that_may_be_leaving(self):
+        for retried in (False, True):
+            with self.subTest(retried=retried):
+                self.setUp()
+                self.move("reserve"), self.move("reserve", "instagram")
+                self.schedchie.fail = dict(LOST)
+                self.move("now")
+                self.assertTrue(app_campaigns._post(self.entry(), {})["unsure"])
+                if retried:  # The pause meets the same trouble, and does not forget the doubt.
+                    self.schedchie.fail = {"reschedule-post": OFF, "get-post": OFF}
+                    self.assertTrue(pause(self.folder)[0]["stop"])
+                self.schedchie.fail.clear()
+                self.assertLess(self.soonest(), timedelta(minutes=4))
+                if retried:
+                    publication_watch.look(self.schedchie.now)
+                else:
+                    self.assertEqual(pause(self.folder), [])
+                self.assertGreater(self.soonest(), timedelta(days=300))
+                self.assertTrue(self.entry()["held"] and self.same_date() and "moving" not in self.entry())
+
+    def test_the_reserve_asked_again_is_asked_for_real(self):
+        self.move("reserve")
+        self.schedchie.fail = dict(LOST)
+        self.move("now")
+        self.schedchie.fail.clear()
+        self.assertEqual((self.move("reserve"), self.same_date(), self.entry()["held"]), ([], True, True))
+
+    def test_a_resume_that_stops_half_way_puts_all_back(self):
+        save_rhythm(self.folder, {self.entry()["account"]: 60})
+        for fail in (LOST, {"reschedule-post": OFF, "get-post": OFF}):
+            for before in (0, 1):
+                with self.subTest(fail=fail["reschedule-post"], before=before):
+                    pause(self.folder)
+                    kept, moves = read_pause(self.folder), after_pause(self.folder)
+                    real, count = self.schedchie.reschedule_post, []
+
+                    def move(options, body):
+                        count.append(1)
+                        if len(count) == before:
+                            self.schedchie.fail = dict(fail)
+                        return real(options, body)
+
+                    self.schedchie.fail = {} if before else dict(fail)
+                    with patch.object(self.schedchie, "reschedule_post", move):
+                        self.assertTrue(resume(self.folder, moves)[-1]["stop"])
+                    self.assertEqual((len(moves), read_pause(self.folder)), (2, kept))
+                    self.schedchie.fail.clear()
+                    publication_watch.look(self.schedchie.now)
+                    self.assertGreater(self.soonest(), timedelta(days=300))
+                    self.assertEqual(len(after_pause(self.folder)), 2)
+                    self.schedchie.now += timedelta(minutes=10)
+
+    def test_what_schedchie_does_late_is_not_lost(self):
+        self.move("reserve")
+        self.schedchie.fail = {"reschedule-post": {"timeout": True}}
+        self.assertTrue(self.move("now")[0]["stop"])
+        self.schedchie.fail.clear()
+        self.real()["scheduledTime"] = utc(self.schedchie.now + timedelta(minutes=3))  # Done after Shorty asked.
+        self.schedchie.publish(self.entry()["number"], url="https://www.youtube.com/watch?v=abcdefghijk")
+        self.schedchie.now += timedelta(seconds=241)
+        publication_watch.look(self.schedchie.now)
+        self.assertEqual((self.entry()["state"], self.entry()["url"]), ("published", "https://www.youtube.com/watch?v=abcdefghijk"))
+
+    def test_the_former_date_is_believed_after_four_minutes(self):
+        before = self.entry()["at"]
+        self.schedchie.fail = {"reschedule-post": {"timeout": True}}
+        self.move("reserve")
+        self.schedchie.fail.clear()
+        self.assertIn("moving", publication_send.follow(self.entry()))
+        self.schedchie.now += timedelta(minutes=4)
+        publication_watch.look(self.schedchie.now)
+        self.assertEqual((self.entry()["at"], "moving" in self.entry(), self.same_date()), (before, False, True))
+
+    def test_what_is_read_during_a_move_does_not_undo_it(self):
+        self.move("reserve")
+        learnt, real = [], self.schedchie.reschedule_post
+
+        def move(options, body):
+            learnt.append(publication_send.follow(self.entry()))
+            return real(options, body)
+
+        with patch.object(self.schedchie, "reschedule_post", move):
+            self.move("now")
+        publication_send.keep(self.folder, learnt[0])
+        self.assertEqual((self.same_date(), self.entry().get("held")), (True, None))
+
+    def test_the_follow_up_does_not_pause_again_after_a_resume(self):
+        self.schedchie.fail = {"reschedule-post": OFF, "get-post": OFF}
+        pause(self.folder)
+        self.schedchie.fail.clear()
+        resume(self.folder, [])
+        self.assertEqual((pause(self.folder, again=True), read_pause(self.folder)), ([], None))
+
+
+class EachButton(SteerCase):
+    """Publish, another hour and the reserve, for a post in reserve, with an hour, or that failed."""
+
+    def test_accepted_refused_without_answer_or_already_out(self):
+        for before in ("held", "hour", "failed"):
+            for when in ("now", "hour", "reserve"):
+                for case in ("accepted", "refused", "no answer", "out"):
+                    if (before, when) == ("held", "reserve"):
+                        continue
+                    with self.subTest(before=before, when=when, case=case):
+                        self.setUp()
+                        if before == "held":
+                            self.move("reserve")
+                        if before == "failed":
+                            self.real().update(processingStatus="failed", failureCount=1)
+                            publication_send.keep(self.folder, publication_send.follow(self.entry()))
+                        old = self.entry()
+                        if case == "out":
+                            self.schedchie.publish(old["number"], url="https://www.youtube.com/watch?v=abcdefghijk")
+                        self.schedchie.fail = {"refused": {"reschedule-post": {"message": "no"}}, "no answer": {"reschedule-post": OFF, "get-post": OFF}}.get(case, {})
+                        refused = self.move(utc(self.schedchie.now + timedelta(hours=9)) if when == "hour" else when)
+                        new = self.entry()
+                        self.assertEqual([item["why"] for item in refused], {"accepted": [], "refused": ["tool_error"], "no answer": ["network"], "out": ["left"]}[case])
+                        if case == "accepted":
+                            self.assertEqual((new["state"], bool(new.get("held")), self.same_date()), ("scheduled", when == "reserve", True))
+                        elif case == "out":
+                            self.assertEqual(new["state"], "published")
+                        else:
+                            self.assertEqual([new.get(name) for name in ("state", "at", "held")], [old.get(name) for name in ("state", "at", "held")])
+                        self.assertEqual(("moving" in new, len(self.schedchie.posts)), (case == "no answer", 2))
+
+    def test_a_rhythm_that_schedchie_does_not_confirm_is_not_kept(self):
+        account = self.entry("instagram")["account"]
+        for fail, kept in ({"message": "no"}, 60), (OFF, 60), (None, 0):
+            self.schedchie.fail = {"reschedule-post": fail, "get-post": OFF} if fail else {}
+            steer(self.folder, proposal(self.folder, account, 0), {account: 0})
+            self.assertEqual((read_rhythm(self.folder, "instagram", account), bool(self.entry("instagram").get("held"))), (kept, not kept))
+
+    def test_a_failed_post_whose_clip_was_sent_again_stays_there(self):
+        self.real().update(processingStatus="failed", failureCount=1)
+        publication_send.keep(self.folder, publication_send.follow(self.entry()))
+        key = self.entry()["key"]
+        self.assertTrue(self.send()["done"])
+        self.schedchie.calls.clear()
+        self.assertEqual([item["why"] for item in steer(self.folder, [{"key": key, "when": "now"}])], ["double"])
+        self.assertEqual(self.schedchie.calls, [])
+
+    def test_the_reserve_does_not_move_the_next_posts(self):
+        first = self.entry("instagram")
+        self.schedchie.schedule_post([], {"scheduledTime": utc(moment(first["at"]) + timedelta(hours=1)), "media": [{"gcsObjectName": "uploads/next"}], "accountIds": ["178"]})
+        after = self.schedchie.posts[-1]
+        publication_send.keep(self.folder, {**first, "key": "next", "number": after["_id"], "at": after["scheduledTime"]})
+        hour = after["scheduledTime"]
+        self.assertEqual(self.move("reserve", "instagram"), [])
+        kept = next(entry for entry in self.registry() if entry["key"] == "next")
+        self.assertEqual((after["scheduledTime"], kept["at"], kept.get("held")), (hour, hour, None))
+        self.assertEqual(last_post(self.registry(), "178"), moment(hour))
+
+    def test_a_program_that_reads_the_registry_does_not_stop_a_move(self):
+        reader = (self.folder / "registry.json").open(encoding="utf-8")
+        timer = Timer(0.3, reader.close)
+        timer.start()
+        self.assertEqual(self.move("reserve"), [])
+        timer.join()
+        self.assertTrue(self.entry()["held"])
 
 
 class Pause(SteerCase):

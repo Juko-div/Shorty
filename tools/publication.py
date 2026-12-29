@@ -290,7 +290,7 @@ def _moment(post, now, pace):
     return [("past_date", f"Date passée : {post['at']}")] if at <= now else []
 
 
-def _doubles(post, earlier, sent):
+def doubles(post, earlier, sent):
     """The same clip twice on one account, in this plan or already sent. A failed post or a private trial does not count."""
     if post["account"] is None:
         return
@@ -428,7 +428,7 @@ def examine(path, now=None):
                 note(problems, "changed_after_sending", "Post déjà programmé, puis changé dans le plan : Shorty ne modifie pas un post envoyé", [post["id"]])
             continue
         others = [other for other in sent if other is not entry]
-        for code, message in (*_post(post, plan, profile, open_questions, now), *_doubles(post, plan["posts"][:number], others)):
+        for code, message in (*_post(post, plan, profile, open_questions, now), *doubles(post, plan["posts"][:number], others)):
             note(problems, code, message, [post["id"]])
         if _by_hand(post, sent):
             note(reminders, "posted_by_hand", f"Clip déjà posté à la main sur {post['platform']} : vérifier que ce n'est pas sur le même compte", [post["id"]])

@@ -8,7 +8,7 @@ from datetime import timedelta
 from tools import publication_send, schedchie
 from tools.manifest import write_json
 from tools.publication import moment
-from tools.publication_pace import utc
+from tools.publication_pace import patiently, utc
 from tools.schedchie import SchedchieError, video_link
 
 EVERY = timedelta(minutes=10)  # Between two requests about one account, whatever the page asks.
@@ -31,7 +31,7 @@ def load(home):
 def _keep(home, account, **changes):
     file, known = _file(home), load(home)
     file.parent.mkdir(parents=True, exist_ok=True)
-    write_json(file, {**known, account: {**known.get(account, {}), **changes}})
+    patiently(write_json, file, {**known, account: {**known.get(account, {}), **changes}})
 
 
 def _date(known, name):
@@ -58,12 +58,17 @@ def _posts(account, days):
     return found
 
 
-def read(home, entries, busy=lambda account: False):
+def _online(entries):
+    return [entry for entry in entries if entry["state"] == "published" and entry.get("number")]
+
+
+def read(home, entries, busy=lambda account: False, everywhere=()):
     """Read again the accounts whose figures are more than ten minutes old. Return the seconds before the next time, or None.
 
-    `busy` says that an account must be left alone: the link of a new post is expected from the same request."""
+    `busy` says that an account must be left alone: the link of a new post is expected from the same request.
+    `everywhere` holds the posts of all the campaigns: one reading serves all those of an account, so it goes back to the oldest."""
     waits = []
-    for account in dict.fromkeys(entry["account"] for entry in entries if entry["state"] == "published" and entry.get("number")):
+    for account in dict.fromkeys(entry["account"] for entry in _online(entries)):
         now, known = publication_send.now(), load(home).get(account, {})
         asked = _date(known, "asked_at")
         if asked and now - asked < EVERY:
@@ -73,7 +78,7 @@ def read(home, entries, busy=lambda account: False):
             waits.append(LATER)
             continue
         _keep(home, account, asked_at=utc(now))
-        oldest = min(moment(entry["at"]) for entry in entries if entry["account"] == account and entry["state"] == "published" and entry.get("number"))
+        oldest = min(moment(entry["at"]) for entry in _online([*entries, *everywhere]) if entry["account"] == account)
         try:
             posts = _posts(account, min(366, (now - oldest).days + 2))
             _keep(home, account, read_at=utc(publication_send.now()), error=None, posts={**(known.get("posts") or {}), **posts})

@@ -1,5 +1,6 @@
 """When each post leaves, for a plan that gives a pace instead of dates: at once, then one post per interval on each account."""
 import json
+import time
 from datetime import datetime, timedelta, timezone
 
 from tools.manifest import write_json
@@ -11,6 +12,16 @@ RHYTHM = "rhythm.json"  # In the publications of a campaign: what the user chose
 PAUSE = "pause.json"  # There while the campaign is paused: since when, and the posts that the pause put in reserve.
 BY_DEFAULT = {"youtube": 0, "instagram": 60, "tiktok": 120}  # Minutes between two posts. 0: by hand, the user says when.
 DAY_STARTS = 6  # In New York. The day ends at midnight, included.
+
+
+def patiently(action, *arguments):
+    """Windows refuses to replace or remove a file while another program reads it. That lasts a moment."""
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.4, 0.8):
+        try:
+            return action(*arguments)
+        except PermissionError:
+            time.sleep(wait)
+    return action(*arguments)
 
 
 def utc(at):
@@ -51,7 +62,7 @@ def read_rhythm(folder, platform, account):
 
 
 def save_rhythm(folder, chosen):
-    write_json(folder / RHYTHM, {**_rhythms(folder), **chosen})
+    patiently(write_json, folder / RHYTHM, {**_rhythms(folder), **chosen})
 
 
 def read_pause(folder):
@@ -69,9 +80,9 @@ def read_pause(folder):
 
 def save_pause(folder, pause):
     if pause is None:
-        (folder / PAUSE).unlink(missing_ok=True)
+        patiently((folder / PAUSE).unlink, True)
     else:
-        write_json(folder / PAUSE, pause)
+        patiently(write_json, folder / PAUSE, pause)
 
 
 def next_slot(pace, platform, previous, earliest):
