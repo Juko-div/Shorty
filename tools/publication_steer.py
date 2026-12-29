@@ -10,7 +10,7 @@ from filelock import FileLock, Timeout
 
 from tools import publication_send, schedchie
 from tools.publication import last_post, moment, read_registry
-from tools.publication_pace import FAR, LEAD, next_slot, read_rhythm, save_rhythm, utc
+from tools.publication_pace import FAR, LEAD, next_slot, save_rhythm, utc
 from tools.schedchie import SchedchieError
 
 SOON = timedelta(minutes=3)  # Below 2 minutes, Schedchie wants another confirmation. The rest is for « Cancel ».
@@ -125,8 +125,3 @@ def proposal(folder, account, minutes):
         last = next_slot(pace, entry["platform"], last, publication_send.now() + LEAD)
         moves.append({"key": entry["key"], "when": utc(last)})
     return moves
-
-
-def rhythms(folder, entries):
-    """{account: minutes between two posts, 0 by hand} of the accounts of a campaign."""
-    return {entry["account"]: read_rhythm(folder, entry["platform"], entry["account"]) for entry in entries if not entry.get("by_hand")}

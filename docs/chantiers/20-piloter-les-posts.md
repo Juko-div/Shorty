@@ -73,7 +73,7 @@ Chaque étape finit par un commit local.
 ## Preuve attendue
 
 - [ ] Des tests avec un faux Schedchie pour chaque bouton : accepté, refusé, sans réponse, post déjà parti entre-temps.
-- [ ] Un double clic sur « Publier » ne crée ni doublon ni second départ.
+- [x] Un double clic sur « Publier » ne crée ni doublon ni second départ.
 - [ ] Un post en réserve ne change pas l'heure des posts suivants du même compte.
 - [ ] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
 - [ ] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
@@ -104,3 +104,23 @@ Le code est dans `tools/publication_steer.py`. L'application pourra demander `rh
 Un ancien test refusait un rythme de 0 minute, qui a maintenant un sens. Il refuse à la place une valeur négative.
 
 **Non vérifié** : publier pour de vrai, et relancer un vrai post en échec.
+
+### Étape 2 · La page et ses boutons, 29 décembre 2026
+
+L'intérieur d'une campagne est dans `app/ui/posts.js` : une bande par compte, puis les clips sans post. Le filtre par état a disparu, les bandes le remplacent.
+
+- **Saisie gardée** : une heure ou un lien en cours d'écriture reste à l'écran pendant qu'un autre post bouge.
+- **Rythme** : les nouvelles heures s'affichent avant « Appliquer ». « Ne rien changer » n'envoie rien.
+- **Annuler** : le post reprend son heure d'avant, ou retourne en réserve si cette heure est trop proche.
+- **Liste des campagnes** : les posts en réserve ont leur propre compte, à part des programmés.
+- **Sous-agent** : YouTube est à la main par défaut dans son contrat et dans le runbook. L'accord dépose alors les posts en réserve.
+
+| Vérifié | Résultat |
+|---|---|
+| Chaque bouton, dans l'application compilée, avec une copie des données et un faux Schedchie | 23 essais réussis : publier, annuler, donner et changer une heure, réserve, republier, rythme, panne, post déjà parti, liens, lecture |
+| Triple clic sur « Publier » | Un seul départ demandé |
+| Largeurs 720 et 1000, thèmes sombre et clair | Rien ne dépasse |
+
+Un premier passage sur l'application compilée a échoué sur au moins 8 essais : quand deux lectures du registre se croisaient, la page remontrait un instant l'ancien état. Corrigé, puis les 23 essais refaits sur la version finale, avec une lecture en plus toutes les 1,2 s.
+
+**Non vérifié** : publier un vrai clip depuis la page. C'est à l'utilisateur de le faire.

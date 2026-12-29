@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from tools.publication import PlanError, REGISTRY, read_registry
+from tools.publication_pace import read_rhythm
 
 STAGES = {"sending": "scheduled", "scheduled": "scheduled", "published": "posted", "failed": "failed", "missing": "failed"}
 
@@ -43,7 +44,7 @@ def _planned(folder):
 
 def _post(entry):
     by_hand = bool(entry.get("by_hand"))
-    return {"key": entry.get("key"), "platform": entry["platform"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
+    return {"key": entry.get("key"), "platform": entry["platform"], "account_id": None if by_hand else entry["account"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
             "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")), "held": bool(entry.get("held")),
             "by_hand": by_hand or bool(entry.get("link_by_hand")), "error": entry.get("error") if entry["state"] == "failed" else None,
             "private": entry["visibility"] == "private"}
@@ -51,8 +52,8 @@ def _post(entry):
 
 def _stages(posts):
     """Where a clip appears. A private trial does not make it posted, and a post removed before it went out leaves it to post."""
-    seen = {STAGES[post["state"]] for post in posts if not post["private"] and post["state"] in STAGES}
-    return sorted(seen | (set() if seen & {"scheduled", "posted"} else {"todo"}))
+    seen = {"reserve" if post["held"] else STAGES[post["state"]] for post in posts if not post["private"] and post["state"] in STAGES}
+    return sorted(seen | (set() if seen & {"scheduled", "reserve", "posted"} else {"todo"}))
 
 
 def _latest(shown):
@@ -68,7 +69,7 @@ def campaigns(home, clips):
             owner[_identity(home / version["file"])] = clip
         if not clip["trial"]:
             shown.setdefault(clip["campaign"], {})[clip["id"]] = (clip, [])
-    known, errors = folders(home), {}
+    known, errors, rhythms = folders(home), {}, {}
     for name, folder in known.values():
         if not folder.is_dir():
             continue
@@ -76,6 +77,7 @@ def campaigns(home, clips):
             sent = read_registry(folder) if (folder / REGISTRY).exists() else []
         except PlanError:
             sent, errors[name] = [], True
+        rhythms[name] = {entry["account"]: read_rhythm(folder, entry["platform"], entry["account"]) for entry in sent if not entry.get("by_hand")}
         for file, entry in [*((file, None) for file in _planned(folder)), *((entry["clip"], entry) for entry in sent)]:
             clip = owner.get(_identity(home / file))
             if clip is None and entry is None:
@@ -85,7 +87,7 @@ def campaigns(home, clips):
             if entry:
                 posts.append(_post(entry))
     ids = {name: number for number, (name, _) in known.items()}
-    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "clips": [
+    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "clips": [
         {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
          "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}
         for clip, posts in sorted(found.values(), key=_latest, reverse=True)]} for name, found in shown.items()]

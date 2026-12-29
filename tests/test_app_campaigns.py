@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools import app_campaigns, publication_send
 from tools.publication import BY_HAND, REGISTRY_SCHEMA, _by_hand, read_registry
+from tools.publication_pace import save_rhythm
 from tools.schedchie import video_link
 
 REEL, SHORT = "https://www.instagram.com/reel/Dfg93uohOtx/", "https://www.youtube.com/watch?v=3hRCwod_Axw"
@@ -68,6 +69,18 @@ class CampaignsTests(unittest.TestCase):
         self.assertEqual(self.stages()["a"], ["posted", "scheduled"])
         self.register(self.post("output/One/a.mp4", visibility="private"))
         self.assertEqual(self.stages()["a"], ["todo"])
+
+    def test_a_post_in_reserve_is_not_scheduled_and_not_to_post_again(self):
+        self.register(self.post("output/One/a.mp4", "scheduled", held=True))
+        clip = next(clip for clip in self.shown()["One"]["clips"] if clip["id"] == "a")
+        self.assertEqual((clip["stages"], clip["posts"][0]["held"]), (["reserve"], True))
+
+    def test_each_account_has_its_rhythm(self):
+        self.register(self.post("output/One/a.mp4"), {**self.post("output/One/b.mp4"), "platform": "youtube", "account": "UC"})
+        self.assertEqual(self.shown()["One"]["rhythms"], {"17": 60, "UC": 0})
+        save_rhythm(self.folder, {"17": 180})
+        self.assertEqual((self.shown()["One"]["rhythms"]["17"], self.shown()["Two"]["rhythms"]), (180, {}))
+        self.assertEqual(self.shown()["One"]["clips"][0]["posts"][0]["account_id"], "17")
 
     def test_a_removed_video_keeps_its_post(self):
         self.register(self.post("output/One/gone_clip.mp4", url=REEL))

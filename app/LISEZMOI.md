@@ -9,7 +9,7 @@ Les sorties viennent du dossier `output/`. Les vidéos sources viennent de `inpu
 
 La bibliothèque montre ce que Shorty possède : `tools/caption_styles/`, `assets/fonts/`, `assets/music/`, les sons, les cadres et les ambiances du moteur, et les tables `.cube` de `input/`, `assets/` et `campaigns/`. Ajouter une ressource à sa place suffit. Les vidéos, les sons et les musiques s'ajoutent aussi depuis leur page : `tools/library_files.py` les vérifie et les copie. `ui/donnees.js` ne contient que des noms, en anglais et en français, facultatifs.
 
-La page Campagnes lit le registre des posts de chaque campagne, `campaigns/<id>/publications/registry.json`, avec `tools/app_campaigns.py`. Elle n'interroge pas Schedchie.
+La page Campagnes lit le registre des posts de chaque campagne, `campaigns/<id>/publications/registry.json`, avec `tools/app_campaigns.py`. L'intérieur d'une campagne est dans `ui/posts.js`. L'afficher n'interroge pas Schedchie. Ses boutons déplacent un post avec `tools/publication_steer.py`, et l'écran ne change qu'une fois le déplacement confirmé.
 
 Fermer la fenêtre la cache : Shorty reste près de l'horloge, et « Quitter » dans le menu de son icône l'arrête (`src/fond.rs`). `src/suivi.rs` lance `tools/publication_watch.py` à l'heure des posts, puis montre une notification de Windows. Les deux sons sont dans `src-tauri/sons/`, tirés de `assets/audio/bell_ding.wav` et `Glitch.MP3`.
 

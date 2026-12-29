@@ -114,6 +114,8 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - Refusé avant la soumission : campagne absente de la liste, en pause, ou qui ne prend pas la plateforme.
 - La clé de la tentative est écrite dans le registre avant l'envoi. Une coupure reprend la même clé.
 - Une panne passagère se retente toutes les 20 s, jusqu'à 30 minutes après la mise en ligne. Un refus s'arrête là, avec sa raison.
-- Shorty demande seulement de lire les campagnes et les soumissions, et de soumettre ses propres posts. **Non vérifié** : Content Rewards accepte-t-il cette demande réduite, sans les droits de marque ?
+- Shorty demande seulement de lire les campagnes et les soumissions, et de soumettre ses propres posts. Content Rewards accepte cette demande réduite.
 - Vérifié avec un faux Content Rewards : `tests/test_submission.py`, 14 tests.
-- **Non vérifié** : une vraie soumission.
+- **Vraie soumission, 29 décembre 2026** : le post Instagram du clip 10, en ligne à 11:00:57 GMT, soumis à 11:14:46 sur « CAYLUS GTA 6 ». Numéro `sub_0vw1m84p9m8jqvgzfw7sj2bn5b`, en attente. L'utilisateur doit encore le confirmer sur Content Rewards, page « Submissions ».
+- **Lien en retard** : le partage de connexion du téléphone a été coupé de 10:58:53 à 11:13:32, d'après le journal de Windows. Le relevé a été relancé à la main au retour du réseau.
+- **Risque à traiter à l'étape 2** : après plusieurs échecs, l'application peut attendre jusqu'à 30 minutes avant de redemander le lien. Une coupure suffirait à dépasser le délai de soumission. Elle devrait redemander dès le retour du réseau.

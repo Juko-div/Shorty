@@ -72,13 +72,14 @@ N'écris jamais `ok` pour une chose que tu n'as pas vérifiée.
 
 ## 4. Proposer le calendrier
 
-Par défaut, donne un **rythme** et aucune heure : `pace` dans le plan, et `at` à `null` dans chaque post. Shorty calcule les heures à l'envoi. Le premier post de chaque compte part environ 5 minutes après l'accord de l'utilisateur, puis les intervalles se comptent. Ne cherche pas une « bonne » heure de départ.
+Par défaut, donne un **rythme** et aucune heure : `pace` dans le plan, et `at` à `null` dans chaque post. Shorty calcule les heures à l'envoi. Le premier post de chaque compte qui a un rythme part environ 5 minutes après l'accord de l'utilisateur, puis les intervalles se comptent. Ne cherche pas une « bonne » heure de départ.
 
 | Réglage | Valeur par défaut |
 |---|---|
-| `every_minutes` | Instagram 60, YouTube 120. TikTok n'a pas de valeur choisie par l'utilisateur : propose 120 et dis-le |
+| `every_minutes` | Instagram 60, YouTube 0. Zéro veut dire « à la main » : les posts attendent en réserve, sans heure, et l'utilisateur les fait partir depuis la page Campagnes de l'application. TikTok n'a pas de valeur choisie par l'utilisateur : propose 120 et dis-le |
 | `us_day` | `true` pour une campagne en anglais : posts de 6 h à minuit à New York, pause la nuit, reprise à 6 h. Sinon `false` |
 
+- Pour un compte à la main, dis que l'accord dépose les posts en réserve, et qu'aucun ne partira sans un clic de l'utilisateur.
 - L'ordre des posts dans le plan est l'ordre de départ sur chaque compte.
 - Un rythme donné par l'utilisateur remplace celui par défaut. S'il donne des heures précises, retire `pace` et écris chaque `at` en UTC, avec un `Z`.
 - Shorty compte aussi les posts déjà programmés sur ce compte pour la même campagne. Il ne voit pas ceux d'une autre campagne : cherche-les dans Schedchie et signale-les.
@@ -97,7 +98,7 @@ Dis pourquoi ce rythme dans `schedule_note`.
   "request": "la demande de l'utilisateur, mot pour mot",
   "timezone": "UTC",
   "schedule_note": "pourquoi ce rythme",
-  "pace": {"every_minutes": {"youtube": 120}, "us_day": true},
+  "pace": {"every_minutes": {"instagram": 60, "youtube": 0}, "us_day": true},
   "brief": {
     "url": "https://…",
     "read": "2026-12-27, ou pourquoi il n'a pas pu être lu",
