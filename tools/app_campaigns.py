@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tools.publication import PlanError, REGISTRY, read_registry
 from tools.publication_pace import read_pause, read_rhythm
+from tools.publication_views import of_post
 
 STAGES = {"sending": "scheduled", "scheduled": "scheduled", "published": "posted", "failed": "failed", "missing": "failed"}
 
@@ -42,12 +43,12 @@ def _planned(folder):
         yield from (post["clip"] for post in posts if isinstance(post, dict) and isinstance(post.get("clip"), str)) if isinstance(posts, list) else ()
 
 
-def _post(entry):
+def _post(entry, views):
     by_hand = bool(entry.get("by_hand"))
     return {"key": entry.get("key"), "platform": entry["platform"], "account_id": None if by_hand else entry["account"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
             "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")), "held": bool(entry.get("held")),
             "by_hand": by_hand or bool(entry.get("link_by_hand")), "error": entry.get("error") if entry["state"] == "failed" else None,
-            "private": entry["visibility"] == "private"}
+            "private": entry["visibility"] == "private", "views": of_post(views, entry) if entry["state"] == "published" else None}
 
 
 def _stages(posts):
@@ -61,8 +62,8 @@ def _latest(shown):
     return max((post["at"] or "" for post in shown[1]), default="")
 
 
-def campaigns(home, clips):
-    """Every campaign that has clips or posts, in the order of the gallery."""
+def campaigns(home, clips, views=None):
+    """Every campaign that has clips or posts, in the order of the gallery. `views` is what publication_views knows."""
     shown, owner = {}, {}
     for clip in clips:
         for version in clip["versions"]:
@@ -86,9 +87,10 @@ def campaigns(home, clips):
             clip = clip or {"id": f"gone {file}", "gone": True, "versions": [{"file": file, "title": Path(file).stem.replace("_", " ")}]}
             posts = shown.setdefault(name, {}).setdefault(clip["id"], (clip, []))[1]
             if entry:
-                posts.append(_post(entry))
+                posts.append(_post(entry, views or {}))
     ids = {name: number for number, (name, _) in known.items()}
-    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "paused": pauses.get(name) and {"since": pauses[name]["since"]}, "clips": [
+    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "read": {account: {"at": views[account].get("read_at"), "error": views[account].get("error")} for account in rhythms.get(name, {}) if account in (views or {})},
+             "paused": pauses.get(name) and {"since": pauses[name]["since"]}, "clips": [
         {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
          "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}
         for clip, posts in sorted(found.values(), key=_latest, reverse=True)]} for name, found in shown.items()]

@@ -11,7 +11,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-from tools import app_campaigns, publication_send, publication_steer
+from tools import app_campaigns, publication_send, publication_steer, publication_views
 from tools.publication import PlanError, moment, read_registry
 from tools.publication_pace import read_pause, utc
 from tools.schedchie import SchedchieError
@@ -22,6 +22,7 @@ CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has rea
 REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for this long: the user may start it again in Schedchie.
 CUT = 240  # Seconds before asking what became of a move that Shorty did not see to its end.
 PAUSED = 120  # Seconds before moving again what still has an hour in a paused campaign.
+URGENT = 1800  # Content Rewards wants the link within this time.
 LATE = 300  # The user wants the link within five minutes, or to know why.
 
 
@@ -50,6 +51,19 @@ def due(entry):
     if entry.get("read_at"):  # It is online and its account was read without its link: the same question would bring the same answer.
         step = max(step, _seconds(entry, "read_at") + CACHE)
     return moment(entry["at"]) + timedelta(seconds=step)
+
+
+def expects_link(account, now):
+    """Whether a post of this account leaves soon or waits for its link: reading the account now would only delay that link."""
+    for _, folder in app_campaigns.folders(HOME).values():
+        try:
+            entries = read_registry(folder)
+        except PlanError:
+            continue
+        if any(entry["account"] == account and entry["state"] in ("scheduled", "published") and due(entry)
+               and now - timedelta(seconds=URGENT) <= moment(entry["at"]) <= now + timedelta(seconds=CACHE) for entry in entries):
+            return True
+    return False
 
 
 def _title(entry):
@@ -96,8 +110,15 @@ def _ask(entries, now):
         if follow["state"] == "failed" and not follow.get("failed_at"):
             follow["failed_at"] = utc(now)
         asked.append({**follow, "asked_at": utc(now)})
+    ready = []
+    for entry in asked:
+        read = publication_views.last_read(HOME, entry["account"])
+        if read and (now - read).total_seconds() < CACHE and entry["state"] == "published" and not entry.get("url"):
+            entry["read_at"] = utc(read)  # The page read this account for its views: the same answer would come back.
+        else:
+            ready.append(entry)
     try:
-        for entry in publication_send.add_live_links(asked):
+        for entry in publication_send.add_live_links(ready):
             entry["read_at"] = utc(now)
     except SchedchieError as error:
         errors.append(error.code)

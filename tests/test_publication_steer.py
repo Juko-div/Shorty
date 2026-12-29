@@ -153,7 +153,7 @@ class Reserve(SteerCase):
 
     def test_the_page_and_the_links_say_it(self):
         self.move("reserve")
-        self.assertTrue(app_campaigns._post(self.entry())["held"])
+        self.assertTrue(app_campaigns._post(self.entry(), {})["held"])
         shown = next(post for post in publication_send.collect_links("essai")["posts"] if post["platform"] == "youtube")
         self.assertEqual((shown["held"], shown["at"]), (True, None))
 

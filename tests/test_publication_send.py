@@ -35,6 +35,7 @@ class FalseSchedchie:
     def __init__(self):
         self.now, self.posts, self.uploads, self.calls = START, [], [], []
         self.live = {}  # Post number: link.
+        self.views = {}  # Post number: views.
         self.read = {}  # Account: when it was read, and what was answered.
         self.accounts = [("youtube", "UC1", "one"), ("instagram", "178", "two")]
         self.blocked = set()
@@ -106,7 +107,7 @@ class FalseSchedchie:
         read, posts = self.read.get(account, (None, None))
         if read is None or self.now - read >= timedelta(seconds=300):
             mine = {post["_id"] for post in self.posts if post["body"]["accountIds"] == [account]}
-            posts = [{"postId": number, "url": wrapped(url), "publishedAt": "2026-12-28T17:01:00.000Z"} for number, url in self.live.items() if number in mine]
+            posts = [{"postId": number, "url": wrapped(url), "publishedAt": "2026-12-28T17:01:00.000Z", "metrics": {"likes": 1, "views": self.views.get(number)}} for number, url in self.live.items() if number in mine]
             self.read[account] = self.now, posts
         return {"posts": posts}
 

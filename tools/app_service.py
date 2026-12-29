@@ -508,9 +508,9 @@ def added(number):
 
 def campaigns():
     """The page « Campaigns »: the clips of each one, their posts and their links."""
-    from tools import app_campaigns
+    from tools import app_campaigns, publication_views
 
-    return app_campaigns.campaigns(HOME, outputs())
+    return app_campaigns.campaigns(HOME, outputs(), publication_views.load(HOME))
 
 
 def add_link(campaign, file, url):
@@ -529,7 +529,7 @@ def remove_link(campaign, key):
     publication_send.remove_link(app_campaigns.folders(HOME)[campaign][1], key)
 
 
-_moves, _mover = [], ThreadPoolExecutor(1)
+_moves, _mover, _reader = [], ThreadPoolExecutor(1), ThreadPoolExecutor(1)  # Reading the views must not delay a post.
 
 
 def rhythm(campaign, account, minutes):
@@ -576,6 +576,25 @@ def resume(campaign, moves):
     return _batch(campaign, "resume", moves)
 
 
+def views(campaign):
+    """Read the views again if they are old enough. « steered » follows it by its number, and then says when to ask next."""
+    from tools import app_campaigns, publication_send, publication_views, publication_watch
+    from tools.publication import read_registry
+
+    folder, batch = app_campaigns.folders(HOME)[campaign][1], {"next": None, "over": False}
+
+    def run():
+        try:
+            batch["next"] = publication_views.read(HOME, read_registry(folder), lambda account: publication_watch.expects_link(account, publication_send.now()))
+        except Exception:  # The page keeps the figures it has and asks again later.
+            batch["next"] = 600
+        batch["over"] = True
+
+    _moves.append(batch)
+    _reader.submit(run)
+    return len(_moves) - 1
+
+
 def steered(number):
     return _moves[number]
 
@@ -583,7 +602,7 @@ def steered(number):
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
             "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
             "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link, "rhythm": rhythm,
-            "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "steered": steered}
+            "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "views": views, "steered": steered}
 
 
 def answer(line):

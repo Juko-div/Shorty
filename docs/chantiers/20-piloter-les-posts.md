@@ -76,7 +76,7 @@ Chaque étape finit par un commit local.
 - [x] Un double clic sur « Publier » ne crée ni doublon ni second départ.
 - [ ] Un post en réserve ne change pas l'heure des posts suivants du même compte.
 - [x] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
-- [ ] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
+- [x] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
 - [ ] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien.
 - [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
 - [ ] L'utilisateur regarde la page et dit ce qu'il garde.
@@ -145,3 +145,21 @@ Un bouton en haut de la campagne la met en pause, puis la reprend. La pause est 
 Un nom utilisé deux fois empêchait toute la page de se charger. Un test vérifie maintenant que deux fichiers de l'interface ne prennent pas le même nom.
 
 **Non vérifié** : mettre en pause de vrais posts programmés. Il n'y en a aucun en ce moment.
+
+### Étape 4 · Les vues, 29 décembre 2026
+
+Chaque clip en ligne montre ses vues, et chaque bande le total de la campagne sur ce compte. Le code est dans `tools/publication_views.py`. Les derniers chiffres sont gardés dans `campaigns/.views/views.json`.
+
+- **Dix minutes par compte** : le moteur tient ce délai. Fermer puis rouvrir la page ne redemande rien, et un compte présent dans deux campagnes n'est lu qu'une fois.
+- **Le lien passe d'abord** : Schedchie répète la même réponse pendant 5 minutes. Les vues d'un compte attendent donc quand un de ses posts part dans les 5 minutes, ou attend son lien depuis moins de 30 minutes. Si les vues viennent d'être lues, la recherche du lien attend une réponse neuve.
+- **Schedchie ne répond pas** : les anciens chiffres restent, et le survol dit pourquoi.
+- **Fenêtre réduite** : la page se croit encore visible. L'application demande donc son état à la fenêtre elle-même.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 9 dans `tests/test_publication_views.py`. Deux comptes suivis pendant une heure simulée : 12 demandes |
+| Les tests servent-ils ? | 8 protections neutralisées dans des copies, avec une copie intacte comme témoin : 8 vues par un test |
+| Application compilée, copie des données, faux Schedchie | 11 essais : ouverture 2 demandes pour 2 comptes ; réouverture, fenêtre réduite, fenêtre fermée, autre page : aucune. Les 23 essais de l'étape 2 et les 17 de l'étape 3 refaits |
+| Vrai Schedchie, une lecture | 17 posts sur 17 ont leurs vues, en 3,4 s pour les deux comptes. Le registre n'a pas changé |
+
+**Non vérifié** : une heure réelle avec la page ouverte. Le compte d'une heure vient du test, avec une horloge simulée.

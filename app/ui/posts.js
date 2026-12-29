@@ -14,6 +14,9 @@ function age(at) {
 }
 const part = p => p.state === 'scheduled' && !p.held && new Date(p.at) - Date.now() <= BIENTOT;
 const rythme = m => !m ? T('By hand') : m === 60 ? T('Every hour') : m % 60 ? T('Every {n} minutes', { n: m }) : T('Every {n} hours', { n: m / 60 });
+const vues = n => T(n === 1 ? '1 view' : n ? '{n} views' : 'No views', { n: n.toLocaleString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB') });
+/* D'où vient un chiffre : son heure de relevé, et pourquoi il n'est pas plus récent. */
+const releve = (c, compte) => { const r = c.read?.[compte]; return !r ? '' : (r.at ? T('Read at {hour}', { hour: depart(r.at) }) : '') + (r.error ? ` · ${T('Schedchie did not answer. {text}', { text: r.error })}` : ''); };
 /* Un numéro de fichier, « 18 Bails Out », ne dit rien du clip. */
 const nomClip = x => /(^|\/)\d\d[ _][^/]*$/.test(x.file) ? x.title.replace(/^\d\d (?=\S)/, '') : x.title;
 
@@ -59,7 +62,7 @@ function cartePost(c, x, p, bande) {
   } else if (p.state === 'failed') { marque(T('Failed')); dire(p.error || '', 'raison-k'); pied.lastChild.title = p.error || ''; if (!p.by_hand && !c.paused) { heureDe(); reserve(); pied.append(geste(T('Publish again'), () => publier(c, p), 'go doux')); } }
   else if (p.state !== 'published') dire(T(p.state === 'sending' ? 'Being checked' : 'Not found in Schedchie'));
   else {
-    if (p.private) marque(T('Private trial')); dire(age(p.at)); pied.lastChild.title = dateDe(new Date(p.at));
+    if (p.private) marque(T('Private trial')); else if (p.views != null) { marque(vues(p.views)); b.firstChild.lastChild.title = releve(c, p.account_id); } dire(age(p.at)); pied.lastChild.title = dateDe(new Date(p.at));
     if (p.url) { plus.append(geste(T('Open'), () => invoke('ouvrir_lien', { url: p.url }).catch(e => annonce(enClair(e))))); const l = geste(T('Copy link'), () => copier(p.url, T('Link copied'))); plus.append(l); } else dire(T(p.no_link ? 'Copy its link from TikTok' : 'Link on its way'));
     if (p.by_hand) plus.append(geste(T('Remove this link'), () => retirer(c, p, true))); if (!x.gone && c.id) lien();
   }
@@ -93,6 +96,8 @@ function poserBande(c, b) {
     const ici = c.rhythms[b.compte], choix = [...new Set([0, 60, 120, 180, 240, 360, ici])].sort((x, y) => x - y), m = el('select', 'mode', choix.map(n => `<option value="${n}"${n === (v?.moves ? v.minutes : ici) ? ' selected' : ''}>${net(rythme(n))}</option>`).join(''));
     m.setAttribute('aria-label', T('Rhythm of {name}', { name: b.nom || RESEAUX[b.reseau] })); m.dataset.geste = 'rythme'; m.disabled = !!c.paused || b.posts.some(({ p }) => agites.has(p.key)); m.onchange = () => changerRythme(c, b, +m.value); h.append(m);
   }
+  const lues = b.posts.filter(({ p }) => p.views != null && !p.private), total = lues.reduce((n, { p }) => n + p.views, 0);
+  if (lues.length) { const t = el('span', 'total', net(vues(total))); t.title = [T('Total of this campaign on this account'), releve(c, b.compte)].filter(Boolean).join(' · '); h.append(t); }
   if (v) h.after(v.lien ? v.forme ??= coller(c, v.lien) : proposer(c, b, v.moves, v.minutes));
   const par = (f, sens = 1) => b.posts.filter(({ p }) => f(p)).sort((x, y) => sens * (new Date(x.p.at) - new Date(y.p.at)));
   for (const [nom, l, cls] of [[T('To check'), par(p => ['failed', 'missing', 'sending'].includes(p.state))], [T('Next'), par(p => p.state === 'scheduled' && !p.held)], [T('In reserve'), par(p => p.state === 'scheduled' && p.held).sort((x, y) => x.x.file.localeCompare(y.x.file))], [T('Online'), par(p => p.state === 'published', -1), 'reste']]) if (l.length) r.append(lot(nom, `${b.cle} ${nom}`, cartes(l), cls));
@@ -160,3 +165,18 @@ function battre() {
   for (const t of l) { const s = Math.ceil((new Date(t.dataset.at) - Date.now()) / 1000); t.textContent = T('In {time}', { time: temps(Math.max(0, s)) }); refaire ||= s <= 0 || s * 1000 <= SANS_RETOUR && !!t.parentNode.querySelector('.go'); }
   if (refaire) poserCampagnes(); else pouls = setTimeout(battre, 1000);
 }
+/* ---------- Vues ---------- */
+/* Une demande par compte toutes les 10 minutes, seulement quand une campagne est à l'écran. Le moteur tient ce compte, la page ne fait que passer. */
+const prochainReleve = new Map(); let releveEnCours = false;
+const enVue = async () => !document.hidden && await ecran.isVisible() && !await ecran.isMinimized(); // Une fenêtre réduite se croit encore visible.
+async function releverVues() {
+  const c = ouverte && CAMPAGNES.find(x => x.name === ouverte); if (!c?.id || releveEnCours || etat.vue !== 'campagnes' || Date.now() < (prochainReleve.get(c.id) || 0)) return;
+  if (!c.clips.some(x => x.posts.some(p => p.state === 'published' && p.account_id))) return;
+  releveEnCours = true; let r = {};
+  try {
+    if (!await enVue()) return;
+    const number = await moteur({ demande: 'views', campaign: c.id }); while (!(r = await moteur({ demande: 'steered', number })).over) await new Promise(ok => setTimeout(ok, 500));
+    prochainReleve.set(c.id, Date.now() + (r.next || 600) * 1000); await lireCampagnes();
+  } catch { prochainReleve.set(c.id, Date.now() + 600000); } finally { releveEnCours = false; }
+}
+setInterval(releverVues, 15000); addEventListener('focus', releverVues); document.addEventListener('visibilitychange', releverVues);

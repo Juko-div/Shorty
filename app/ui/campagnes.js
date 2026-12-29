@@ -29,7 +29,7 @@ function ligneCampagne(c) {
   b.onclick = () => ouvrirCampagne(c.name); return b;
 }
 function ouvrirCampagne(nom) {
-  ouverte = nom; volets = {}; heureOuverte = null; poserCampagnes(); $('#v-campagnes').scrollTop = 0; $('#campagnes-retour').focus({ preventScroll: true });
+  ouverte = nom; volets = {}; heureOuverte = null; poserCampagnes(); $('#v-campagnes').scrollTop = 0; $('#campagnes-retour').focus({ preventScroll: true }); releverVues();
   if (!calme) gsap.fromTo('#registre>*', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .28, stagger: .02, ease: 'power2.out', clearProps: 'opacity,transform' });
 }
 function poserCampagnes() {

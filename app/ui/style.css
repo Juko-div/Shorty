@@ -213,6 +213,7 @@ main.survol::after{content:"";position:absolute;inset:10px;border:2px dashed var
 /* La page d'une campagne : une bande par compte, des files de clips debout. */
 .bande-k{border-top:1px solid var(--trait);padding:20px 0 24px}.bande-k>header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:16px}
 .bande-k h2{font-size:24px;font-weight:500;letter-spacing:-.025em;line-height:1.2}.bande-k h2 i{font-style:normal;color:var(--doux);margin-left:9px}
+.total{margin-left:auto;font-size:18px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .mode{appearance:none;font:inherit;font-size:14px;letter-spacing:inherit;color:inherit;cursor:pointer;border:0;border-radius:99px;padding:5px 32px 5px 14px;background:var(--haut) none right/5px 5px no-repeat;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 17px top 13px,right 13px top 13px}.mode option{background:var(--haut);color:var(--encre)}.mode:disabled{opacity:.6;cursor:default}
 .lots{display:flex;gap:22px 24px}.lot{flex:none;max-width:min(408px,46%);min-width:0}.lot.reste,.lot:only-child{flex:1 1 0;max-width:none}.lot+.lot{border-left:1px solid var(--trait);padding-left:24px}.lot+.lot:not(.reste){max-width:min(432px,46%)}
 .lots:has(.grand){flex-wrap:wrap}.lots:has(.grand) .lot{flex:1 1 100%;max-width:none;border:0;padding:0}.grand .file{flex-wrap:wrap}

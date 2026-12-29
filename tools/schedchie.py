@@ -160,10 +160,15 @@ def video_link(url):
     return None
 
 
-def account_links(account, days):
-    """The same as live_links for one account. Schedchie reads the account at once, then repeats its answer for 5 minutes."""
+def account_posts(account, days):
+    """The posts of one account with their link and their figures. Schedchie reads the account at once, then repeats its answer for 5 minutes."""
     found = bare(call("get-account-analytics", "--account-id", account, "--days", str(days), timeout=120))
-    return {item["postId"]: (item.get("url"), item.get("publishedAt")) for item in _list(found.get("posts")) if item.get("postId")}
+    return [item for item in _list((found or {}).get("posts")) if isinstance(item, dict)]
+
+
+def account_links(account, days):
+    """The same as live_links for one account."""
+    return {item["postId"]: (item.get("url"), item.get("publishedAt")) for item in account_posts(account, days) if item.get("postId")}
 
 
 def live_links(start):
