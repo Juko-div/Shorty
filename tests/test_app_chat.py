@@ -132,8 +132,15 @@ class ChatRightsTests(unittest.TestCase):
         self.assertIn("sans profil de campagne. En pause : 1.", self.decide([["", stopped]], "rediger(c, [], d)")[0])
 
     def test_the_person_reads_what_a_publishing_command_does(self):
-        asked = [["    def test_the_assistant_sends_nothing_before ./.venv/Scripts/python.exe -B shorty.py " + words, None] for words in ("publish check plan.json", "publish send plan.json --approved a1")]
-        self.assertEqual(self.decide(asked, "direCommande(c)"), ["Checks the calendar, sends nothing", "Schedules the posts of this calendar"])
+        start = "./.venv/Scripts/python.exe -B shorty.py "
+        said = lambda *commands: self.decide([[command, None] for command in commands], "direCommande(c)")
+        self.assertEqual(said(start + "publish check plan.json", "& " + start + "publish send plan.json --approved a1"), ["Checks the calendar, sends nothing", "Schedules the posts of this calendar"])
+        # Only the first words after the real shorty.py count: a sending command never reads « sends nothing ».
+        self.assertEqual(said(start + 'publish send plan.json --approved "shorty.py publish check"', start + "publish send shorty.py publish check"), ["Schedules the posts of this calendar"] * 2)
+        self.assertEqual(said(start + "publish checkout plan.json", start + "--x publish check"), ["Uses Shorty"] * 2)
+        others = ("./.venv/Scripts/python.exe -B other.py shorty.py publish check", "python other.py shorty.py publish check", "D:/x/.venv/Scripts/python.exe -B shorty.py publish check",
+                  start + "publish check plan.json; python other.py", start + "publish check $(other)", start + "publish check a\nother")
+        self.assertEqual(said(*others), ["Runs a command"] * len(others))
 
     def test_the_assistant_sends_nothing_before_a_yes_to_the_calendar(self):
         rules = (ROOT / "app/src-tauri/src/consigne.md").read_text(encoding="utf-8")

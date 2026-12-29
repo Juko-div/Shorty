@@ -3,20 +3,23 @@
 window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
 /* Une commande de Shorty dite en mots simples. */
-const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check/, T('Checks the calendar, sends nothing')], [/^publish send/, T('Schedules the posts of this calendar')], [/^publish links/, T('Reads the links of the posts')]];
+const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check(\s|$)/, T('Checks the calendar, sends nothing')], [/^publish send(\s|$)/, T('Schedules the posts of this calendar')], [/^publish links(\s|$)/, T('Reads the links of the posts')]];
 const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 /* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
    ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
 const SHELL_CONNU = /^"?c:\\+(?:program files\\+powershell\\+7\\+pwsh|windows\\+system32\\+windowspowershell\\+v1\.0\\+powershell)\.exe"?(?: -NoProfile)? -Command (['"])((?:(?!\1)[^])*)\1$/i;
 window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return m ? m[2] : String(c); };
-window.direCommande = c => { const m = sansShell(c).trim().match(/^[^;&|<>`$(){}\r\n]*shorty\.py["']?\s+([^;&|<>`$(){}\r\n]+)$/); return m ? (GESTES.find(([r]) => r.test(m[1])) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
+/* Une seule commande de Shorty, écrite en entier et sans rien accroché derrière. Rend ce qui suit « shorty.py », ou rien. Le libellé et l'accord se fient à la même lecture. */
+const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const suiteShorty = c => {
+  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +([^\s;&|<>`$(){}]+(?: [^;&|<>`$(){}\r\n]*)?)$/i);
+  return m && ['', '.', plat(SHORTY.maison)].includes(plat(m[2])) ? m[3].trim() : null;
+};
+window.direCommande = c => { const s = suiteShorty(c); return s ? (GESTES.find(([r]) => r.test(s)) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
 /* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, « publish », qui sert à publier, « rewards », qui ouvre le compte Content Rewards, et tout mot absent d'ici se demandent. */
 const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list podcast-studio prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
-/* Une seule commande de Shorty, sans rien accroché derrière. */
 window.commandeShorty = (c, dossier) => {
-  const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), chez = plat(SHORTY.maison);
-  const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +([^\s;&|<>`$(){}]+)(?: [^;&|<>`$(){}\r\n]*)?$/i);
-  return !!m && PERMISES.includes(m[3]) && plat(dossier) === chez && ['', '.', chez].includes(plat(m[2]));
+  const s = suiteShorty(c); return !!s && PERMISES.includes(s.split(/\s/)[0]) && plat(dossier) === plat(SHORTY.maison);
 };
 const direOutil = (o, e) => ({ Bash: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || T('Runs a command'), PowerShell: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || T('Runs a command'), Read: () => T('Reads {name}', { name: nomFichier(e.file_path) }), Write: () => T('Writes {name}', { name: nomFichier(e.file_path) }), Edit: () => T('Changes {name}', { name: nomFichier(e.file_path) }), Glob: () => T('Looks for a file'), Grep: () => T('Searches the files'), WebFetch: () => T('Reads a web page'), WebSearch: () => T('Searches the web'), Task: () => e.description || T('Hands over part of the work'), Agent: () => e.description || T('Hands over part of the work'), Skill: () => T('Opens a guide') }[o] || (() => o))();
 const detailOutil = e => e.command || e.file_path || e.url || e.query || e.pattern || e.description || JSON.stringify(e);
