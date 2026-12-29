@@ -96,7 +96,7 @@ Chaque étape finit par un commit local.
 - [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
 - [ ] L'utilisateur regarde la page et dit ce qu'il garde.
 - [x] Relecture par un agent sans contexte.
-- [x] `scripts/check.py full` réussit. Fait sur `ff7833f`, dossier propre, le 29 décembre 2026.
+- [x] `scripts/check.py full` réussit. Fait sur `ff7833f`, puis sur `0e329dd` après l'étape 5, dossier propre, le 29 décembre 2026.
 
 ## Résultats
 
