@@ -76,6 +76,7 @@ Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de C
 | 4 | Les vues |
 | 5 | Les retours de l'utilisateur sur la page, demandés le 29 décembre 2026 |
 | 6 | Son deuxième retour : flèche, ordre, mots et contraste, demandé le même jour |
+| 7 | Un seul bouton « Publier », qui demande maintenant ou à quelle date, demandé le même jour |
 
 Chaque étape finit par un commit local.
 
@@ -93,7 +94,7 @@ Chaque étape finit par un commit local.
 - [x] Un post en réserve ne change pas l'heure des posts suivants du même compte.
 - [x] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
 - [x] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
-- [ ] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien.
+- [x] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien. Clip 18, le 29 décembre 2026.
 - [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
 - [ ] L'utilisateur regarde la page et dit ce qu'il garde.
 - [x] Relecture par un agent sans contexte.
@@ -248,3 +249,15 @@ Le bouton « En réserve » devient « Retirer l'heure ». Dans le code et cette
 | Vrai registre, lecture seule | Instagram en tête (11 h), puis YouTube (5 h) |
 
 L'essai des vues a échoué une fois sur la fenêtre réduite puis rouverte : la page n'affichait plus la campagne. Il est passé aux quatre autres passages sur cette étape. Cause non prouvée.
+
+### Première vraie publication depuis la page, 29 décembre 2026
+
+L'utilisateur a cliqué sur « Publier » pour le clip 18, sur YouTube. Départ prévu à 16:02:55 GMT. Shorty avait le lien à 16:03:56 : `https://www.youtube.com/watch?v=7H1mEt9awNI`. Schedchie, relu ensuite, confirme la publication. Un essai.
+
+### Étape 7 · Un seul bouton, 29 décembre 2026
+
+« Publier » ouvre le choix sous le clip : « Publier maintenant », ou un jour et une heure puis « Programmer ». Un clip programmé a « Modifier », avec le même choix et « Retirer l'heure ». Un clip en échec a « Republier ». Le menu au survol a disparu.
+
+Un double clic sur « Publier » ne fait rien partir : « Publier maintenant » ne répond qu'après 0,4 s.
+
+Vérifié dans l'application compilée, avec une copie des données et un faux Schedchie : 58 essais refaits, 23, 17, 11 et 7. Le style du menu retiré touchait aussi le bouton « + » de la page Sons : il est à sa place, relu à l'écran.
