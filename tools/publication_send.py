@@ -41,8 +41,17 @@ def _write(folder, change):
 def keep(folder, entry):
     def change(posts):
         known = [post.get("key") for post in posts]
-        return [entry if post.get("key") == entry["key"] else post for post in posts] + ([] if entry["key"] in known else [entry])
+        return [{**entry, **_submitted(post)} if post.get("key") == entry["key"] else post for post in posts] + ([] if entry["key"] in known else [entry])
     _write(folder, change)
+
+
+def _submitted(post):
+    """The registry knows best: `entry` may have been read before the post was submitted to Content Rewards."""
+    return {"submission": post["submission"]} if "submission" in post else {}
+
+
+def keep_submission(folder, key, submission):
+    _write(folder, lambda posts: [{**post, "submission": submission} if post.get("key") == key else post for post in posts])
 
 
 def _forget(folder, entry):
@@ -186,6 +195,7 @@ def follow(entry):
     post = schedchie.get_post(entry["number"])
     if post is None:
         return {**entry, "state": "cancelled" if moment(entry["at"]) > now() else "missing"}
+    entry = {name: value for name, value in entry.items() if name != "error"}  # A post started again may have repaired it.
     changes, results = {}, post.get("publishResults") or []
     if post.get("scheduledTime"):
         changes["at"] = post["scheduledTime"]  # It may have been moved in Schedchie.

@@ -20,6 +20,7 @@ SECRETS = ("access-secret", "refresh-secret", "code-secret")
 
 class FalseRewards:
     def __init__(self):
+        self.submissions, self.answers, self.scope, self.renewed = {}, [], None, 0  # `answers`: what happens to the next submissions.
         self.campaigns = [{"id": f"cmp_{number}", "name": f"Campaign {number}", "status": "active", "platforms": [{"platform": "instagram"}]} for number in range(3)]
         self.asked, self.revoked, self.browser = [], [], {}
         self.tool_error = self.down = self.stay = self.strange = None
@@ -34,10 +35,15 @@ class FalseRewards:
             self.client = json.loads(request.content)
             return httpx.Response(201, json={"client_id": "client1"})
         form = {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
+        if path == "/oauth2/token" and form["grant_type"] == "refresh_token":
+            good = form["refresh_token"] == ("refresh-secret" if not self.renewed else f"refresh-secret-{self.renewed}")
+            self.renewed += 1
+            return httpx.Response(200, json={"access_token": "access-secret", "refresh_token": f"refresh-secret-{self.renewed}"}) if good else \
+                httpx.Response(400, json={"error": "invalid_grant", "error_description": "Already used."})
         if path == "/oauth2/token":
             challenge = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).rstrip(b"=").decode()
             good = form["code"] == "code-secret" and challenge == self.page["code_challenge"] and form["redirect_uri"] == self.page["redirect_uri"]
-            return httpx.Response(200, json={"access_token": "access-secret", "refresh_token": "refresh-secret", "scope": "campaigns:read"}) if good else \
+            return httpx.Response(200, json={"access_token": "access-secret", "refresh_token": "refresh-secret", "scope": self.scope or self.page["scope"]}) if good else \
                 httpx.Response(400, json={"error": "invalid_grant", "error_description": "The code_verifier doesn't match."})
         if path == "/oauth2/revoke":
             self.revoked.append(form["token"])
@@ -50,7 +56,7 @@ class FalseRewards:
         body = json.loads(request.content)
         if request.headers.get("authorization") != "Bearer access-secret":
             return httpx.Response(401, json={"code": "invalid_token", "detail": "No."})
-        assert request.headers["mcp-name"] == body["params"]["name"] == "list_my_campaigns"
+        assert request.headers["mcp-name"] == body["params"]["name"]
         assert request.headers["mcp-method"] == body["method"] == "tools/call"
         assert body["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] == request.headers["mcp-protocol-version"]
         if self.tool_error:
@@ -58,11 +64,27 @@ class FalseRewards:
         if self.strange:
             return httpx.Response(200, json={"result": {"structuredContent": self.strange}})
         arguments = body["params"]["arguments"]
+        if body["params"]["name"] == "create_my_submission":
+            assert request.url.path == "/mcp" and set(arguments) == {"campaign", "url", "idempotency_key", "intent"}
+            return self.create(arguments)
         assert arguments["intent"] and arguments["limit"] <= 25
         start = int(arguments.get("cursor", 0))
         more = start + 2 < len(self.campaigns)
         return httpx.Response(200, json={"result": {"structuredContent": {
             "object": "list", "data": self.campaigns[start:start + 2], "has_more": more, "next_cursor": str(start + 2) if more else None}}})
+
+    def create(self, arguments):
+        """The same key gives the same submission. Another one for the same post is a conflict."""
+        answer = self.answers.pop(0) if self.answers else None
+        if isinstance(answer, dict):
+            return httpx.Response(200, json={"result": {"isError": True, "content": [{"type": "text", "text": json.dumps(answer)}]}})
+        key, url = arguments["idempotency_key"], arguments["url"]
+        if key not in self.submissions and url in [item["url"] for item in self.submissions.values()]:
+            return httpx.Response(200, json={"result": {"isError": True, "content": [{"type": "text", "text": json.dumps({"code": "conflict", "detail": "Already submitted."})}]}})
+        done = self.submissions.setdefault(key, {"id": f"sub_{len(self.submissions) + 1}", "url": url, "campaign": arguments["campaign"]})
+        if answer:  # The submission went through, and its answer is lost.
+            raise answer
+        return httpx.Response(200, json={"result": {"structuredContent": {"object": "submission", "id": done["id"], "status": "pending"}}})
 
     def open(self, address):
         """The person signs in, and the browser comes back to Shorty."""
@@ -116,9 +138,13 @@ class ContentRewardsTests(unittest.TestCase):
         self.assertEqual(self.rewards.client["redirect_uris"], [self.rewards.page["redirect_uri"]])
 
     def test_refuses_any_other_action(self):
-        with content_rewards._client() as client, self.assertRaises(ValueError):
-            content_rewards.call(client, {"access_token": "access-secret"}, "create_my_submission")
-        self.assertEqual(self.rewards.asked, [])
+        self.assertEqual(content_rewards.ACTIONS, ("list_my_campaigns", "create_my_submission"))
+        with content_rewards.connection() as client, content_rewards.Access(client, content_rewards.SUBMIT, lambda text: None) as access:
+            before = list(self.rewards.asked)
+            for action in ("approve_submission", "fund_campaign", "get_my_balance"):
+                with self.assertRaises(ValueError):
+                    access.call(action, "")
+            self.assertEqual(self.rewards.asked, before)
 
     def test_a_refusal_on_the_page_stops_the_trial(self):
         self.rewards.browser = {"code": None, "error": "access_denied"}

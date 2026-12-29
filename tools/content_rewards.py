@@ -1,6 +1,6 @@
 """The only place that talks to Content Rewards, through its official connection. The person signs in there: Shorty never sees a password.
 
-For now it only reads: the address below serves no action that changes anything, and what is received is given back at the end.
+Reading and submitting use two addresses: the first one serves no action that changes anything. Nothing received is kept on the disk.
 """
 import base64
 import hashlib
@@ -9,18 +9,20 @@ import secrets
 import threading
 import time
 import webbrowser
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 
 SIGN_IN = "https://id.contentrewards.com"
-SERVER = "https://mcp.contentrewards.com/mcp/readonly"
-SCOPE = "campaigns:read"
-ACTIONS = ("list_my_campaigns",)  # Nothing else is ever asked.
+READ = ("https://mcp.contentrewards.com/mcp/readonly", "campaigns:read")
+SUBMIT = ("https://mcp.contentrewards.com/mcp", "campaigns:read submissions:read my_submissions:write")
+ACTIONS = ("list_my_campaigns", "create_my_submission")  # Nothing else is ever asked.
 VERSION = "2026-07-28"
 PATIENCE = 300  # Seconds left to the person to sign in.
 PAGES = 40
+FRESH = 480  # An access token lasts 600 seconds.
 
 
 class RewardsError(RuntimeError):
@@ -43,7 +45,7 @@ def _answer(response, doing):
     if response.is_success and body:
         return body
     error = body.get("error")
-    code = body.get("code") or (error if isinstance(error, str) else None) or f"http_{response.status_code}"
+    code = body.get("code") or (error if isinstance(error, str) else None) or ("unreadable" if response.is_success else f"http_{response.status_code}")
     detail = body.get("detail") or body.get("error_description") or (error.get("message") if isinstance(error, dict) else None) or "réponse illisible"
     raise RewardsError(str(code), f"Content Rewards a refusé {doing} : {detail}")
 
@@ -74,12 +76,12 @@ class _Door(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def sign_in(client, say=print):
+def _sign_in(client, server, scope, say):
     """Open the page of Content Rewards, wait for the person, and return (client id, tokens)."""
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     with _Door(("127.0.0.1", 0), _Return) as door:
         door.state, door.answer, door.back = state, {}, threading.Event()
-        threading.Thread(target=door.serve_forever, daemon=True).start()
+        threading.Thread(target=door.serve_forever, args=(0.05,), daemon=True).start()
         try:
             back = f"http://127.0.0.1:{door.server_address[1]}/callback"
             number = _answer(client.post(f"{SIGN_IN}/oauth2/register", json={
@@ -89,8 +91,8 @@ def sign_in(client, say=print):
                 raise RewardsError("unreadable", "Content Rewards n'a pas confirmé la demande de connexion")
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
             page = f"{SIGN_IN}/oauth2/authorize?" + urlencode({
-                "response_type": "code", "client_id": number, "redirect_uri": back, "scope": SCOPE, "state": state,
-                "code_challenge": challenge, "code_challenge_method": "S256", "resource": SERVER})
+                "response_type": "code", "client_id": number, "redirect_uri": back, "scope": scope, "state": state,
+                "code_challenge": challenge, "code_challenge_method": "S256", "resource": server})
             say("La page de Content Rewards s'ouvre dans ton navigateur. Si elle ne s'ouvre pas, copie cette adresse :\n" + page)
             webbrowser.open(page)
             end = time.monotonic() + PATIENCE
@@ -112,66 +114,98 @@ def sign_in(client, say=print):
     return number, tokens
 
 
-def sign_out(client, number, tokens):
-    """Give the lasting authorization back. True when Content Rewards confirmed it.
+class Access:
+    """What the person allowed, from their sign-in to the end of the `with` block, where it is given back."""
 
-    The access token cannot be given back (`unsupported_token_type`): it stops by itself after 10 minutes.
-    """
-    if not tokens.get("refresh_token"):
-        return True
+    def __init__(self, client, purpose, say=print):
+        self.client, self.say, (self.server, scope) = client, say, purpose
+        self.number, self.tokens = _sign_in(client, self.server, scope, say)
+        self.born, self.out = time.monotonic(), False
+        missing = set(scope.split()) - set(str(self.tokens.get("scope", scope)).split())
+        if missing:
+            self.close()
+            raise RewardsError("insufficient_scope", "Il manque un droit. Relance la commande et choisis « Read and write » sur la page de Content Rewards.")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        """Give the lasting authorization back. `out` is True when Content Rewards confirmed it.
+
+        The access token cannot be given back (`unsupported_token_type`): it stops by itself after 10 minutes.
+        """
+        token = self.tokens.get("refresh_token")
+        try:
+            self.out = not token or self.client.post(f"{SIGN_IN}/oauth2/revoke", data={
+                "token": token, "token_type_hint": "refresh_token", "client_id": self.number}).is_success
+        except httpx.HTTPError:
+            self.out = False
+        if not self.out:
+            self.say("Attention : la déconnexion n'est pas confirmée. Coupe l'accès sur Content Rewards : Settings, Profile, Connected apps.")
+
+    def _renew(self):
+        """Each lasting authorization is used once, and replaced by a new one."""
+        found = _answer(self.client.post(f"{SIGN_IN}/oauth2/token", data={
+            "grant_type": "refresh_token", "refresh_token": self.tokens.get("refresh_token", ""), "client_id": self.number}), "de garder la connexion")
+        self.tokens, self.born = {**self.tokens, **found}, time.monotonic()
+
+    def call(self, action, doing, **arguments):
+        """The data of one action."""
+        if action not in ACTIONS:
+            raise ValueError(f"Shorty n'appelle pas {action}")
+        if time.monotonic() - self.born > FRESH:
+            self._renew()
+        response = self.client.post(self.server, timeout=120, headers={
+            "Authorization": f"Bearer {self.tokens['access_token']}", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": VERSION,
+            "Mcp-Method": "tools/call", "Mcp-Name": action}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": action, "arguments": arguments, "_meta": {
+                "io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}}})
+        result = _answer(response, doing).get("result")
+        if isinstance(result, dict) and isinstance(result.get("structuredContent"), dict) and not result.get("isError"):
+            return result["structuredContent"]
+        try:
+            error = json.loads(result["content"][0]["text"])
+            code, detail = str(error["code"]), error.get("detail")
+        except (KeyError, IndexError, TypeError, ValueError):
+            code, detail = "unreadable", "réponse illisible"
+        raise RewardsError(code, f"Content Rewards a refusé {doing} : {detail}")
+
+    def campaigns(self):
+        """Every campaign the person joined that applications may see."""
+        found, cursor = [], None
+        for _ in range(PAGES):
+            page = self.call("list_my_campaigns", "la lecture", limit=25, intent="Show the person the campaigns they joined.", **({"cursor": cursor} if cursor else {}))
+            if not isinstance(page.get("data"), list):
+                raise RewardsError("unreadable", "La liste des campagnes est illisible")
+            found += page["data"]
+            cursor = page.get("next_cursor")
+            if not page.get("has_more") or not cursor:
+                return found
+            time.sleep(0.2)
+        raise RewardsError("too_many", "La liste des campagnes ne se termine pas")
+
+    def submit(self, campaign, url, key):
+        """Submit one post as the person. The same key never submits twice."""
+        return self.call("create_my_submission", "la soumission", campaign=campaign, url=url, idempotency_key=key,
+                         intent="Submit a post that the person published for this campaign.")
+
+
+@contextmanager
+def connection():
+    """A client whose network failures are told in plain words."""
     try:
-        return client.post(f"{SIGN_IN}/oauth2/revoke", data={"token": tokens["refresh_token"], "token_type_hint": "refresh_token", "client_id": number}).is_success
-    except httpx.HTTPError:
-        return False
-
-
-def call(client, tokens, action, **arguments):
-    """The data of one action."""
-    if action not in ACTIONS:
-        raise ValueError(f"Shorty n'appelle pas {action}")
-    response = client.post(SERVER, headers={
-        "Authorization": f"Bearer {tokens['access_token']}", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": VERSION,
-        "Mcp-Method": "tools/call", "Mcp-Name": action}, json={
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": action, "arguments": arguments, "_meta": {
-            "io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}}})
-    result = _answer(response, "la lecture").get("result")
-    if isinstance(result, dict) and isinstance(result.get("structuredContent"), dict) and not result.get("isError"):
-        return result["structuredContent"]
-    try:
-        error = json.loads(result["content"][0]["text"])
-        code, detail = str(error["code"]), error.get("detail")
-    except (KeyError, IndexError, TypeError, ValueError):
-        code, detail = "unreadable", "réponse illisible"
-    raise RewardsError(code, f"Content Rewards a refusé la lecture : {detail}")
-
-
-def my_campaigns(client, tokens):
-    """Every campaign the person joined that applications may see."""
-    found, cursor = [], None
-    for _ in range(PAGES):
-        page = call(client, tokens, "list_my_campaigns", limit=25, intent="Show the person the campaigns they joined.", **({"cursor": cursor} if cursor else {}))
-        if not isinstance(page.get("data"), list):
-            raise RewardsError("unreadable", "La liste des campagnes est illisible")
-        found += page["data"]
-        cursor = page.get("next_cursor")
-        if not page.get("has_more") or not cursor:
-            return found
-        time.sleep(0.2)
-    raise RewardsError("too_many", "La liste des campagnes ne se termine pas")
+        with _client() as client:
+            yield client
+    except httpx.HTTPError as error:
+        raise RewardsError("network", f"Content Rewards ne répond pas ({type(error).__name__}). Vérifie la connexion, puis relance.") from None
 
 
 def trial(say=print):
     """Sign in, list the campaigns, sign out. Nothing is submitted and nothing is kept: (campaigns, signed out)."""
-    try:
-        with _client() as client:
-            number, tokens = sign_in(client, say)
-            out = False
-            try:
-                found = my_campaigns(client, tokens)
-            finally:
-                out = sign_out(client, number, tokens)
-                if not out:
-                    say("Attention : la déconnexion n'est pas confirmée. Coupe l'accès sur Content Rewards : Settings, Profile, Connected apps.")
-            return found, out
-    except httpx.HTTPError as error:
-        raise RewardsError("network", f"Content Rewards ne répond pas ({type(error).__name__}). Vérifie la connexion, puis relance.") from None
+    with connection() as client:
+        with Access(client, READ, say) as access:
+            found = access.campaigns()
+        return found, access.out

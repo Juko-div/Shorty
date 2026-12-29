@@ -324,4 +324,6 @@ Demandé par l'utilisateur pour les prochaines campagnes : « dès que je te sou
 | 03 Instagram | 17:00:00 | 17:03:31 |
 | 04 Instagram | 19:00:00 | Échec : Instagram a demandé une vérification de sécurité du compte. Le post est parti ensuite dans Schedchie, vers 20:11 |
 
-**Défaut à corriger** : l'application ne regarde plus un post en échec. Relancé dans Schedchie, le clip 04 est resté « en échec » et son lien n'a pas été annoncé. `publish links` l'a retrouvé à la main, plus d'une heure après.
+**Défaut corrigé le 29 décembre 2026** : l'application ne regardait plus un post en échec. Relancé dans Schedchie, le clip 04 est resté « en échec » et son lien n'a pas été annoncé. Maintenant, elle redemande un post en échec toutes les 4 minutes pendant 2 heures, puis de moins en moins. Un second échec est annoncé aussi. Vérifié par 3 tests avec un faux Schedchie, **pas encore sur un vrai post relancé**.
+
+**La nuit** : le PC était en veille de 22:21 à 06:40, d'après le journal de Windows. Les 8 posts de 23:00 à 05:00 sont bien partis, mais leurs liens n'ont été relevés qu'à 06:49.

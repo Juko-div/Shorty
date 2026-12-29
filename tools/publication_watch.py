@@ -13,11 +13,13 @@ from pathlib import Path
 
 from tools import app_campaigns, publication_send
 from tools.publication import PlanError, moment, read_registry
+from tools.publication_pace import utc
 from tools.schedchie import SchedchieError
 
 HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
 STEPS = (60, 120, 210, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 86400, 172800)  # Seconds after the hour of the post, then it is over.
 CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has read an account.
+REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for this long: the user may start it again in Schedchie.
 LATE = 300  # The user wants the link within five minutes, or to know why.
 
 
@@ -27,8 +29,14 @@ def _seconds(entry, name):
 
 def due(entry):
     """When to ask about a post, or None when nothing more is expected."""
-    if entry.get("by_hand") or not entry.get("number") or entry.get("no_link") or entry["state"] not in ("scheduled", "published") or entry.get("url"):
+    if entry.get("by_hand") or not entry.get("number") or entry.get("no_link") or entry["state"] not in ("scheduled", "published", "failed") or entry.get("url"):
         return None
+    if entry["state"] == "failed":
+        asked = moment(entry.get("asked_at") or entry["at"])
+        known = moment(entry.get("failed_at") or utc(asked))
+        if asked < known + timedelta(seconds=REPAIR):
+            return asked + timedelta(seconds=AGAIN)
+        return next((date for step in STEPS if (date := known + timedelta(seconds=step)) > asked), None)
     asked = _seconds(entry, "asked_at") if entry.get("asked_at") else 0
     step = next((step for step in STEPS if step > asked), None)
     if step is None:
@@ -76,11 +84,15 @@ def _ask(entries, now):
                 break
             continue
         if follow["state"] == "published" and entry["state"] != "published":
-            follow["online_at"] = publication_send.utc(now)
-        asked.append({**follow, "asked_at": publication_send.utc(now)})
+            follow["online_at"] = utc(now)
+        if entry["state"] == "failed" and (follow["state"], follow["at"]) != ("failed", entry["at"]):  # Started again: all is news.
+            follow = {**follow, "failed_at": None, "told": []}
+        if follow["state"] == "failed" and not follow.get("failed_at"):
+            follow["failed_at"] = utc(now)
+        asked.append({**follow, "asked_at": utc(now)})
     try:
         for entry in publication_send.add_live_links(asked):
-            entry["read_at"] = publication_send.utc(now)
+            entry["read_at"] = utc(now)
     except SchedchieError as error:
         errors.append(error.code)
     return asked, errors

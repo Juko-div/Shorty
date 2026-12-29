@@ -107,6 +107,48 @@ class WatchTests(SendCase):
         self.assertEqual(self.follow("instagram", 3600), [(60, "failed")])
         self.assertEqual(self.look()["news"], [])
 
+    def refused(self, minutes, **changes):
+        """The post was refused at its hour. Look every time it is asked during `minutes`, and return the news."""
+        self.post("instagram").update(processingStatus="failed", failureCount=1, publishResults=[{"success": False, "error": "locked"}], **changes)
+        return self.follow("instagram", minutes * 60)
+
+    def sent_again(self, at):
+        """The user starts it again in Schedchie, which gives it a new hour."""
+        self.post("instagram").update(scheduledTime=publication_send.utc(at), failureCount=0)
+        self.schedchie.publish(self.numbers["instagram"])
+        self.schedchie.live[self.numbers["instagram"]] = REEL
+
+    def test_a_failed_post_sent_again_brings_its_link_within_five_minutes(self):
+        """Seen on 28 December 2026: Instagram locked the account at 19:00, the post went out at 20:10 and nobody was told."""
+        self.only("instagram")
+        self.assertEqual(self.refused(70), [(60, "failed")])
+        again = self.schedchie.now
+        self.sent_again(again)
+        found = None
+        while found is None and self.schedchie.now - again < timedelta(minutes=10):
+            answer = self.look()
+            found = next((item["kind"] for item in answer["news"]), None)
+            if found is None:
+                self.schedchie.now += timedelta(seconds=max(5, answer["next"]))
+        self.assertEqual(found, "link")
+        self.assertLessEqual((self.schedchie.now - again).total_seconds(), 300)
+        entry, = self.registry()
+        self.assertEqual((entry["state"], entry["url"], entry.get("error")), ("published", REEL, None))
+
+    def test_a_second_failure_is_told_too(self):
+        self.only("instagram")
+        self.refused(10)
+        self.post("instagram").update(scheduledTime=publication_send.utc(self.schedchie.now))
+        self.schedchie.now += timedelta(seconds=250)
+        self.assertEqual([item["kind"] for item in self.look()["news"]], ["failed"])
+        self.assertEqual(self.look()["news"], [])
+
+    def test_a_failure_nobody_repairs_asks_little_then_stops(self):
+        self.only("instagram")
+        self.assertEqual(self.refused(10 * 24 * 60), [(60, "failed")])
+        self.assertLessEqual(len(self.schedchie.calls), 45)
+        self.assertIsNone(self.look()["next"])
+
     def test_what_happened_while_the_application_was_closed_is_told_at_once(self):
         for number in self.numbers.values():
             self.schedchie.publish(number, videoId="3hRCwod_Axw")

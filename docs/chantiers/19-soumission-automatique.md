@@ -66,6 +66,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 ## Limites
 
 - Le PC doit être allumé et connecté, avec Shorty ouvert, même en arrière-plan, dans les 30 minutes qui suivent chaque post.
+- **La nuit** : la grille américaine poste jusqu'à 05:00 GMT. Dans la nuit du 28 au 29 décembre 2026, le PC en veille a fait passer le délai de 8 posts sur 8. Sans solution, le mode automatique perdrait ces posts. À décider avec l'utilisateur avant l'étape 3.
 - TikTok ne donne pas toujours le lien : ces posts restent à soumettre à la main.
 - Les campagnes qui demandent un brouillon avant publication ne sont pas prises en charge.
 
@@ -104,3 +105,15 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - **Essai réel réussi** : l'utilisateur s'est connecté lui-même. Shorty a listé 80 campagnes, dont « CAYLUS GTA 6 » (`cmp_7qsjqtx4h989rtggz16ngkkg36`), ouverte, sur TikTok, Instagram et YouTube. Rien n'a été soumis.
 - Corrigé après l'essai : Shorty disait à tort que la déconnexion n'était pas confirmée. Content Rewards refuse d'arrêter le jeton d'accès, qui s'éteint seul en 10 minutes. Seule l'autorisation longue se rend.
 - Non vérifié : la déconnexion confirmée avec le vrai compte, depuis cette correction.
+
+### Étape 1 · Un vrai lien, préparée le 29 décembre 2026
+
+`shorty.py rewards submit CAMPAGNE POST --to CMP` soumet un seul post, choisi par l'utilisateur. Il se connecte une fois, avant ou juste après la mise en ligne. La commande attend le lien trouvé par l'application, soumet, puis rend l'accès. Rien n'est gardé sur le disque.
+
+- Refusé avant toute connexion : post privé, lien collé à la main, post déjà soumis, délai de 30 minutes dépassé.
+- Refusé avant la soumission : campagne absente de la liste, en pause, ou qui ne prend pas la plateforme.
+- La clé de la tentative est écrite dans le registre avant l'envoi. Une coupure reprend la même clé.
+- Une panne passagère se retente toutes les 20 s, jusqu'à 30 minutes après la mise en ligne. Un refus s'arrête là, avec sa raison.
+- Shorty demande seulement de lire les campagnes et les soumissions, et de soumettre ses propres posts. **Non vérifié** : Content Rewards accepte-t-il cette demande réduite, sans les droits de marque ?
+- Vérifié avec un faux Content Rewards : `tests/test_submission.py`, 14 tests.
+- **Non vérifié** : une vraie soumission.
