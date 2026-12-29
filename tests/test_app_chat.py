@@ -134,13 +134,23 @@ class ChatRightsTests(unittest.TestCase):
     def test_the_person_reads_what_a_publishing_command_does(self):
         start = "./.venv/Scripts/python.exe -B shorty.py "
         said = lambda *commands: self.decide([[command, None] for command in commands], "direCommande(c)")
-        self.assertEqual(said(start + "publish check plan.json", "& " + start + "publish send plan.json --approved a1"), ["Checks the calendar, sends nothing", "Schedules the posts of this calendar"])
-        # Only the first words after the real shorty.py count: a sending command never reads « sends nothing ».
+        self.assertEqual(said(start + "publish check plan.json", "& " + start + "publish send plan.json --approved a1"), ["Checks the calendar", "Schedules the posts of this calendar"])
+        # Only the first words after the real shorty.py count: a sending command never reads as a mere check.
         self.assertEqual(said(start + 'publish send plan.json --approved "shorty.py publish check"', start + "publish send shorty.py publish check"), ["Schedules the posts of this calendar"] * 2)
         self.assertEqual(said(start + "publish checkout plan.json", start + "--x publish check"), ["Uses Shorty"] * 2)
         others = ("./.venv/Scripts/python.exe -B other.py shorty.py publish check", "python other.py shorty.py publish check", "D:/x/.venv/Scripts/python.exe -B shorty.py publish check",
                   start + "publish check plan.json; python other.py", start + "publish check $(other)", start + "publish check a\nother")
         self.assertEqual(said(*others), ["Runs a command"] * len(others))
+
+    def test_a_shorty_from_elsewhere_is_neither_run_nor_named(self):
+        home, end = "C:\\Shorty", "venv/Scripts/python.exe -B shorty.py list"
+        away = ["/." + end, "\\." + end, "\\\\." + end, ".." + end, "C:/Shorty." + end, "../." + end]
+        self.assertEqual(self.decide([[command, home] for command in away]), [False] * len(away))
+        self.assertEqual(self.decide([[command, home] for command in away], "direCommande(c, d)"), ["Runs a command"] * len(away))
+        near = ["." + end, "./." + end, ".\\." + end, "C:/Shorty/." + end, "c:\\shorty\\." + end]
+        self.assertEqual(self.decide([[command, home] for command in near]), [True] * len(near))
+        self.assertEqual(self.decide([[near[1], "C:\\Autre"], [near[1], ""]], "direCommande(c, d)"), ["Runs a command"] * 2)
+        self.assertEqual(self.decide([[near[0], ""]], "(SHORTY.maison = '', commandeShorty(c, d))"), [False])
 
     def test_the_assistant_sends_nothing_before_a_yes_to_the_calendar(self):
         rules = (ROOT / "app/src-tauri/src/consigne.md").read_text(encoding="utf-8")

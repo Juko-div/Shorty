@@ -3,7 +3,7 @@
 window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
 /* Une commande de Shorty dite en mots simples. */
-const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check(\s|$)/, T('Checks the calendar, sends nothing')], [/^publish send(\s|$)/, T('Schedules the posts of this calendar')], [/^publish links(\s|$)/, T('Reads the links of the posts')]];
+const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check(\s|$)/, T('Checks the calendar')], [/^publish send(\s|$)/, T('Schedules the posts of this calendar')], [/^publish links(\s|$)/, T('Reads the links of the posts')]];
 const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 /* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
    ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
@@ -13,13 +13,15 @@ window.sansShell = c => { const m = String(c).trim().match(SHELL_CONNU); return 
 const plat = f => String(f || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const suiteShorty = c => {
   const m = sansShell(c).trim().match(/^(?:&\s*)?(["']?)([^"']*?)\.venv[\\/]Scripts[\\/]python\.exe\1 +-B +(?:\.[\\/])?shorty\.py +([^\s;&|<>`$(){}]+(?: [^;&|<>`$(){}\r\n]*)?)$/i);
-  return m && ['', '.', plat(SHORTY.maison)].includes(plat(m[2])) ? m[3].trim() : null;
+  return m && (/^(\.[\\/])?$/.test(m[2]) || /[^\\/][\\/]$/.test(m[2]) && plat(m[2]) === plat(SHORTY.maison)) ? m[3].trim() : null; // Rien, « ./ », ou le dossier entier de Shorty : « /.venv » est ailleurs.
 };
-window.direCommande = c => { const s = suiteShorty(c); return s ? (GESTES.find(([r]) => r.test(s)) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
+/* `dossier` : d'où part la commande, quand l'IA le dit. Ailleurs, « shorty.py » n'est pas celui de Shorty. */
+const chezShorty = dossier => !!plat(dossier) && plat(dossier) === plat(SHORTY.maison);
+window.direCommande = (c, dossier = SHORTY.maison) => { const s = chezShorty(dossier) && suiteShorty(c); return s ? (GESTES.find(([r]) => r.test(s)) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
 /* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, « publish », qui sert à publier, « rewards », qui ouvre le compte Content Rewards, et tout mot absent d'ici se demandent. */
 const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list podcast-studio prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
 window.commandeShorty = (c, dossier) => {
-  const s = suiteShorty(c); return !!s && PERMISES.includes(s.split(/\s/)[0]) && plat(dossier) === plat(SHORTY.maison);
+  const s = suiteShorty(c); return !!s && PERMISES.includes(s.split(/\s/)[0]) && chezShorty(dossier);
 };
 const direOutil = (o, e) => ({ Bash: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || T('Runs a command'), PowerShell: () => /shorty\.py/.test(e.command) ? direCommande(e.command) : e.description || T('Runs a command'), Read: () => T('Reads {name}', { name: nomFichier(e.file_path) }), Write: () => T('Writes {name}', { name: nomFichier(e.file_path) }), Edit: () => T('Changes {name}', { name: nomFichier(e.file_path) }), Glob: () => T('Looks for a file'), Grep: () => T('Searches the files'), WebFetch: () => T('Reads a web page'), WebSearch: () => T('Searches the web'), Task: () => e.description || T('Hands over part of the work'), Agent: () => e.description || T('Hands over part of the work'), Skill: () => T('Opens a guide') }[o] || (() => o))();
 const detailOutil = e => e.command || e.file_path || e.url || e.query || e.pattern || e.description || JSON.stringify(e);
@@ -62,7 +64,7 @@ function parlerChatgpt(s) {
     const { thread } = await (s.reprise ? demander('thread/resume', { ...base, threadId: s.reprise, excludeTurns: true }) : demander('thread/start', base)); s.dit.session(thread.id); return thread.id;
   })();
   pret.catch(() => {});
-  const fait = { commandExecution: i => [direCommande(i.command), sansShell(i.command)], fileChange: i => [T('Changes {name}', { name: nomFichier(i.changes?.[0]?.path) || T('a file') }), (i.changes || []).map(c => c.path).join('\n')], webSearch: i => [T('Searches the web'), i.query], mcpToolCall: i => [T('Uses {name}', { name: i.tool }), ''], imageView: i => [T('Looks at {name}', { name: nomFichier(i.path) }), i.path], collabToolCall: () => [T('Hands over part of the work'), ''] };
+  const fait = { commandExecution: i => [direCommande(i.command, i.cwd || ''), sansShell(i.command)], fileChange: i => [T('Changes {name}', { name: nomFichier(i.changes?.[0]?.path) || T('a file') }), (i.changes || []).map(c => c.path).join('\n')], webSearch: i => [T('Searches the web'), i.query], mcpToolCall: i => [T('Uses {name}', { name: i.tool }), ''], imageView: i => [T('Looks at {name}', { name: nomFichier(i.path) }), i.path], collabToolCall: () => [T('Hands over part of the work'), ''] };
   const chemins = new Map();
   return {
     async envoyer(texte) {
@@ -74,7 +76,7 @@ function parlerChatgpt(s) {
       if (m.id != null && !m.method) { const a = attend.get(m.id); attend.delete(m.id); return m.error ? a?.[1](new Error(m.error.message)) : a?.[0](m.result); }
       if (m.id != null) { // Codex demande quelque chose.
         const rendre = oui => ecrire(s.cle, { id: m.id, result: { decision: oui ? 'accept' : 'decline' } });
-        if (m.method === 'item/commandExecution/requestApproval') return p.command && !p.networkApprovalContext && commandeShorty(p.command, p.cwd) ? rendre(true) : dit.accord(m.id, p.reason || direCommande(p.command || ''), p.networkApprovalContext ? T('Access to {name}', { name: p.networkApprovalContext.host }) : sansShell(p.command || T('Command not given')), rendre);
+        if (m.method === 'item/commandExecution/requestApproval') return p.command && !p.networkApprovalContext && commandeShorty(p.command, p.cwd) ? rendre(true) : dit.accord(m.id, p.reason || direCommande(p.command || '', p.cwd || ''), p.networkApprovalContext ? T('Access to {name}', { name: p.networkApprovalContext.host }) : sansShell(p.command || T('Command not given')) + (p.cwd && !chezShorty(p.cwd) ? `\n${T('From the folder {name}', { name: p.cwd })}` : ''), rendre);
         if (m.method === 'item/fileChange/requestApproval') return dit.accord(m.id, p.reason || T('Changes a file outside the work folders'), chemins.get(p.itemId) || p.grantRoot || '', rendre);
         return ecrire(s.cle, { id: m.id, error: { code: -32601, message: 'Non disponible dans Shorty' } });
       }
