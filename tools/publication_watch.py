@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tools import app_campaigns, publication_send, publication_steer
 from tools.publication import PlanError, moment, read_registry
-from tools.publication_pace import utc
+from tools.publication_pace import read_pause, utc
 from tools.schedchie import SchedchieError
 
 HOME = Path(os.environ.get("SHORTY_HOME") or Path(__file__).resolve().parents[1])
@@ -21,6 +21,7 @@ STEPS = (60, 120, 210, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 86400, 17
 CACHE = 310  # Schedchie answers the same thing for 300 seconds after it has read an account.
 REPAIR, AGAIN = 7200, 240  # A post that failed is looked at this often, for this long: the user may start it again in Schedchie.
 CUT = 240  # Seconds before asking what became of a move that Shorty did not see to its end.
+PAUSED = 120  # Seconds before moving again what still has an hour in a paused campaign.
 LATE = 300  # The user wants the link within five minutes, or to know why.
 
 
@@ -111,6 +112,12 @@ def look(now=None):
             entries = read_registry(folder)
         except PlanError:  # The page « Campaigns » says it.
             continue
+        if read_pause(folder) and publication_steer.leaving(entries):  # Schedchie did not answer, or this post was being sent.
+            if not errors:
+                errors = [item["why"] for item in publication_steer.pause(folder) if item.get("stop")]
+                entries = read_registry(folder)
+            if publication_steer.leaving(entries):
+                moments.append(now + timedelta(seconds=PAUSED))
         waiting = [entry for entry in entries if (at := due(entry)) and at <= now]
         reserve = [entry for entry in waiting if entry.get("held") and not entry.get("moving")]
         if reserve and not errors:  # Their date comes close, and they must not leave alone.

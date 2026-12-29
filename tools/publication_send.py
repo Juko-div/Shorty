@@ -13,7 +13,7 @@ from filelock import FileLock, Timeout
 from tools import schedchie
 from tools.manifest import get_cached_file_digest, write_json
 from tools.publication import BY_HAND, GONE, REGISTRY, REGISTRY_SCHEMA, clip_path, examine, last_post, moment, publications_folder, read_registry
-from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, save_rhythm, utc
+from tools.publication_pace import FAR, LEAD, MARGIN, next_slot, read_pause, save_rhythm, utc
 from tools.schedchie import SchedchieError, video_link
 
 # After a cut, Schedchie may still be creating the post. Before this delay, not finding it proves nothing.
@@ -93,14 +93,21 @@ def _account_problems(leaving):
             yield "unverified_partnership", "Cet outil Schedchie ne dit pas comment déclarer un partenariat sur TikTok", post["id"]
 
 
+def _not_paused(folder):
+    if read_pause(folder):
+        raise SchedchieError("paused", "La campagne vient d'être mise en pause : la reprendre, puis relancer l'envoi", certain=True)
+
+
 def _send(folder, item, begun):
     """Upload one clip and schedule its post, whose date is then in item["at"]. Raise SchedchieError otherwise."""
     post, clip, pace = item["post"], clip_path(item["post"]["clip"]), item["pace"]
+    _not_paused(folder)
     if not pace and moment(post["at"]) <= now():
         raise SchedchieError("too_late", f"L'heure du post est passée pendant l'envoi : {post['at']}", certain=True, stop=False)
     if not clip.is_file() or get_cached_file_digest(clip) != item["sha256"]:
         raise SchedchieError("clip_changed", "Le clip a changé depuis le contrôle", certain=True, stop=False)
     media = schedchie.upload(clip)
+    _not_paused(folder)
     if item["held"]:
         item["at"] = utc(now() + FAR)
     elif pace:  # Counted from what really left, once the upload is over: a cut or a slow upload moves what follows.

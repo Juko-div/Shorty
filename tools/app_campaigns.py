@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from tools.publication import PlanError, REGISTRY, read_registry
-from tools.publication_pace import read_rhythm
+from tools.publication_pace import read_pause, read_rhythm
 
 STAGES = {"sending": "scheduled", "scheduled": "scheduled", "published": "posted", "failed": "failed", "missing": "failed"}
 
@@ -69,7 +69,7 @@ def campaigns(home, clips):
             owner[_identity(home / version["file"])] = clip
         if not clip["trial"]:
             shown.setdefault(clip["campaign"], {})[clip["id"]] = (clip, [])
-    known, errors, rhythms = folders(home), {}, {}
+    known, errors, rhythms, pauses = folders(home), {}, {}, {}
     for name, folder in known.values():
         if not folder.is_dir():
             continue
@@ -78,6 +78,7 @@ def campaigns(home, clips):
         except PlanError:
             sent, errors[name] = [], True
         rhythms[name] = {entry["account"]: read_rhythm(folder, entry["platform"], entry["account"]) for entry in sent if not entry.get("by_hand")}
+        pauses[name] = read_pause(folder)
         for file, entry in [*((file, None) for file in _planned(folder)), *((entry["clip"], entry) for entry in sent)]:
             clip = owner.get(_identity(home / file))
             if clip is None and entry is None:
@@ -87,7 +88,7 @@ def campaigns(home, clips):
             if entry:
                 posts.append(_post(entry))
     ids = {name: number for number, (name, _) in known.items()}
-    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "clips": [
+    return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "paused": pauses.get(name) and {"since": pauses[name]["since"]}, "clips": [
         {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
          "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}
         for clip, posts in sorted(found.values(), key=_latest, reverse=True)]} for name, found in shown.items()]

@@ -158,6 +158,6 @@ Dis pourquoi ce rythme dans `schedule_note`.
 - `visibility` vaut `public`, `unlisted` ou `private`.
 - Les plateformes s'écrivent `youtube`, `tiktok`, `instagram`. GMT 0 s'écrit `UTC`.
 
-Lance `./.venv/Scripts/python.exe shorty.py publish check PLAN.json`. Corrige tout ce que `problems` signale, sauf ce qui attend l'utilisateur : une question ouverte, un compte à choisir, ou une règle de la campagne que la plateforme rend impossible. Ne retire jamais une règle ou un `check` pour faire passer un post. Le contrôle ne compte pas les clips : vérifie toi-même que chacun est présent une fois par plateforme demandée.
+Lance `./.venv/Scripts/python.exe shorty.py publish check PLAN.json`. Corrige tout ce que `problems` signale, sauf ce qui attend l'utilisateur : une campagne en pause (`paused`), une question ouverte, un compte à choisir, ou une règle de la campagne que la plateforme rend impossible. Ne retire jamais une règle ou un `check` pour faire passer un post. Le contrôle ne compte pas les clips : vérifie toi-même que chacun est présent une fois par plateforme demandée.
 
 Rends ensuite un compte rendu court à l'agent principal : le chemin du plan, l'empreinte `fingerprint` donnée par le contrôle, le nombre de posts par compte, les questions, les textes corrigés avec avant et après, les règles absentes du profil, et ce qu'il faudra faire à la main. L'utilisateur donne son accord sur le calendrier complet, jamais toi.

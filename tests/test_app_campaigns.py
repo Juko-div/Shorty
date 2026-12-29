@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tools import app_campaigns, publication_send
 from tools.publication import BY_HAND, REGISTRY_SCHEMA, _by_hand, read_registry
-from tools.publication_pace import save_rhythm
+from tools.publication_pace import save_pause, save_rhythm
 from tools.schedchie import video_link
 
 REEL, SHORT = "https://www.instagram.com/reel/Dfg93uohOtx/", "https://www.youtube.com/watch?v=3hRCwod_Axw"
@@ -81,6 +81,11 @@ class CampaignsTests(unittest.TestCase):
         save_rhythm(self.folder, {"17": 180})
         self.assertEqual((self.shown()["One"]["rhythms"]["17"], self.shown()["Two"]["rhythms"]), (180, {}))
         self.assertEqual(self.shown()["One"]["clips"][0]["posts"][0]["account_id"], "17")
+
+    def test_a_paused_campaign_says_since_when(self):
+        self.register(self.post("output/One/a.mp4"))
+        save_pause(self.folder, {"since": "2026-12-29T12:00:00.000Z", "moved": []})
+        self.assertEqual((self.shown()["One"]["paused"], self.shown()["Two"]["paused"]), ({"since": "2026-12-29T12:00:00.000Z"}, None))
 
     def test_a_removed_video_keeps_its_post(self):
         self.register(self.post("output/One/gone_clip.mp4", url=REEL))

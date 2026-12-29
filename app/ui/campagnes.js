@@ -25,7 +25,7 @@ function coller(c, x) {
 }
 function ligneCampagne(c) {
   const i = c.clips.find(x => x.picture), bilan = Object.entries(NOMS_ETAPES).map(([e, nom]) => [e, nom, nombre(c, e)]).filter(x => x[2]);
-  const b = el('button', 'camp', `<span class="affiche">${i ? `<img src="${adresse(i.picture)}" alt="" draggable="false">` : ''}</span><span class="quoi"><b>${net(c.name)}</b><span class="bilan">${bilan.map(([e, nom, n]) => `<span class="etat" data-ton="${{ todo: '', reserve: 'scheduled' }[e] ?? e}">${n} ${net(nom[n > 1 ? 2 : 1])}</span>`).join('')}</span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>`);
+  const b = el('button', 'camp', `<span class="affiche">${i ? `<img src="${adresse(i.picture)}" alt="" draggable="false">` : ''}</span><span class="quoi"><b>${net(c.name)}</b><span class="bilan">${c.paused ? `<span class="etat" data-ton="pause">${T('Paused')}</span>` : ''}${bilan.map(([e, nom, n]) => `<span class="etat" data-ton="${{ todo: '', reserve: 'scheduled' }[e] ?? e}">${n} ${net(nom[n > 1 ? 2 : 1])}</span>`).join('')}</span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>`);
   b.onclick = () => ouvrirCampagne(c.name); return b;
 }
 function ouvrirCampagne(nom) {
@@ -36,7 +36,7 @@ function poserCampagnes() {
   const c = CAMPAGNES.find(x => x.name === ouverte); if (!c) ouverte = null; const liens = c ? liensDe(c) : [];
   $('#campagnes-titre').textContent = c ? c.name : T('Campaigns'); $('#campagnes-retour').hidden = !c; $('#v-campagnes').classList.toggle('dedans', !!c);
   $('#campagnes-liens').hidden = !liens.length; $('#campagnes-liens span').textContent = T('Copy all links ({n})', { n: liens.length }); $('#campagnes-liens').onclick = () => copier(liens.join('\n'), T('{n} links copied', { n: liens.length }));
-  const vide = $('#vide-campagnes'); vide.hidden = c ? !c.unreadable : CAMPAGNES.length > 0;
+  poserPause(c); const vide = $('#vide-campagnes'); vide.hidden = c ? !c.unreadable : CAMPAGNES.length > 0;
   vide.textContent = T(c ? 'Shorty cannot read the posts of this campaign. Ask it to repair the registry.' : 'No campaign yet. It shows up here with its first clips.');
   garderPlace(() => $('#registre').replaceChildren(...(c ? poserPosts(c) : CAMPAGNES.map(ligneCampagne))));
 }

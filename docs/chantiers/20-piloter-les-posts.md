@@ -75,7 +75,7 @@ Chaque étape finit par un commit local.
 - [ ] Des tests avec un faux Schedchie pour chaque bouton : accepté, refusé, sans réponse, post déjà parti entre-temps.
 - [x] Un double clic sur « Publier » ne crée ni doublon ni second départ.
 - [ ] Un post en réserve ne change pas l'heure des posts suivants du même compte.
-- [ ] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
+- [x] Pause puis reprise : aucun post perdu, aucun post pendant la pause, intervalles et nuit respectés.
 - [ ] Les demandes de vues sont comptées : une par compte toutes les 10 minutes, aucune page cachée.
 - [ ] Un vrai clip YouTube publié par l'utilisateur depuis la page, avec l'heure réelle de mise en ligne et son lien.
 - [ ] Un vrai post déplacé puis remis en réserve, relu dans Schedchie.
@@ -124,3 +124,24 @@ L'intérieur d'une campagne est dans `app/ui/posts.js` : une bande par compte, p
 Un premier passage sur l'application compilée a échoué sur au moins 8 essais : quand deux lectures du registre se croisaient, la page remontrait un instant l'ancien état. Corrigé, puis les 23 essais refaits sur la version finale, avec une lecture en plus toutes les 1,2 s.
 
 **Non vérifié** : publier un vrai clip depuis la page. C'est à l'utilisateur de le faire.
+
+### Étape 3 · Pause et reprise, 29 décembre 2026
+
+Un bouton en haut de la campagne la met en pause, puis la reprend. La pause est notée dans `campaigns/<id>/publications/pause.json`.
+
+- **Pendant la pause** : tout ce qui avait une heure est en réserve. Les boutons de départ et le rythme sont retirés, et le moteur refuse aussi. Un plan ne peut pas être envoyé.
+- **Reprise** : les nouvelles heures s'affichent avant d'être appliquées. Les clips gardent leur ordre. Ce qui était déjà en réserve avant la pause y reste.
+- **Compte à la main** : ses posts restent en réserve à la reprise, même ceux à qui l'utilisateur avait donné une heure.
+- **Schedchie ne répond pas** : la page dit combien de posts ont encore leur heure, et l'application réessaie seule. Si la panne dure, l'attente entre deux essais s'allonge jusqu'à 30 minutes. Un post dont l'heure arrive avant part quand même.
+- **Un post déjà en train de partir** ne peut plus être arrêté.
+- **Heures trop vieilles** : si le choix a trop attendu, la page en propose de nouvelles. Corrigé aussi pour le changement de rythme de l'étape 2.
+
+| Vérifié | Résultat |
+|---|---|
+| Tests avec un faux Schedchie | 15 nouveaux tests : ordre, intervalle, nuit américaine, coupure, panne, envoi en cours |
+| Application compilée, copie des données, faux Schedchie | 17 essais de la pause, et les 23 de l'étape 2 refaits |
+| Panne pendant la pause, puis réseau revenu | Pause terminée sans clic en 58 s, un essai |
+
+Un nom utilisé deux fois empêchait toute la page de se charger. Un test vérifie maintenant que deux fichiers de l'interface ne prennent pas le même nom.
+
+**Non vérifié** : mettre en pause de vrais posts programmés. Il n'y en a aucun en ce moment.

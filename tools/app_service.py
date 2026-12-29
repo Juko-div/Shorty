@@ -539,7 +539,14 @@ def rhythm(campaign, account, minutes):
     return publication_steer.proposal(app_campaigns.folders(HOME)[campaign][1], account, minutes)
 
 
-def steer(campaign, moves, rhythm=None):
+def after_pause(campaign):
+    """The hours that would end a pause. Nothing moves before « resume »."""
+    from tools import app_campaigns, publication_steer
+
+    return publication_steer.after_pause(app_campaigns.folders(HOME)[campaign][1])
+
+
+def _batch(campaign, name, *arguments):
     """Move posts in the background: Schedchie takes a few seconds for each. « steered » follows the batch by its number."""
     from tools import app_campaigns, publication_steer
 
@@ -547,14 +554,26 @@ def steer(campaign, moves, rhythm=None):
 
     def run():
         try:
-            batch["refused"] = publication_steer.steer(folder, moves, rhythm, batch["done"].append)
+            batch["refused"] = getattr(publication_steer, name)(folder, *arguments, batch["done"].append)
         except Exception as error:  # The page must not wait for ever.
-            batch["refused"] = [{"key": move.get("key"), "why": "error", "message": f"{type(error).__name__} : {error}"} for move in moves]
+            batch["refused"] = [{"key": None, "why": "error", "message": f"{type(error).__name__} : {error}"}]
         batch["over"] = True
 
     _moves.append(batch)
     _mover.submit(run)
     return len(_moves) - 1
+
+
+def steer(campaign, moves, rhythm=None):
+    return _batch(campaign, "steer", moves, rhythm)
+
+
+def pause(campaign):
+    return _batch(campaign, "pause")
+
+
+def resume(campaign, moves):
+    return _batch(campaign, "resume", moves)
 
 
 def steered(number):
@@ -564,7 +583,7 @@ def steered(number):
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
             "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
             "campaigns": campaigns, "add_link": add_link, "remove_link": remove_link, "rhythm": rhythm,
-            "steer": steer, "steered": steered}
+            "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "steered": steered}
 
 
 def answer(line):

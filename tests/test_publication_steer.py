@@ -6,8 +6,8 @@ from unittest.mock import patch
 from tests.test_publication_send import START, Cut, SendCase
 from tools import app_campaigns, app_service, publication_send, publication_steer, publication_watch
 from tools.publication import last_post, moment
-from tools.publication_pace import read_rhythm, utc
-from tools.publication_steer import proposal, steer, waiting
+from tools.publication_pace import read_pause, read_rhythm, save_rhythm, utc
+from tools.publication_steer import after_pause, pause, proposal, resume, steer, waiting
 
 
 class SteerCase(SendCase):
@@ -184,6 +184,114 @@ class Rhythm(SteerCase):
         self.assertEqual([entry["key"] for entry in waiting(entries, self.entry()["account"])], ["b", "a"])
 
 
+class Pause(SteerCase):
+    def held(self):
+        return {entry["platform"]: bool(entry.get("held")) for entry in self.registry()}
+
+    def test_everything_goes_to_the_reserve_and_nothing_comes_out(self):
+        self.assertEqual(pause(self.folder), [])
+        self.assertEqual((self.held(), len(read_pause(self.folder)["moved"])), ({"youtube": True, "instagram": True}, 2))
+        self.schedchie.calls.clear()
+        later = utc(self.schedchie.now + timedelta(hours=3))
+        self.assertEqual([self.move(when)[0]["why"] for when in ("now", later)], ["paused", "paused"])
+        self.assertEqual((self.move("reserve"), pause(self.folder), self.schedchie.calls), ([], [], []))
+        self.assertEqual(len(read_pause(self.folder)["moved"]), 2)
+
+    def test_after_it_automatic_accounts_get_hours_and_the_others_stay(self):
+        pause(self.folder)
+        self.schedchie.now += timedelta(days=2)
+        moves = after_pause(self.folder)
+        self.assertEqual([move["key"] for move in moves], [self.entry("instagram")["key"]])
+        self.assertEqual((resume(self.folder, moves), read_pause(self.folder)), ([], None))
+        self.assertEqual((self.held(), self.entry("instagram")["at"], self.same_date("instagram")), ({"youtube": True, "instagram": False}, moves[0]["when"], True))
+        self.assertEqual(len(self.schedchie.posts), 2)
+
+    def test_hours_after_it_keep_the_order_the_interval_and_the_american_night(self):
+        entry = self.entry("instagram")
+        for number in range(1, 4):
+            self.schedchie.schedule_post([], {"scheduledTime": utc(self.schedchie.now + timedelta(hours=number)), "media": [{"gcsObjectName": f"uploads/x{number}"}], "accountIds": ["178"]})
+            publication_send.keep(self.folder, {**entry, "key": f"more{number}", "number": self.schedchie.posts[-1]["_id"], "at": self.schedchie.posts[-1]["scheduledTime"]})
+        before = [item["key"] for item in waiting(self.registry(), entry["account"])]
+        pause(self.folder)
+        self.schedchie.now = moment("2026-12-30T03:10:00.000Z")  # 22:10 in New York.
+        moves = after_pause(self.folder)
+        self.assertEqual([move["key"] for move in moves], before)
+        self.assertEqual([move["when"][5:16] for move in moves], ["12-30T03:15", "12-30T04:15", "12-30T11:00", "12-30T12:00"])
+
+    def test_what_was_in_reserve_before_stays_there(self):
+        self.move("reserve", "instagram")
+        pause(self.folder)
+        self.assertEqual((after_pause(self.folder), resume(self.folder, []), read_pause(self.folder)), ([], [], None))
+        self.assertTrue(self.entry("instagram")["held"])
+
+    def test_what_could_not_be_moved_is_tried_again_alone(self):
+        self.schedchie.fail = {"reschedule-post": {"exit": 4, "code": "network"}, "get-post": {"exit": 4, "code": "network"}}
+        self.assertTrue(pause(self.folder)[0]["stop"])
+        self.assertEqual((len(read_pause(self.folder)["moved"]), self.held()), (2, {"youtube": False, "instagram": False}))
+        self.assertEqual(publication_watch.look(self.schedchie.now)["error"], "network")
+        self.schedchie.fail.clear()
+        self.assertIsNone(publication_watch.look(self.schedchie.now)["error"])
+        self.assertEqual(self.held(), {"youtube": True, "instagram": True})
+
+    def test_a_refusal_is_asked_again_every_two_minutes(self):
+        self.schedchie.fail["reschedule-post"] = {"message": "not today"}
+        self.assertEqual(len(pause(self.folder)), 2)
+        self.assertLessEqual(publication_watch.look(self.schedchie.now)["next"], 120)
+
+    def test_without_an_answer_the_pause_goes_on(self):
+        pause(self.folder)
+        kept, moves = read_pause(self.folder), after_pause(self.folder)
+        self.schedchie.fail = {"reschedule-post": {"exit": 4, "code": "network"}, "get-post": {"exit": 4, "code": "network"}}
+        self.assertTrue(resume(self.folder, moves)[0]["stop"])
+        self.assertEqual(read_pause(self.folder), kept)
+
+    def test_hours_shown_too_long_ago_keep_the_pause(self):
+        pause(self.folder)
+        moves = after_pause(self.folder)
+        self.schedchie.now += timedelta(minutes=10)
+        self.assertEqual(([item["why"] for item in resume(self.folder, moves)], read_pause(self.folder) is None, self.held()["instagram"]), (["too_soon"], False, True))
+
+    def test_a_cut_during_either_never_loses_a_post_nor_lets_one_leave(self):
+        pause(self.folder)
+        moves = after_pause(self.folder)
+        self.schedchie.cut = len(self.schedchie.calls) + 1, "before"
+        with self.assertRaises(Cut):
+            resume(self.folder, moves)
+        self.schedchie.cut = None
+        self.assertEqual((read_pause(self.folder), len(self.registry())), (None, 2))
+        self.assertGreater(min(moment(post["scheduledTime"]) for post in self.schedchie.posts), self.schedchie.now + timedelta(days=300))
+
+    def test_an_unreadable_file_still_means_a_pause(self):
+        (self.folder / "pause.json").write_text("{", encoding="utf-8")
+        self.assertEqual((self.move("now")[0]["why"], read_pause(self.folder)), ("paused", {"since": None, "moved": []}))
+
+    def test_the_rhythm_chosen_by_the_user_counts_after_it(self):
+        pause(self.folder)
+        save_rhythm(self.folder, {self.entry("instagram")["account"]: 0})
+        self.assertEqual(after_pause(self.folder), [])
+
+
+class PlanDuringAPause(SendCase):
+    def test_nothing_is_sent(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        pause(self.folder)
+        report = self.send()
+        self.assertEqual(([problem["code"] for problem in report["problems"]], self.schedchie.posts, self.schedchie.uploads), (["paused"], [], []))
+        resume(self.folder, [])
+        self.assertTrue(self.send()["done"])
+
+    def test_a_pause_during_the_upload_stops_the_sending(self):
+        upload = self.schedchie.upload
+
+        def paused(options, body):
+            pause(self.folder)
+            return upload(options, body)
+
+        with patch.object(self.schedchie, "upload", paused):
+            report = self.send()
+        self.assertEqual(([error["code"] for error in report["errors"]], self.schedchie.posts, self.registry() if (self.folder / "registry.json").exists() else []), (["paused"], [], []))
+
+
 class FromTheApplication(SteerCase):
     def ask(self, **request):
         with patch.object(app_service, "HOME", self.root):
@@ -197,6 +305,17 @@ class FromTheApplication(SteerCase):
         batch = self.ask(demande="steered", number=number)
         self.assertEqual(batch, {"done": [entry["key"]], "refused": [{"key": "unknown", "why": "gone"}], "over": True})
         self.assertTrue(self.entry("instagram")["held"])
+
+    def test_the_page_pauses_and_resumes(self):
+        name = self.campaign.name
+        for request in ({"demande": "pause"}, {"demande": "resume", "moves": None}):
+            if "moves" in request:
+                request["moves"] = self.ask(demande="after_pause", campaign=name)
+            number = self.ask(campaign=name, **request)
+            app_service._mover.submit(lambda: None).result(timeout=30)
+            batch = self.ask(demande="steered", number=number)
+            self.assertEqual((batch["refused"], batch["over"], read_pause(self.folder) is not None), ([], True, request["demande"] == "pause"))
+        self.assertIsNone(self.entry("instagram").get("held"))
 
     def test_a_request_that_makes_no_sense_ends_too(self):
         number = self.ask(demande="steer", campaign=self.campaign.name, moves=[{"key": self.entry()["key"], "when": "tomorrow"}])

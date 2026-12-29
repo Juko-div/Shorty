@@ -284,6 +284,7 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 - Sont refusés : fichier absent, compte manquant, plateforme non autorisée par le plan ou par le profil, mention ou hashtag manquant ou mal placé, texte trop long, date passée, clip déjà envoyé sur ce compte, règle non jugée et question bloquante sans réponse.
 - `calendar` donne le calendrier à montrer, `fingerprint` l’empreinte de tout ce qui partirait : clips, comptes, textes, et dates ou rythme.
 - `pace` est le rythme du plan, sans heures fixes : par défaut un post par heure sur Instagram, avec une pause la nuit à New York, et « à la main » sur YouTube (0 minute). Les heures de `calendar` sont alors celles d’un envoi immédiat : dis à l’utilisateur que le premier post part environ 5 minutes après son oui. Un post « à la main » a `held` à `true` et aucune heure : il attend en réserve, et l’utilisateur le fait partir depuis la page Campagnes de l’application. Ne le fais jamais partir à sa place.
+- `paused` dans `problems` : l’utilisateur a mis la campagne en pause. Dis-le lui et attends. Lui seul la reprend, depuis la page Campagnes de l’application.
 - `reminders` ne bloque pas : questions facultatives et hashtags du profil absents d’un post.
 - Le contrôle connaît les posts envoyés par Shorty pour cette campagne, pas ceux publiés ailleurs. Le sous-agent les cherche dans Schedchie.
 - Il ne vérifie la place d’une mention que si le plan la décrit dans `check`. Il ne juge ni l’image, ni le son, ni le ton.

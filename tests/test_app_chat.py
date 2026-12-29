@@ -82,6 +82,15 @@ class ChatRightsTests(unittest.TestCase):
         self.assertEqual(self.decide([[hidden, None]], "sansShell(c)"), [hidden])
         self.assertEqual(self.decide([[hidden, None]], "direCommande(c)"), ["Runs a command"])
 
+    def test_no_file_of_the_app_takes_a_name_of_another(self):
+        """They share their names: a `const` declared twice stops the whole second file from loading."""
+        start = (ROOT / "app/ui/depart.js").read_text(encoding="utf-8")
+        files = ["langue.js", "depart.js", *re.findall(r"script\('([^']+)'\)", start)]
+        self.assertIn("posts.js", files)
+        code = "\n;\n".join((ROOT / "app/ui" / file).read_text(encoding="utf-8") for file in files)
+        done = subprocess.run(["node", "-e", "new (require('vm').Script)(require('fs').readFileSync(0, 'utf8'))"], input=code, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+
     def test_every_text_of_the_app_has_its_french(self):
         found = set()
         for file in sorted((ROOT / "app/ui").glob("*.js")):

@@ -8,6 +8,7 @@ LEAD = timedelta(minutes=5)  # Between the sending and the first post.
 FAR = timedelta(days=365)  # Where a post in reserve waits: Schedchie has no drafts.
 MARGIN = timedelta(minutes=2)  # When the upload took longer than LEAD.
 RHYTHM = "rhythm.json"  # In the publications of a campaign: what the user chose for each account.
+PAUSE = "pause.json"  # There while the campaign is paused: since when, and the posts that the pause put in reserve.
 BY_DEFAULT = {"youtube": 0, "instagram": 60, "tiktok": 120}  # Minutes between two posts. 0: by hand, the user says when.
 DAY_STARTS = 6  # In New York. The day ends at midnight, included.
 
@@ -51,6 +52,26 @@ def read_rhythm(folder, platform, account):
 
 def save_rhythm(folder, chosen):
     write_json(folder / RHYTHM, {**_rhythms(folder), **chosen})
+
+
+def read_pause(folder):
+    """{"since", "moved"} while the campaign is paused, otherwise None. A file that cannot be read still means a pause."""
+    file = folder / PAUSE
+    if not file.exists():
+        return None
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    return {"since": data.get("since"), "moved": data.get("moved") or []}
+
+
+def save_pause(folder, pause):
+    if pause is None:
+        (folder / PAUSE).unlink(missing_ok=True)
+    else:
+        write_json(folder / PAUSE, pause)
 
 
 def next_slot(pace, platform, previous, earliest):
