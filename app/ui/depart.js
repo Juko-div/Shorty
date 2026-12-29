@@ -28,7 +28,7 @@ const script = (src, type) => new Promise((ok, non) => document.body.append(Obje
   try {
     window.CLIPS = sortiesConnues();
     CLIPS ??= await lireSorties();
-    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('sources.js'); await script('app.js'); await script('bibliotheque.js'); await script('choix.js'); await script('campagnes.js'); await script('posts.js'); await script('ajouts.js'); await script('fil.js');
+    await script('donnees.js'); await script('apercus.js', 'module'); await script('ia.js'); await script('sources.js'); await script('app.js'); await script('bibliotheque.js'); await script('choix.js'); await script('campagnes.js'); await script('posts.js'); await script('quand.js'); await script('ajouts.js'); await script('fil.js');
     await deployer(); ecranPret();
   } catch (e) {
     document.querySelector('#lever').remove(); document.querySelector('#heros h1').textContent = T('Shorty cannot find its files');

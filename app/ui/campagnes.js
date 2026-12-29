@@ -23,7 +23,7 @@ function ligneCampagne(c) {
   b.onpointerover = e => viser(e.target.closest('[data-ton]')?.dataset.ton); b.onpointerleave = () => viser(); b.dataset.nom = c.name; b.onclick = () => ouvrirCampagne(c.name); return b;
 }
 function ouvrirCampagne(nom) {
-  ouverte = nom; compteVu = ''; volets = {}; heureOuverte = null; poserCampagnes(); $('#v-campagnes').scrollTop = 0; $('#campagnes-retour').focus({ preventScroll: true }); releverVues();
+  ouverte = nom; compteVu = ''; volets = {}; retirerDepart(); poserCampagnes(); $('#v-campagnes').scrollTop = 0; $('#campagnes-retour').focus({ preventScroll: true }); releverVues();
   if (!calme) gsap.fromTo('#registre>*', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .28, stagger: .02, ease: 'power2.out', clearProps: 'opacity,transform' });
 }
 function poserCampagnes() {
@@ -31,7 +31,7 @@ function poserCampagnes() {
   $('#campagnes-titre').textContent = c ? c.name : T('Campaigns'); $('#campagnes-retour').hidden = !c; $('#v-campagnes').classList.toggle('dedans', !!c);
   poserPause(c); poserCompte(c); const vide = $('#vide-campagnes'); vide.hidden = c ? !c.unreadable : CAMPAGNES.length > 0;
   vide.textContent = T(c ? 'Shorty cannot read the posts of this campaign. Ask it to repair the registry.' : 'No campaign yet. It shows up here with its first clips.');
-  garderPlace(() => $('#registre').replaceChildren(...(c ? poserPosts(c) : recents(CAMPAGNES, x => x.clips.flatMap(y => y.posts)).map(ligneCampagne))));
+  garderPlace(() => $('#registre').replaceChildren(...(c ? poserPosts(c) : recents(CAMPAGNES, x => x.clips.flatMap(y => y.posts)).map(ligneCampagne)))); suivreDepart(c);
 }
 /* Quand deux lectures se croisent, chacune s'applique, sauf si une plus récente l'a déjà fait : après un changement, on voit toujours son effet. */
 let tourCampagnes = 0, tourLu = 0;

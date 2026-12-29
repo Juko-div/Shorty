@@ -78,6 +78,7 @@ Cette remise en file se fait sans clic : l'utilisateur l'a demandée. Choix de C
 | 6 | Son deuxième retour : flèche, ordre, mots et contraste, demandé le même jour |
 | 7 | Un seul bouton « Publier », qui demande maintenant ou à quelle date, demandé le même jour |
 | 8 | La carte se retourne : le choix du départ est à son dos, demandé le même jour |
+| 9 | La carte grandit en se retournant, avec un calendrier ; cartes un peu plus larges ; « Tout voir » retiré, demandé le même jour |
 
 Chaque étape finit par un commit local.
 
@@ -272,3 +273,14 @@ L'utilisateur a donné une heure au clip 19 depuis la page, puis l'a retirée. R
 « Publier », « Modifier » et « Republier » retournent la carte. Au dos : « Maintenant », ou un jour et une heure puis « Programmer », et « Retirer l'heure » s'il y en a une. La page ne bouge plus : la bande garde sa hauteur, 435 px avant et après. Le mouvement joue même si Windows coupe ses animations, ce qui est le cas sur ce PC.
 
 Vérifié dans l'application compilée, avec une copie des données et un faux Schedchie : 47 essais refaits, 23, 17 et 7. Bouton « Fermer », touche Échap et clics au dos essayés.
+
+### Étape 9 · Un vrai réglage de la date, 29 décembre 2026
+
+L'utilisateur garde le retournement mais refuse le formulaire de l'étape 8, trop serré dans une carte de 128 px. La carte grandit maintenant en se retournant, au-dessus de la page (`app/ui/quand.js`).
+
+- Le jour et l'heure choisis en grand. L'heure s'écrit, « 0745 » suffit, ou avance par demi-heure.
+- Quatre semaines d'un coup. Un point marque les jours où ce compte a déjà un départ, toutes campagnes confondues, et leurs heures s'affichent.
+- « Publier maintenant », « Programmer », et « Retirer l'heure » ou « Mettre en attente ». Une heure trop proche est refusée sur place.
+- Fermer : la croix, Échap ou un clic ailleurs.
+
+Cartes : 148 px au lieu de 128. « Tout voir » est retiré, les listes défilent sur le côté. Les clips « Pas programmés » étaient des vignettes sans nom que seul « Tout voir » agrandissait : ils ont maintenant la taille des autres.

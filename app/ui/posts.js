@@ -1,7 +1,7 @@
 /* La page d'une campagne : une bande par compte, ce qui va partir puis ce qui est en ligne. Un bouton déplace un post dans Schedchie, le moteur le confirme avant que la page change. */
 const BIENTOT = 180000, SANS_RETOUR = 60000; // Un post publié part 3 minutes plus tard, et s'annule tant qu'il reste une minute.
-const agites = new Set(), avant = new Map(), grands = new Set(); // Ce qui bouge en ce moment, où était un post avant « Publier », et les listes dépliées.
-let compteVu = '', volets = {}, heureOuverte = null; // Le panneau ouvert dans une bande, et le clip dont on choisit l'heure. Leurs formulaires passent d'un affichage à l'autre : rien de ce qui s'écrit ne se perd.
+const agites = new Set(), avant = new Map(); // Ce qui bouge en ce moment, et où était un post avant « Publier ».
+let compteVu = '', volets = {}; // Le panneau ouvert dans une bande.
 const heure = d => d.toLocaleTimeString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const dateDe = (d, avecHeure = true) => d.toLocaleString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), ...(avecHeure && { hour: '2-digit', minute: '2-digit' }) });
 function depart(at) {
@@ -37,20 +37,6 @@ function annuler(c, p) { const lieu = avant.get(p.key) || 'reserve', tard = lieu
 
 /* ---------- Une carte ---------- */
 const geste = (nom, f, cls = '') => { const b = el('button', cls, net(nom)); b.dataset.geste = nom; b.onclick = f; return b; };
-/* « Publier » retourne la carte. Au dos, on dit quand : tout de suite, ou au jour et à l'heure choisis. */
-function choisirDepart(c, p) {
-  const deux = n => String(n).padStart(2, '0'), d = new Date(p.held || new Date(p.at) < Date.now() ? Date.now() + 36e5 : p.at), jour = x => `${x.getFullYear()}-${deux(x.getMonth() + 1)}-${deux(x.getDate())}`;
-  const jours = Array.from({ length: 60 }, (_, n) => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + n); return { valeur: jour(x), nom: n < 2 ? T(n ? 'Tomorrow' : 'Today') : x.toLocaleDateString(LANGUE === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }; });
-  if (!jours.some(o => o.valeur === jour(d))) jours.push({ valeur: jour(d), nom: dateDe(d, false) });
-  const f = el('form', 'heure', `<input type="time" name="heure" required value="${deux(d.getHours())}:${deux(d.getMinutes())}" aria-label="${net(T('Hour'))}"><button class="go doux">${T('Schedule')}</button>`), ouvertA = Date.now();
-  const refermer = async () => { const im = f.closest('.im'); if (im?.matches('.revient')) return false; if (im) { im.classList.add('revient'); await new Promise(ok => setTimeout(ok, 260)); } if (heureOuverte?.f === f) heureOuverte = null; return true; };
-  const fin = async () => { if (!await refermer()) return; poserCampagnes(); $$('#registre [data-cle]').find(e => e.dataset.cle === p.key)?.querySelector('.go')?.focus({ preventScroll: true }); }, faire = (nom, cls, g) => { const b = geste(T(nom), g, cls); b.type = 'button'; return b; };
-  let choisi = jour(d); f.prepend(faire('Now', 'go', async () => { if (Date.now() - ouvertA > 400 && await refermer()) publier(c, p); }), el('p', '', T('Or later')), menuChoix(`jour ${p.key}`, T('Day'), jours, choisi, v => { choisi = v; })); // Un double clic sur « Publier » ne fait rien partir.
-  if (!p.held) f.append(faire(p.state === 'failed' ? 'Put on hold' : 'Remove the hour', 'leger', async () => { if (await refermer()) deplacer(c, [{ key: p.key, when: 'reserve' }], null, T('Waiting, it leaves when you say so')); }));
-  f.onsubmit = async e => { e.preventDefault(); const at = new Date(`${choisi}T${f.elements.heure.value}`); if (at - Date.now() < BIENTOT) return annonce(REFUS_POST.too_soon); if (await refermer()) deplacer(c, [{ key: p.key, when: at.toISOString() }], null, T('Leaves: {hour}', { hour: depart(at) })); };
-  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(); } };
-  heureOuverte = { cle: p.key, f, fin }; poserCampagnes(); f.closest('.im')?.classList.add('va'); f.elements.heure.focus({ preventScroll: true });
-}
 const COPIER = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.2A1.7 1.7 0 0 0 9 2.5H4.2a1.7 1.7 0 0 0-1.7 1.7V9a1.7 1.7 0 0 0 .7 1.5"/></svg>';
 const copie = (nom, texte, dit) => { const b = el('button', 'copie', COPIER); b.title = nom; b.setAttribute('aria-label', nom); b.dataset.geste = 'copier'; b.onclick = () => copier(texte, dit); return b; };
 const enPause = (c, compte) => c.paused || c.paused_accounts[compte];
@@ -59,7 +45,7 @@ function cartePost(c, x, p) {
   b.setAttribute('aria-label', T('Play {name}', { name: nomClip(x) })); b.disabled = !connu; b.dataset.id = x.id; b.dataset.geste = 'lire'; b.onclick = () => ouvrir(clip(x.id), b.firstChild, [...new Set($$('#registre .carte:not(:disabled)').map(y => y.dataset.id))]);
   k.dataset.cle = p ? p.key : x.id; const marque = t => b.firstChild.append(el('span', 'marque-k', net(t))), dire = (t, cls = '') => pied.append(el('p', cls, net(t)));
   const arret = p && enPause(c, p.account_id);
-  const choisir = (nom, cls) => arret || pied.append(geste(T(nom), () => choisirDepart(c, p), cls));
+  const choisir = (nom, cls) => arret || pied.append(geste(T(nom), () => choisirDepart(c, x, p), cls));
   if (!p) { if (x.gone) dire(T('The video file is gone')); }
   else if (agites.has(p.key)) dire(T('One moment…'), 'agite');
   else if (part(p)) {
@@ -75,16 +61,13 @@ function cartePost(c, x, p) {
     if (!p.url) dire(T(p.no_link ? 'TikTok gives no link' : 'Link on its way'));
   }
   const im = el('div', 'im'); im.append(b);
-  if (p && heureOuverte?.cle === p.key && ['scheduled', 'failed'].includes(p.state) && !agites.has(p.key) && !part(p) && !arret) {
-    const dos = el('div', 'dos'); dos.append(heureOuverte.f); im.append(dos); im.classList.add('dessous'); b.inert = true; pied.replaceChildren(geste(T('Close'), heureOuverte.fin, 'go doux'));
-  }
  if (p?.state === 'published' && p.url) im.append(copie(T('Copy link'), p.url, T('Link copied'))); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
 }
 
 /* ---------- Une bande ---------- */
 function lot(nom, cle, cartes, cls = '', liens = []) {
-  const l = el('div', `lot ${cls}`), t = el('h3', 'dit-lot', `${net(nom)}<i>${cartes.length}</i>`), f = el('div', 'file'), v = geste(T(grands.has(cle) ? 'Show less' : 'Show all'), () => { grands.delete(cle) || grands.add(cle); poserCampagnes(); }, 'tout-voir');
-  l.classList.toggle('grand', grands.has(cle)); f.dataset.file = cle; f.append(...cartes); if (liens.length) t.append(copie(T('Copy all links ({n})', { n: liens.length }), liens.join('\n'), T('{n} links copied', { n: liens.length }))); t.append(v); l.append(t, f); return l;
+  const l = el('div', `lot ${cls}`), t = el('h3', 'dit-lot', `${net(nom)}<i>${cartes.length}</i>`), f = el('div', 'file');
+  f.dataset.file = cle; f.append(...cartes); if (liens.length) t.append(copie(T('Copy all links ({n})', { n: liens.length }), liens.join('\n'), T('{n} links copied', { n: liens.length }))); l.append(t, f); return l;
 }
 /* Les heures proposées, avant que rien ne bouge. */
 const listeHeures = (c, moves) => {
@@ -122,7 +105,7 @@ function poserBande(c, b) {
 /* Toute la campagne, ou un seul compte quand `b` est sa bande. */
 const clePause = (c, b) => `pause ${c.id} ${b ? b.compte : ''}`, cleVolet = b => b ? `pause ${b.cle}` : 'pause';
 const partants = (c, b) => c.clips.flatMap(x => x.posts).filter(p => (!b || p.account_id === b.compte) && (p.unsure || p.state === 'scheduled' && !p.held && new Date(p.at) > Date.now())); // Dans le doute, un post peut encore partir.
-function mettreEnPause(c, b) { volets = {}; heureOuverte = null; suivreLot([clePause(c, b), ...partants(c, b).map(p => p.key)], { demande: 'pause', campaign: c.id, account: b?.compte }, T(b ? 'Paused on this account' : 'Paused, nothing leaves any more')); }
+function mettreEnPause(c, b) { volets = {}; retirerDepart(); suivreLot([clePause(c, b), ...partants(c, b).map(p => p.key)], { demande: 'pause', campaign: c.id, account: b?.compte }, T(b ? 'Paused on this account' : 'Paused, nothing leaves any more')); }
 async function reprendre(c, b) {
   let moves; try { moves = await moteur({ demande: 'after_pause', campaign: c.id, account: b?.compte }); } catch (e) { return annonce(enClair(e)); }
   if (moves.length) { volets = { [cleVolet(b)]: { moves } }; poserCampagnes(); if (!b) $('#v-campagnes').scrollTop = 0; $('#registre .en-pause .plein')?.focus({ preventScroll: !!b }); } else finirPause(c, moves, b);
@@ -171,20 +154,18 @@ function poserPosts(c) {
   const libres = c.clips.filter(x => x.stages.includes('todo') && !x.posts.some(p => ['failed', 'missing'].includes(p.state))), l = bandes(c).filter(choisie).map(b => poserBande(c, b));
   if (c.paused) l.unshift(bandeauPause(c));
   if (libres.length && !compteVu) {
-    const s = el('section', 'bande-k libres'), r = el('div', 'lots'); r.append(lot(T('Not scheduled'), 'libres', libres.map(x => cartePost(c, x, null)), grands.has('libres') || !l.some(e => e.matches('section')) ? 'reste' : 'reste petits')); s.append(r); l.push(s);
+    const s = el('section', 'bande-k libres'), r = el('div', 'lots'); r.append(lot(T('Not scheduled'), 'libres', libres.map(x => cartePost(c, x, null)), 'reste')); s.append(r); l.push(s);
   }
   return l;
 }
 /* Refaire la page garde ce que l'on faisait défiler et le bouton où l'on était. */
 function garderPlace(refaire) {
   const files = new Map($$('#registre [data-file]').map(f => [f.dataset.file, f.scrollLeft])), a = document.activeElement?.closest('#registre') && document.activeElement, ou = a?.closest('[data-cle]')?.dataset.cle, quoi = a?.dataset.geste;
-  refaire(); $$('#registre [data-file]').forEach(f => { f.scrollLeft = files.get(f.dataset.file) || 0; }); mesurer();
+  refaire(); $$('#registre [data-file]').forEach(f => { f.scrollLeft = files.get(f.dataset.file) || 0; });
   if (a?.isConnected) a.focus({ preventScroll: true });
   else if (ou) { const k = $$('#registre [data-cle]').find(e => e.dataset.cle === ou), g = k && ($$('[data-geste]', k).find(e => e.dataset.geste === quoi) || k.querySelector('.go,.carte')); g?.focus({ preventScroll: true }); }
   battre();
 }
-const mesurer = () => $$('#registre .lot').forEach(l => { const f = l.querySelector('.file'); l.querySelector('.tout-voir').hidden = !l.matches('.grand,.petits') && f.scrollWidth <= f.clientWidth + 1; });
-addEventListener('resize', attente(mesurer, 200));
 /* Le compte à rebours ne tourne que s'il y a un départ à l'écran. */
 let pouls;
 function battre() {
