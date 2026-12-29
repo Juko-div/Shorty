@@ -239,7 +239,7 @@ Un PC éteint ou sans Internet n'empêche pas un post déjà programmé de parti
 
 Le bouton « En réserve » devient « Retirer l'heure ». Dans le code et cette fiche, « réserve » désigne toujours « En attente ».
 
-- **Contraste** : textes et boutons moins blancs en sombre, moins noirs en clair, et couleurs des étapes moins vives. Le changement vaut pour toute l'application. Choix de Claude, à confirmer à l'œil : le texte principal passe de 14,3 à 10,4 en sombre et de 15,4 à 9,9 en clair. Le texte gris reste au-dessus de 4,5, le minimum de lisibilité des règles WCAG.
+- **Contraste** : textes et boutons moins blancs en sombre, moins noirs en clair, et couleurs des étapes moins vives. Le changement vaut pour toute l'application. Niveau choisi par Claude, gardé par l'utilisateur le 29 décembre 2026 : le texte principal passe de 14,3 à 10,4 en sombre et de 15,4 à 9,9 en clair. Le texte gris reste au-dessus de 4,5, le minimum de lisibilité des règles WCAG.
 
 | Vérifié | Résultat |
 |---|---|
