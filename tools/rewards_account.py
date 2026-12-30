@@ -19,6 +19,7 @@ from tools.publication import moment
 from tools.publication_pace import patiently, utc
 
 LASTS = timedelta(days=90)  # From the sign-in, whatever happens: Content Rewards decides it.
+SOON = timedelta(days=3)  # Before the end, the user is told.
 IDLE = timedelta(days=14)  # Unused for 30 days, it would end: it is renewed well before.
 ENDED = ("invalid_grant", "invalid_client", "invalid_token")
 SIGNED_OUT = "signed_out"
@@ -152,8 +153,23 @@ def disconnect():
 
 
 def tend(now):
-    """Keep an unused connection alive."""
-    data = _read()
-    if data.get("refresh") and now - moment(data["renewed_at"]) > IDLE:
+    """Keep an unused connection alive. Return when to look at it again, or None without a connection."""
+    if not state()["connected"]:
+        return None
+    if now >= moment(_read()["renewed_at"]) + IDLE:
         with connection() as client:
             KeptAccess(client).token()
+    data = _read()
+    until = moment(data["since"]) + LASTS
+    return min(date for date in (moment(data["renewed_at"]) + IDLE, until - SOON, until) if date > now)
+
+
+def news(now):
+    """What the user does not know yet about their connection, once each: "signed_out", "ending" or None."""
+    with _lock():
+        data, seen = _read(), state()
+        kind = "signed_out" if seen["lost"] else "ending" if seen["connected"] and now >= moment(seen["until"]) - SOON else None
+        if kind is None or kind in (data.get("told") or []):
+            return None
+        _write({**data, "told": [*(data.get("told") or []), kind]})
+        return kind

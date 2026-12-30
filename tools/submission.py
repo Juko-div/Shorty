@@ -7,6 +7,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import httpx
+from filelock import FileLock
 
 from tools import publication_send
 from tools.content_rewards import SUBMIT, Access, RewardsError, connection
@@ -15,7 +16,7 @@ from tools.publication_pace import utc
 
 WINDOW = timedelta(minutes=30)  # Terms of Content Rewards, 7.12: an older post is refused.
 WAIT, AGAIN = 10, 20  # Seconds between two looks at the registry, and between two attempts.
-PASSING = ("network", "timeout", "service_unavailable", "internal_error", "upstream_unavailable", "rate_limited")
+PASSING = ("network", "timeout", "service_unavailable", "internal_error", "upstream_unavailable", "rate_limited", "temporarily_unavailable", "server_error", "http_403")  # 403 without a reason: their firewall.
 OPEN = ("unreadable", "signed_out")  # An answer that says nothing, or a post that never left: the attempt stays open.
 
 
@@ -74,7 +75,20 @@ def passing(error):
 
 def try_once(access, folder, entry, campaign, **about):
     """One attempt, written in the registry before it leaves and after its answer. Return it once it is accepted."""
+    with FileLock(str(folder / "submission.lock"), timeout=300):  # A command of the user and the application may want the same post.
+        return _attempt(access, folder, _find(folder, entry["key"]), campaign, about)
+
+
+def _attempt(access, folder, entry, campaign, about):
     before = entry.get("submission") or {}
+    if before.get("state") == "submitted":
+        return before
+    try:
+        access.token()  # Without a connection nothing leaves, and nothing is written as if it had.
+    except httpx.HTTPError as error:
+        raise RewardsError("network", f"Content Rewards ne répond pas ({type(error).__name__})") from None
+    if publication_send.now() > limit(entry):
+        raise RewardsError("too_late", "Ce post est en ligne depuis plus de 30 minutes")
     # An attempt without an answer keeps its key. A refusal ends its own: Content Rewards asks for a new one.
     same = before.get("state") == "sending" and before.get("campaign") == campaign
     attempt = {"campaign": campaign, "key": before["key"] if same else f"shorty-{uuid4().hex}", "state": "sending", "tried_at": utc(publication_send.now()), **about}

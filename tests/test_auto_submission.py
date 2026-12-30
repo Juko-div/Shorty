@@ -2,6 +2,7 @@
 import json
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -9,12 +10,11 @@ import httpx
 
 from tests.test_content_rewards import SECRETS, FalseRewards
 from tests.test_publication_send import START, Cut, SendCase
-from tools import app_campaigns, app_service, auto_submission, content_rewards, publication_send, publication_watch, rewards_account
+from tools import app_campaigns, app_service, auto_submission, content_rewards, publication_send, publication_watch, rewards_account, submission
 from tools.content_rewards import RewardsError
 from tools.publication import moment
 
 REEL = "https://www.instagram.com/reel/abc/"
-OFF = httpx.ConnectError("down")
 
 
 class Connected(SendCase):
@@ -136,18 +136,84 @@ class AutoSubmissionTests(Connected):
         self.assertIn("not linked", self.submission()["reason"])
         self.assertTrue(auto_submission.read_setting(self.folder)["on"])
 
+    def other(self, key, minutes, **submission):
+        """Another post of this account, online `minutes` after the first one."""
+        at = publication_send.utc(self.at + timedelta(minutes=minutes))
+        publication_send.keep(self.folder, {**self.entry(), "key": key, "url": f"{REEL}{key}", "at": at, "published_at": at, "told": [], "submission": submission or None})
+
     def test_a_campaign_that_takes_nothing_more_is_turned_off(self):
         self.online()
-        self.rewards.answers = [{"code": "submissions_on_hold", "detail": "Holding."}]
+        self.rewards.answers = [{"code": "creator_cap_reached", "detail": "Cap."}]
         self.look(2)
         setting = auto_submission.read_setting(self.folder)
-        self.assertEqual((setting["on"], setting["stopped"]["code"], self.news), (False, "submissions_on_hold", ["refused"]))
+        self.assertEqual((setting["on"], setting["stopped"]["code"], self.news), (False, "creator_cap_reached", ["refused"]))
 
-    def test_a_platform_that_the_campaign_refuses_is_not_sent(self):
+    def test_too_many_clips_waiting_stops_the_campaign_at_the_second_refusal(self):
+        """Content Rewards says « conflict », as for a post already submitted: one refusal alone does not stop anything."""
+        self.online()
+        self.rewards.answers = [{"code": "conflict", "detail": "Too many submissions wait."}] * 9
+        self.look(2)
+        self.assertTrue(auto_submission.read_setting(self.folder)["on"])
+        self.other("second", 60)
+        self.look(62)
+        self.assertEqual((auto_submission.read_setting(self.folder)["on"], auto_submission.read_setting(self.folder)["stopped"]["code"]), (False, "conflict"))
+        self.other("third", 120)
+        self.look(122)
+        self.assertEqual(len(self.rewards.answers), 7)
+        auto_submission.turn_on(self.folder, "cmp_1")
+        self.other("fourth", 180)
+        self.look(182)
+        self.assertTrue(auto_submission.read_setting(self.folder)["on"])  # The user started again: the count too.
+
+    def test_two_refusals_apart_do_not_stop_the_campaign(self):
+        self.online()
+        no = {"code": "conflict", "detail": "Already submitted."}
+        self.rewards.answers = [no, None, no]
+        self.look(2)
+        for number in (1, 2):
+            self.other(f"post{number}", number * 60)
+            self.look(number * 60 + 2)
+        self.assertEqual((auto_submission.read_setting(self.folder)["on"], len(self.sent()), self.rewards.answers), (True, 1, []))
+
+    def test_a_platform_that_the_campaign_does_not_take_is_left_alone(self):
         youtube = self.entry("youtube")
         publication_send.keep(self.folder, {**youtube, "state": "published", "url": "https://youtu.be/a", "published_at": youtube["at"]})
-        publication_watch.look(moment(youtube["at"]) + timedelta(minutes=2))
-        self.assertEqual((self.sent(), self.entry("youtube")["submission"]["code"]), ([], "wrong_platform"))
+        self.schedchie.now = moment(youtube["at"]) + timedelta(minutes=2)
+        self.assertEqual([item["kind"] for item in self.look()["news"] if item["platform"] == "youtube"], ["link"])
+        self.assertEqual((self.sent(), self.entry("youtube").get("submission")), ([], None))
+        self.rewards.campaigns[1]["platforms"].append({"platform": "youtube"})  # The campaign takes it later.
+        self.schedchie.now += timedelta(minutes=11)
+        self.look()
+        self.assertEqual(self.sent(), [("cmp_1", "https://youtu.be/a")])
+
+    def test_a_long_answer_does_not_push_the_next_post_out_of_time(self):
+        self.online()
+        self.other("second", 0)
+        real = content_rewards.Access.submit
+
+        def slow(access, *arguments):
+            done = real(access, *arguments)
+            self.schedchie.now += timedelta(minutes=2)
+            return done
+        with patch.object(content_rewards.Access, "submit", slow):
+            self.look(29)
+        self.assertEqual(len(self.sent()), 1)
+        self.assertEqual(sorted(entry["submission"]["state"] for entry in self.registry() if entry["platform"] == "instagram"), ["missed", "submitted"])
+
+    def test_the_firewall_is_a_passing_failure(self):
+        self.online()
+        self.rewards.answers = [{"code": "http_403", "detail": "Blocked."}]
+        self.look(2)
+        self.look(3)
+        self.assertEqual(self.sent(), [("cmp_1", REEL)])
+
+    def test_a_command_that_read_an_old_registry_makes_no_double(self):
+        self.online()
+        old = self.entry()
+        self.look(2)
+        with rewards_account.connection() as client:
+            done = submission.try_once(rewards_account.KeptAccess(client), self.folder, old, "cmp_1")
+        self.assertEqual((done["state"], len(self.sent()), self.submission()["state"]), ("submitted", 1, "submitted"))
 
     def test_a_cut_before_or_after_the_submission_makes_one_only(self):
         for when in ("before", "after"):
@@ -178,8 +244,7 @@ class AutoSubmissionTests(Connected):
         self.assertEqual((self.submission()["status"], self.submission()["comment"], self.news), ("rejected", "Wrong hook", ["submitted", "rejected"]))
 
     def test_the_pc_stays_awake_for_the_coming_night_only(self):
-        publication_send.replace(self.folder, {**self.entry("youtube"), "state": "cancelled"})
-        self.assertFalse(self.look(-13 * 60)["awake"])
+        self.assertFalse(self.look(-13 * 60)["awake"])  # The post on YouTube, which this campaign does not take, changes nothing.
         self.assertLessEqual(self.look(-13 * 60)["next"], 3600)
         self.assertTrue(self.look(-11 * 60)["awake"])
         self.online()
@@ -254,11 +319,39 @@ class AccountTests(Connected):
         self.assertEqual(refused.exception.code, "signed_out")
 
     def test_an_unused_connection_is_kept_alive(self):
-        self.look()
-        self.assertEqual(self.rewards.renewed, 0)
-        self.schedchie.now = START + timedelta(days=15)
-        self.look()
-        self.assertEqual(self.rewards.renewed, 1)
+        publication_send._write(self.folder, lambda posts: [])
+        for _ in range(12):  # Only the date that each look asks for.
+            self.schedchie.now += timedelta(seconds=self.look()["next"])
+            if self.schedchie.now > START + timedelta(days=60):
+                break
+        self.assertTrue(rewards_account.state()["connected"])
+        self.assertGreaterEqual(self.rewards.renewed, 4)
+        self.assertEqual(self.news, [])
+
+    def test_the_end_is_told_before_and_after_even_without_a_post(self):
+        publication_send._write(self.folder, lambda posts: [])
+        dates = {}
+        while (answer := self.look())["next"]:
+            for item in answer["news"]:
+                dates.setdefault(item["kind"], []).append((self.schedchie.now - START).days)
+            self.schedchie.now += timedelta(seconds=max(5, answer["next"]))
+        dates.update({item["kind"]: [(self.schedchie.now - START).days] for item in answer["news"]})
+        self.assertEqual((dates, self.look()["news"]), ({"ending": [87], "signed_out": [90]}, []))
+
+    def test_two_looks_at_once_renew_once(self):
+        self.schedchie.now = START + timedelta(hours=1)
+        with rewards_account.connection() as client, ThreadPoolExecutor(6) as pool:
+            tokens = list(pool.map(lambda _: rewards_account.KeptAccess(client).token(), range(6)))
+        self.assertEqual((len(set(tokens)), self.rewards.renewed), (1, 1))
+
+    def test_a_renewal_without_an_answer_is_told_and_nothing_is_written_as_sent(self):
+        self.online()
+        self.rewards.lost = [httpx.ReadTimeout("lost")]
+        self.look(2)
+        self.assertEqual(self.submission(), {})
+        self.look(3)
+        self.look(32)
+        self.assertEqual((self.news.count("signed_out"), self.submission()["state"], self.submission()["code"]), (1, "missed", "too_late"))
 
     def test_cutting_the_access_stops_the_next_submission(self):
         self.assertTrue(rewards_account.disconnect())

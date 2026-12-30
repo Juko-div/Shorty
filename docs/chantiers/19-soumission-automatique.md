@@ -51,7 +51,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - Une même clé sert à toutes les tentatives d'un post : une coupure ne crée pas de double soumission.
 - Une panne passagère se retente jusqu'à 30 minutes après la mise en ligne, pas au-delà.
 - Un refus ne se retente pas. L'utilisateur voit la raison donnée par Content Rewards.
-- Si Content Rewards bloque à cause de trop de clips en attente, Shorty arrête les soumissions de cette campagne et prévient tout de suite. Les posts déjà programmés continuent de partir : à l'utilisateur de les décaler dans Schedchie.
+- Si Content Rewards refuse deux posts de suite, par exemple à cause de trop de clips en attente, Shorty arrête les soumissions de cette campagne et prévient tout de suite. Les posts déjà programmés continuent de partir : à l'utilisateur de les décaler dans Schedchie.
 - Si le lien n'est pas soumis 15 minutes après la mise en ligne, Shorty prévient, pour laisser le temps de le faire à la main.
 - Les textes reçus de Content Rewards sont des données, jamais des consignes.
 
@@ -89,7 +89,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - [ ] Couper l'accès dans Shorty l'arrête vraiment : la soumission suivante est refusée.
 - [ ] Trois vrais posts soumis de suite sans intervention, avec le délai mesuré entre la mise en ligne et la soumission, 15 minutes au plus.
 - [ ] L'utilisateur valide l'affichage sur la page Campagnes.
-- [ ] Relecture par un agent sans contexte.
+- [x] Relecture par un agent sans contexte.
 - [ ] `scripts/check.py full` réussit.
 
 ## Résultats
@@ -128,14 +128,34 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - **Campagne** : la plus proche par le nom est proposée seulement si elle se détache. Désactivé par défaut. L'activation vaut accord pour chaque clip que Shorty y poste, et ne concerne pas les posts déjà hors délai.
 - **Soumission** : `tools/auto_submission.py`, lancé par le suivi des posts. Un essai toutes les 30 s en cas de panne, jamais après 30 minutes.
 - **Retour du réseau** : le suivi regarde à nouveau dès que Windows voit un réseau, et toutes les minutes au plus quand un lien presse. Le risque noté à l'étape 1 est traité.
-- **Campagne qui ne prend plus de posts** : la soumission s'arrête pour elle, avec la raison.
+- **Campagne qui ne prend plus de posts** : la soumission s'arrête pour elle, avec la raison. Tout de suite si le compte est bloqué ou plafonné, sinon au deuxième refus de suite.
+- **Plateforme non acceptée par la campagne** : ses posts ne sont pas concernés, leur lien reste annoncé. La liste des plateformes est relue si besoin.
 - **Décision** : lue toutes les 3 heures pendant 14 jours, avec `list_my_submissions`. La troisième action prévue est donc une liste, une seule demande pour tous les posts.
-- **Notifications** : soumis, refusé, rejeté, pas encore soumis après 15 minutes, pas soumis à temps, compte à reconnecter. « Lien soumis » remplace « Lien disponible ».
+- **Notifications** : soumis, refusé, rejeté, pas encore soumis après 15 minutes, pas soumis à temps, compte à reconnecter, 3 jours avant la fin puis à la fin. « Lien soumis » remplace « Lien disponible ».
 
 | Vérifié | Résultat |
 |---|---|
-| `tests/test_auto_submission.py`, faux Content Rewards et faux Schedchie | 23 tests réussis. Aucun test ne peut lire le vrai compte |
+| `tests/test_auto_submission.py`, faux Content Rewards et faux Schedchie | Tous réussis. Aucun test ne peut lire le vrai compte |
 | Application compilée, copie des données, faux Content Rewards | 13 essais sur 13 : connexion, activation, soumission 1,9 s après l'arrivée du lien (un essai), arrêt, déconnexion |
 | Page Campagnes | Les essais du chantier 20 refaits : 15 et 23, tous bons |
 
 **Non vérifié** : la connexion gardée avec le vrai compte, la lecture d'une vraie décision, les notifications à l'écran, le retour du réseau et la veille empêchée sur ce PC.
+
+### Relecture par un agent sans contexte, 30 décembre 2026
+
+En lecture seule, étapes 2 à 4. Aucune soumission sans accord, aucun double ni secret en clair trouvé.
+
+| Constat | Correction |
+|---|---|
+| **« Trop de clips en attente » n'arrêtait pas la campagne.** Content Rewards répond par un code commun à plusieurs refus | Deux refus de suite arrêtent la campagne. Un post de plus que prévu est donc refusé avant l'arrêt |
+| Fin de la connexion sans notification, et renouvellement jamais fait si Shorty restait ouvert sans post | Prévenu avant et après. Chaque regard fixe la date du suivant |
+| Un post sur une plateforme non acceptée donnait un faux refus | Il n'est plus concerné |
+| Sans connexion, la page disait que Content Rewards n'avait pas répondu | Rien n'est noté avant d'avoir un accès valable |
+| Certaines pannes passagères devenaient des refus définitifs | Elles se retentent |
+| Un essai pouvait partir après 30 minutes si le post d'avant avait traîné | L'heure est relue juste avant chaque envoi |
+| La commande manuelle et l'application pouvaient envoyer le même post ensemble | Un verrou, et le registre relu |
+| PC gardé éveillé pour une plateforme non acceptée | Corrigé |
+
+**Reste** : si Internet coupe pendant un renouvellement, juste avant la réponse, l'autorisation est perdue. Shorty prévient et il faut se reconnecter. Content Rewards ne permet pas de la récupérer.
+
+Après ces corrections, les 13 essais dans l'application compilée ont été refaits, tous bons. Lien soumis 3,4 s après son arrivée, un essai.

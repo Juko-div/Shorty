@@ -24,6 +24,7 @@ class FalseRewards:
         self.campaigns = [{"id": f"cmp_{number}", "name": f"Campaign {number}", "status": "active", "platforms": [{"platform": "instagram"}]} for number in range(3)]
         self.asked, self.revoked, self.browser = [], [], {}
         self.tool_error = self.down = self.stay = self.strange = None
+        self.access, self.lost = None, []  # `lost`: renewals that go through without an answer.
         self.revoke_status, self.expired = 200, 0  # `expired`: how many requests are refused for their token.
 
     def __call__(self, request):
@@ -38,12 +39,17 @@ class FalseRewards:
         if path == "/oauth2/token" and form["grant_type"] == "refresh_token":
             good = form["refresh_token"] == ("refresh-secret" if not self.renewed else f"refresh-secret-{self.renewed}")
             self.renewed += 1
-            return httpx.Response(200, json={"access_token": "access-secret", "refresh_token": f"refresh-secret-{self.renewed}"}) if good else \
+            if good:
+                self.access = f"access-secret-{self.renewed}"  # The former one does not open anything any more.
+            if self.lost:
+                raise self.lost.pop()
+            return httpx.Response(200, json={"access_token": self.access, "refresh_token": f"refresh-secret-{self.renewed}"}) if good else \
                 httpx.Response(400, json={"error": "invalid_grant", "error_description": "Already used."})
         if path == "/oauth2/token":
             challenge = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).rstrip(b"=").decode()
             good = form["code"] == "code-secret" and challenge == self.page["code_challenge"] and form["redirect_uri"] == self.page["redirect_uri"]
-            return httpx.Response(200, json={"access_token": "access-secret", "refresh_token": "refresh-secret", "scope": self.scope or self.page["scope"]}) if good else \
+            self.access = "access-secret"
+            return httpx.Response(200, json={"access_token": self.access, "refresh_token": "refresh-secret", "scope": self.scope or self.page["scope"]}) if good else \
                 httpx.Response(400, json={"error": "invalid_grant", "error_description": "The code_verifier doesn't match."})
         if path == "/oauth2/revoke":
             self.revoked.append(form["token"])
@@ -54,7 +60,7 @@ class FalseRewards:
 
     def tool(self, request):
         body = json.loads(request.content)
-        if self.expired or request.headers.get("authorization") != "Bearer access-secret":
+        if self.expired or request.headers.get("authorization") != f"Bearer {self.access}":
             self.expired = max(0, self.expired - 1)
             return httpx.Response(401, json={"code": "invalid_token", "detail": "No."})
         assert request.headers["mcp-name"] == body["params"]["name"]

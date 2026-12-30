@@ -156,14 +156,13 @@ def _ask(entries, now):
 
 
 def _submit(folder, entries, now, moments):
-    """Submit what is ready, then read the decisions. Return (whether the PC must stay awake, whether the connection is over)."""
-    before = rewards_account.state()
+    """Submit what is ready, then read the decisions. Return whether the PC must stay awake."""
     moments += auto_submission.submit_due(folder, entries, now)
     moments += auto_submission.read_reviews(folder, read_registry(folder), now)
     awake, later = auto_submission.stay_awake(folder, read_registry(folder), now)
     if later:
         moments.append(later)
-    return awake, before["connected"] and not rewards_account.state()["connected"]
+    return awake
 
 
 def _urgent(entries, setting, now):
@@ -178,9 +177,10 @@ def look(now=None):
     now, news, moments, errors = now or publication_send.now(), [], [], []
     awake = urgent = False
     try:
-        rewards_account.tend(now)
+        if at := rewards_account.tend(now):
+            moments.append(at)
     except (RewardsError, OSError):
-        pass  # The page says when the connection is over, and the next look tries again.
+        moments.append(now + timedelta(hours=1))
     for campaign, (name, folder) in app_campaigns.folders(HOME).items():
         try:
             entries = read_registry(folder)
@@ -214,11 +214,11 @@ def look(now=None):
             except SchedchieError as error:
                 errors = [error.code] if error.stop else []
             entries = read_registry(folder)
-        stays, over = _submit(folder, entries, now, moments)
+        stays = _submit(folder, entries, now, moments)
         entries, setting = read_registry(folder), auto_submission.read_setting(folder)
         awake, urgent = awake or stays, urgent or _urgent(entries, setting, now)
-        if over:
-            news.append({"kind": "signed_out", "campaign": name, "id": campaign, "title": name, "platform": None, "account": None, "online": True, "link": False})
+        if setting.get("on") and (kind := rewards_account.news(now)):
+            news.append({"kind": kind, "campaign": name, "id": campaign, "title": name, "platform": None, "account": None, "online": True, "link": False})
         for entry in entries:
             if kind := _news(entry, now, setting):
                 news.append(_told(kind, name, campaign, entry))

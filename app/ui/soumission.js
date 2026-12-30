@@ -16,8 +16,8 @@ async function deconnecterCR() {
   if (sur !== null) annonce(T(sur ? 'Content Rewards is disconnected' : 'Shorty forgot the account, but Content Rewards did not confirm. Cut the access there too: Settings, Profile, Connected apps.'));
 }
 async function proposerCR(c) {
-  if (choixCR?.id === c.id) return; choixCR = { id: c.id, liste: null }; visee = null; const l = await demanderCR({ demande: 'rewards_choices', campaign: c.id });
-  if (choixCR?.id !== c.id) return; choixCR.liste = l || []; choixCR.rate = !l; visee = l?.find(x => x.likely)?.id || null; poserCampagnes();
+  if (choixCR?.id === c.id) return; const moi = choixCR = { id: c.id, liste: null }; visee = null; const l = await demanderCR({ demande: 'rewards_choices', campaign: c.id });
+  if (choixCR !== moi) return; choixCR.liste = l || []; choixCR.rate = !l; visee = l?.find(x => x.likely)?.id || null; poserCampagnes();
 }
 async function allumerCR(c) {
   const lieu = visee; if (!lieu || choixCR.agit) return; choixCR.agit = true; poserCampagnes(); const r = await demanderCR({ demande: 'rewards_on', campaign: c.id, target: lieu });
@@ -34,12 +34,12 @@ function poserSoumission(c) {
 function panneauSoumission(c) {
   const s = el('div', 'propose soumettre'), r = c.rewards, compte = r.account, g = el('div'), dire = (t, cls = '') => s.append(el('p', cls, net(t)));
   s.dataset.cle = 'soumission'; s.append(el('p', '', `<b>${net(T('Submission on Content Rewards'))}</b>`));
-  if (r.stopped) dire(T('Content Rewards takes no more posts here. {text}', { text: r.stopped.reason || '' }), 'raison-k');
+  if (r.stopped) dire(T('Content Rewards refused posts here, so Shorty stopped. {text}', { text: r.stopped.reason || '' }), 'raison-k');
   if (!compte.connected) {
     dire(T(compte.lost ? 'The connection is over. Sign in again, your campaigns keep their settings.' : 'Sign in once, for all your campaigns. Shorty keeps an encrypted permission on this PC, never your password. Content Rewards asks to renew it every 90 days.'));
     const b = geste(T('Connect Content Rewards'), () => connecterCR(c), 'plein'); b.disabled = connexion; g.append(b); if (connexion) dire(T('Finish on the page that opened in your browser. Choose “Read and write”.'), 'agite');
   } else if (r.on) {
-    dire(T('Each clip that Shorty posts in this campaign is submitted to {name} as soon as its link is there.', { name: r.name }));
+    dire(T('Each clip that Shorty posts in this campaign is submitted to {name} as soon as its link is there. Platforms taken: {list}.', { name: r.name, list: (r.platforms || []).map(p => RESEAUX[p] || p).join(', ') }));
     dire(T('The PC must be on and online. Plugged in, Shorty keeps it awake when a post leaves within 12 hours. Closing the lid can still put it to sleep.'), 'doux-k');
     g.append(geste(T('Turn off for this campaign'), () => eteindreCR(c)));
   } else {

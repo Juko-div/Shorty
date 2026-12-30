@@ -104,7 +104,7 @@ def campaigns(home, clips, views=None):
                 posts.append(_post(entry, views or {}, settings.get(name, {})))
     ids = {name: number for number, (name, _) in known.items()}
     return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "read": {account: {"at": views[account].get("read_at"), "error": views[account].get("error")} for account in rhythms.get(name, {}) if account in (views or {})},
-             "rewards": {**{key: settings.get(name, {}).get(key) for key in ("on", "campaign", "name", "stopped")}, "account": account},
+             "rewards": {**{key: settings.get(name, {}).get(key) for key in ("on", "campaign", "name", "platforms", "stopped")}, "account": account},
              "paused": pauses.get(name) and {"since": pauses[name]["since"]}, "paused_accounts": stopped.get(name, {}), "clips": [
         {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
          "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}

@@ -149,7 +149,7 @@ class Access:
 
     def _renew(self):
         """Each lasting authorization is used once, and replaced by a new one."""
-        found = _answer(self.client.post(f"{SIGN_IN}/oauth2/token", data={
+        found = _answer(self.client.post(f"{SIGN_IN}/oauth2/token", timeout=120, data={  # Its answer lost, the connection would be too.
             "grant_type": "refresh_token", "refresh_token": self.tokens.get("refresh_token", ""), "client_id": self.number}), "de garder la connexion")
         self.tokens, self.born = {**self.tokens, **found}, time.monotonic()
 

@@ -116,12 +116,14 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
         ("refused", false, _) => "Submission refused by Content Rewards".into(),
         ("rejected", true, _) => "Clip rejeté sur Content Rewards".into(),
         ("rejected", false, _) => "Clip rejected on Content Rewards".into(),
-        ("unsubmitted", true, _) => "Lien pas encore soumis, 15 minutes pour le faire".into(),
-        ("unsubmitted", false, _) => "Link not submitted yet, 15 minutes left".into(),
+        ("unsubmitted", true, _) => "Lien pas encore soumis, le temps presse".into(),
+        ("unsubmitted", false, _) => "Link not submitted yet, time is short".into(),
         ("missed", true, _) => "Lien pas soumis à temps".into(),
         ("missed", false, _) => "Link not submitted in time".into(),
         ("signed_out", true, _) => "Reconnecte Content Rewards".into(),
         ("signed_out", false, _) => "Connect Content Rewards again".into(),
+        ("ending", true, _) => "Content Rewards : reconnecte ton compte sous 3 jours".into(),
+        ("ending", false, _) => "Content Rewards: sign in again within 3 days".into(),
         (_, true, 1) if l[0]["online"] == true => "Post en ligne, son lien tarde".into(),
         (_, false, 1) if l[0]["online"] == true => "Post online, its link is late".into(),
         (_, true, 1) => "Un post n'est pas encore confirmé".into(),
@@ -129,7 +131,7 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
         (_, true, _) => format!("{n} posts se font attendre"),
         (_, false, _) => format!("{n} posts are late"),
     };
-    let texte = if sorte == "signed_out" { l[0]["title"].as_str().unwrap_or_default().into() } else if n == 1 { format!("{}\n{}", l[0]["title"].as_str().unwrap_or_default(), reseau(l[0])) } else {
+    let texte = if matches!(sorte, "signed_out" | "ending") { l[0]["title"].as_str().unwrap_or_default().into() } else if n == 1 { format!("{}\n{}", l[0]["title"].as_str().unwrap_or_default(), reseau(l[0])) } else {
         let mut noms: Vec<_> = l.iter().filter_map(|p| p["campaign"].as_str()).collect();
         noms.dedup();
         noms.join(", ")
@@ -139,7 +141,7 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
 
 fn annoncer(app: &AppHandle, nouvelles: &[Value]) {
     let (fr, muet) = app.state::<Choix>().lire();
-    for sorte in ["submitted", "link", "failed", "again", "late", "unsubmitted", "missed", "refused", "rejected", "signed_out"] {
+    for sorte in ["submitted", "link", "failed", "again", "late", "unsubmitted", "missed", "refused", "rejected", "signed_out", "ending"] {
         let l: Vec<_> = nouvelles.iter().filter(|p| p["kind"] == sorte).collect();
         if l.is_empty() {
             continue;

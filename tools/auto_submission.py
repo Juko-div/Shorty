@@ -11,7 +11,7 @@ import httpx
 from tools import publication_send, rewards_account
 from tools.content_rewards import RewardsError, connection
 from tools.manifest import write_json
-from tools.publication import moment
+from tools.publication import moment, read_registry
 from tools.publication_pace import patiently, utc
 from tools.submission import limit, passing, try_once
 
@@ -20,7 +20,8 @@ AGAIN = timedelta(seconds=30)  # Between two attempts.
 LATE = timedelta(minutes=15)  # Not submitted by then: the user still has the time to do it.
 AWAKE = timedelta(hours=12)  # The PC stays awake for the posts of the coming night, not for those of next week.
 REVIEW, REVIEWED = timedelta(hours=3), timedelta(days=14)  # Between two looks at the decisions, and until when.
-CLOSED = ("submissions_on_hold", "creator_cap_reached", "creator_banned", "permission_denied", "insufficient_scope")  # The next post would be refused too.
+CLOSED = ("creator_cap_reached", "creator_banned", "permission_denied", "insufficient_scope")  # The next post would be refused too.
+REFRESH = timedelta(minutes=10)  # Between two readings of the platforms that a campaign takes.
 WORDS = re.compile(r"[a-z0-9]+")
 
 
@@ -65,7 +66,7 @@ def turn_on(folder, target):
     found = next((item for item in _open() if item["id"] == target), None)
     if not found:
         raise RewardsError("unknown_campaign", "Cette campagne n'est plus ouverte dans ta liste Content Rewards")
-    return _save(folder, {"on": True, "campaign": target, "name": str(found.get("name")), "platforms": _platforms(found), "since": utc(publication_send.now())})
+    return _save(folder, {"on": True, "campaign": target, "name": str(found.get("name")), "platforms": _platforms(found), "since": utc(publication_send.now()), "read_at": utc(publication_send.now())})
 
 
 def turn_off(folder, why=None):
@@ -78,6 +79,10 @@ def _ours(entry):
 
 def owed(entry, setting):
     """Whether this post is online and still to submit. The ones that were out of time before the user agreed are not concerned."""
+    return _concerned(entry, setting) and entry["platform"] in setting["platforms"]
+
+
+def _concerned(entry, setting):
     return (bool(setting.get("on")) and _ours(entry) and entry["state"] == "published" and limit(entry) > moment(setting["since"])
             and (entry.get("submission") or {}).get("state") in (None, "sending"))
 
@@ -87,18 +92,39 @@ def _end(folder, entry, setting, state, code, reason):
     publication_send.keep_submission(folder, entry["key"], {**before, "campaign": before.get("campaign") or setting["campaign"], "state": state, "code": code, "reason": reason, "auto": True})
 
 
+def _refresh(folder, entries, now):
+    """The campaign may take a platform that it refused when the user turned it on."""
+    setting = read_setting(folder)
+    if not any(_concerned(entry, setting) and entry["platform"] not in setting["platforms"] and now <= limit(entry) for entry in entries) or now < moment(setting["read_at"]) + REFRESH:
+        return
+    try:
+        found = next((item for item in _open() if item["id"] == setting["campaign"]), None)
+    except RewardsError:
+        return
+    if read_setting(folder) == setting:  # Unless the user changed it in the meantime.
+        _save(folder, {**setting, "read_at": utc(now), **({"platforms": _platforms(found)} if found else {})})
+
+
+def _again(folder, entry):
+    """Whether the submission just before this one was refused too. Too many clips waiting, a closed campaign and an account that is not
+    linked share one code: rather than guess from its words, two refusals in a row stop the campaign."""
+    tried = sorted((sent for other in read_registry(folder) if (sent := other.get("submission") or {}).get("tried_at") and other["key"] != entry["key"]), key=lambda sent: sent["tried_at"])
+    since = read_setting(folder)["since"]
+    return bool(tried) and tried[-1]["state"] == "refused" and tried[-1]["tried_at"] >= since
+
+
 def submit_due(folder, entries, now):
     """Try once each post that is ready. Return the dates to look again."""
     moments = []
+    _refresh(folder, entries, now)
     for entry in entries:
         setting = read_setting(folder)
         if not owed(entry, setting):
             continue
+        now = max(now, publication_send.now())  # The post before this one may have taken two minutes.
         before, end = entry.get("submission") or {}, limit(entry)
         if now > end:
             _end(folder, entry, setting, "missed", "no_answer" if before else "too_late", None)
-        elif entry["platform"] not in setting["platforms"]:
-            _end(folder, entry, setting, "refused", "wrong_platform", f"{setting['name']} n'accepte pas {entry['platform']}")
         elif not entry.get("url"):
             moments.append(end + timedelta(seconds=1))
         elif before and now - moment(before["tried_at"]) < AGAIN:  # Every attempt changes the registry, which calls for a new look.
@@ -115,9 +141,9 @@ def _try(folder, entry, setting, now, end):
         with connection() as client:
             try_once(rewards_account.KeptAccess(client), folder, entry, setting["campaign"], auto=True)
     except RewardsError as error:
-        if error.code == rewards_account.SIGNED_OUT or passing(error) or error.code == "unreadable":
+        if error.code == rewards_account.SIGNED_OUT or passing(error) or error.code in ("unreadable", "too_late"):
             return [min(now + AGAIN, end + timedelta(seconds=1))]
-        if error.code in CLOSED:
+        if error.code in CLOSED or _again(folder, entry):
             turn_off(folder, {"code": error.code, "reason": str(error)[:300], "at": utc(now)})
     return []
 
@@ -152,7 +178,7 @@ def stay_awake(folder, entries, now):
     setting = read_setting(folder)
     if not setting.get("on") or not rewards_account.state()["connected"]:
         return False, None
-    coming = [moment(entry["at"]) for entry in entries if _ours(entry) and entry["state"] == "scheduled" and not entry.get("held") and moment(entry["at"]) > now - timedelta(minutes=30)]
+    coming = [moment(entry["at"]) for entry in entries if _ours(entry) and entry["state"] == "scheduled" and entry["platform"] in setting["platforms"] and not entry.get("held") and moment(entry["at"]) > now - timedelta(minutes=30)]
     if any(owed(entry, setting) for entry in entries) or any(at <= now + AWAKE for at in coming):
         return True, None
     return False, min(coming) - AWAKE if coming else None
