@@ -64,7 +64,7 @@ class WatchTests(SendCase):
         self.only("instagram")
         self.assertEqual(self.follow("instagram", 3600, online=70, link=70), [(120, "link")])
         self.assertEqual(self.schedchie.calls, ["get-post", "get-post", "get-account-analytics"])
-        self.assertEqual(self.look(self.schedchie.now + timedelta(days=2)), {"news": [], "next": None, "error": None})
+        self.assertEqual(self.look(self.schedchie.now + timedelta(days=2)), {"news": [], "next": None, "error": None, "urgent": False, "awake": False})
         self.assertEqual(len(self.schedchie.calls), 3)
 
     def test_wherever_the_post_goes_out_the_user_knows_within_five_minutes(self):
@@ -175,7 +175,7 @@ class WatchTests(SendCase):
         folder = self.campaign / "publications"
         (folder / "registry.json").unlink()
         publication_send.add_link(folder, "clip.mp4", next(self.root.rglob("*.mp4")), REEL)
-        self.assertEqual(self.look(START + timedelta(days=1)), {"news": [], "next": None, "error": None})
+        self.assertEqual(self.look(START + timedelta(days=1)), {"news": [], "next": None, "error": None, "urgent": False, "awake": False})
         self.assertEqual(self.schedchie.calls, [])
 
 

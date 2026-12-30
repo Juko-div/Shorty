@@ -1,6 +1,7 @@
 """The only place that talks to Content Rewards, through its official connection. The person signs in there: Shorty never sees a password.
 
-Reading and submitting use two addresses: the first one serves no action that changes anything. Nothing received is kept on the disk.
+Reading and submitting use two addresses: the first one serves no action that changes anything. Nothing is kept on the disk here:
+the connection that the application keeps is in `rewards_account`.
 """
 import base64
 import hashlib
@@ -18,7 +19,7 @@ import httpx
 SIGN_IN = "https://id.contentrewards.com"
 READ = ("https://mcp.contentrewards.com/mcp/readonly", "campaigns:read")
 SUBMIT = ("https://mcp.contentrewards.com/mcp", "campaigns:read submissions:read my_submissions:write")
-ACTIONS = ("list_my_campaigns", "create_my_submission")  # Nothing else is ever asked.
+ACTIONS = ("list_my_campaigns", "create_my_submission", "list_my_submissions")  # Nothing else is ever asked.
 VERSION = "2026-07-28"
 PATIENCE = 300  # Seconds left to the person to sign in.
 PAGES = 40
@@ -152,14 +153,17 @@ class Access:
             "grant_type": "refresh_token", "refresh_token": self.tokens.get("refresh_token", ""), "client_id": self.number}), "de garder la connexion")
         self.tokens, self.born = {**self.tokens, **found}, time.monotonic()
 
+    def token(self):
+        if time.monotonic() - self.born > FRESH:
+            self._renew()
+        return self.tokens["access_token"]
+
     def call(self, action, doing, **arguments):
         """The data of one action."""
         if action not in ACTIONS:
             raise ValueError(f"Shorty n'appelle pas {action}")
-        if time.monotonic() - self.born > FRESH:
-            self._renew()
         response = self.client.post(self.server, timeout=120, headers={
-            "Authorization": f"Bearer {self.tokens['access_token']}", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": VERSION,
+            "Authorization": f"Bearer {self.token()}", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": VERSION,
             "Mcp-Method": "tools/call", "Mcp-Name": action}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": action, "arguments": arguments, "_meta": {
                 "io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}}})
@@ -173,19 +177,31 @@ class Access:
             code, detail = "unreadable", "réponse illisible"
         raise RewardsError(code, f"Content Rewards a refusé {doing} : {detail}")
 
-    def campaigns(self):
-        """Every campaign the person joined that applications may see."""
-        found, cursor = [], None
+    def _pages(self, action, intent, unreadable):
+        cursor = None
         for _ in range(PAGES):
-            page = self.call("list_my_campaigns", "la lecture", limit=25, intent="Show the person the campaigns they joined.", **({"cursor": cursor} if cursor else {}))
+            page = self.call(action, "la lecture", limit=25, intent=intent, **({"cursor": cursor} if cursor else {}))
             if not isinstance(page.get("data"), list):
-                raise RewardsError("unreadable", "La liste des campagnes est illisible")
-            found += page["data"]
+                raise RewardsError("unreadable", unreadable)
+            yield page["data"]
             cursor = page.get("next_cursor")
             if not page.get("has_more") or not cursor:
-                return found
+                return
             time.sleep(0.2)
-        raise RewardsError("too_many", "La liste des campagnes ne se termine pas")
+        raise RewardsError("too_many", "La liste ne se termine pas")
+
+    def campaigns(self):
+        """Every campaign the person joined that applications may see."""
+        return [item for page in self._pages("list_my_campaigns", "Show the person the campaigns they joined.", "La liste des campagnes est illisible") for item in page]
+
+    def submissions(self, wanted):
+        """{id: submission} of the person's own ones, among the latest."""
+        found = {}
+        for number, page in enumerate(self._pages("list_my_submissions", "Show the person what became of their submissions.", "La liste des soumissions est illisible"), 1):
+            found.update((item["id"], item) for item in page if isinstance(item, dict) and item.get("id") in wanted)
+            if len(found) == len(wanted) or number == 8:
+                break
+        return found
 
     def submit(self, campaign, url, key):
         """Submit one post as the person. The same key never submits twice."""

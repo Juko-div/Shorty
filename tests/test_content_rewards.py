@@ -24,7 +24,7 @@ class FalseRewards:
         self.campaigns = [{"id": f"cmp_{number}", "name": f"Campaign {number}", "status": "active", "platforms": [{"platform": "instagram"}]} for number in range(3)]
         self.asked, self.revoked, self.browser = [], [], {}
         self.tool_error = self.down = self.stay = self.strange = None
-        self.revoke_status = 200
+        self.revoke_status, self.expired = 200, 0  # `expired`: how many requests are refused for their token.
 
     def __call__(self, request):
         path = request.url.path
@@ -54,7 +54,8 @@ class FalseRewards:
 
     def tool(self, request):
         body = json.loads(request.content)
-        if request.headers.get("authorization") != "Bearer access-secret":
+        if self.expired or request.headers.get("authorization") != "Bearer access-secret":
+            self.expired = max(0, self.expired - 1)
             return httpx.Response(401, json={"code": "invalid_token", "detail": "No."})
         assert request.headers["mcp-name"] == body["params"]["name"]
         assert request.headers["mcp-method"] == body["method"] == "tools/call"
@@ -68,6 +69,9 @@ class FalseRewards:
             assert request.url.path == "/mcp" and set(arguments) == {"campaign", "url", "idempotency_key", "intent"}
             return self.create(arguments)
         assert arguments["intent"] and arguments["limit"] <= 25
+        if body["params"]["name"] == "list_my_submissions":
+            return httpx.Response(200, json={"result": {"structuredContent": {"data": [
+                {"id": item["id"], "status": item.get("status", "pending"), "review_comment": item.get("comment")} for item in self.submissions.values()], "has_more": False, "next_cursor": None}}})
         start = int(arguments.get("cursor", 0))
         more = start + 2 < len(self.campaigns)
         return httpx.Response(200, json={"result": {"structuredContent": {
@@ -138,7 +142,7 @@ class ContentRewardsTests(unittest.TestCase):
         self.assertEqual(self.rewards.client["redirect_uris"], [self.rewards.page["redirect_uri"]])
 
     def test_refuses_any_other_action(self):
-        self.assertEqual(content_rewards.ACTIONS, ("list_my_campaigns", "create_my_submission"))
+        self.assertEqual(content_rewards.ACTIONS, ("list_my_campaigns", "create_my_submission", "list_my_submissions"))
         with content_rewards.connection() as client, content_rewards.Access(client, content_rewards.SUBMIT, lambda text: None) as access:
             before = list(self.rewards.asked)
             for action in ("approve_submission", "fund_campaign", "get_my_balance"):

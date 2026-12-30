@@ -16,6 +16,7 @@ from tools.publication_pace import utc
 WINDOW = timedelta(minutes=30)  # Terms of Content Rewards, 7.12: an older post is refused.
 WAIT, AGAIN = 10, 20  # Seconds between two looks at the registry, and between two attempts.
 PASSING = ("network", "timeout", "service_unavailable", "internal_error", "upstream_unavailable", "rate_limited")
+OPEN = ("unreadable", "signed_out")  # An answer that says nothing, or a post that never left: the attempt stays open.
 
 
 def _find(folder, name):
@@ -25,7 +26,7 @@ def _find(folder, name):
     return found[0]
 
 
-def _limit(entry):
+def limit(entry):
     return moment(entry.get("published_at") or entry["at"]) + WINDOW
 
 
@@ -37,7 +38,7 @@ def _check(entry):
         raise RewardsError("private", "Ce post n'est pas public")
     if (entry.get("submission") or {}).get("state") == "submitted":
         raise RewardsError("already_submitted", "Ce post est déjà soumis")
-    if publication_send.now() > _limit(entry):
+    if publication_send.now() > limit(entry):
         raise RewardsError("too_late", "Ce post est en ligne depuis plus de 30 minutes, ou n'est jamais parti : Content Rewards le refuserait")
 
 
@@ -66,31 +67,42 @@ def _link(folder, key, say):
         time.sleep(WAIT)
 
 
-def _send(access, folder, entry, campaign, say):
+def passing(error):
+    """Whether the same attempt may work a little later."""
+    return error.code in PASSING or error.code.startswith("http_5")
+
+
+def try_once(access, folder, entry, campaign, **about):
+    """One attempt, written in the registry before it leaves and after its answer. Return it once it is accepted."""
     before = entry.get("submission") or {}
     # An attempt without an answer keeps its key. A refusal ends its own: Content Rewards asks for a new one.
     same = before.get("state") == "sending" and before.get("campaign") == campaign
-    attempt = {"campaign": campaign, "key": before["key"] if same else f"shorty-{uuid4().hex}", "state": "sending", "tried_at": utc(publication_send.now())}
+    attempt = {"campaign": campaign, "key": before["key"] if same else f"shorty-{uuid4().hex}", "state": "sending", "tried_at": utc(publication_send.now()), **about}
     publication_send.keep_submission(folder, entry["key"], attempt)
+    try:
+        try:
+            done = access.submit(campaign, entry["url"], attempt["key"])
+        except httpx.HTTPError as error:
+            raise RewardsError("network", f"Content Rewards ne répond pas ({type(error).__name__})") from None
+    except RewardsError as error:
+        if not passing(error) and error.code not in OPEN:
+            publication_send.keep_submission(folder, entry["key"], {**attempt, "state": "refused", "code": error.code, "reason": str(error)[:300]})
+        raise
+    attempt.update(state="submitted", id=done.get("id"), status=done.get("status"), submitted_at=utc(publication_send.now()))
+    publication_send.keep_submission(folder, entry["key"], attempt)
+    return attempt
+
+
+def _send(access, folder, entry, campaign, say):
     while True:
         try:
-            try:
-                done = access.submit(campaign, entry["url"], attempt["key"])
-            except httpx.HTTPError as error:
-                raise RewardsError("network", f"Content Rewards ne répond pas ({type(error).__name__})") from None
+            return try_once(access, folder, entry, campaign)
         except RewardsError as error:
-            if error.code not in PASSING and not error.code.startswith("http_5"):
-                if error.code != "unreadable":  # An answer that says nothing leaves the attempt open.
-                    publication_send.keep_submission(folder, entry["key"], {**attempt, "state": "refused", "code": error.code, "reason": str(error)[:300]})
-                raise
-            if publication_send.now() + timedelta(seconds=AGAIN) > _limit(entry):
+            if not passing(error) or publication_send.now() + timedelta(seconds=AGAIN) > limit(entry):
                 raise
             say(f"{error}. Je réessaie dans {AGAIN} s, sans risque de doublon.")
             time.sleep(AGAIN)
-            continue
-        attempt.update(state="submitted", id=done.get("id"), status=done.get("status"), submitted_at=utc(publication_send.now()))
-        publication_send.keep_submission(folder, entry["key"], attempt)
-        return attempt
+            entry = _find(folder, entry["key"])
 
 
 def submit_post(campaign, post, target, say=print):

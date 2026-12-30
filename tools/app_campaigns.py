@@ -5,6 +5,7 @@ The clips are those of the gallery. The posts come from the registry of each cam
 import json
 from pathlib import Path
 
+from tools import auto_submission, rewards_account
 from tools.publication import PlanError, REGISTRY, read_registry
 from tools.publication_pace import paused_accounts, read_pause, read_rhythm
 from tools.publication_views import of_post
@@ -43,13 +44,24 @@ def _planned(folder):
         yield from (post["clip"] for post in posts if isinstance(post, dict) and isinstance(post.get("clip"), str)) if isinstance(posts, list) else ()
 
 
-def _post(entry, views):
+def _submission(entry, setting):
+    """What to say about Content Rewards, or None when this post does not concern it."""
+    sent = entry.get("submission") or {}
+    if auto_submission.owed(entry, setting):
+        return {"state": "waiting", "reason": None}
+    if not sent.get("state"):
+        return None
+    status = {"approved": "approved", "rejected": "rejected"}.get(sent.get("status"))
+    return {"state": status or sent["state"], "reason": sent.get("comment") if status else sent.get("reason"), "code": sent.get("code")}
+
+
+def _post(entry, views, setting=None):
     by_hand = bool(entry.get("by_hand"))
     return {"key": entry.get("key"), "platform": entry["platform"], "account_id": None if by_hand else entry["account"], "account": entry.get("account_name") or (None if by_hand else entry["account"]),
             "at": entry.get("published_at") or entry.get("at"), "state": entry["state"], "url": entry.get("url"), "no_link": bool(entry.get("no_link")), "held": bool(entry.get("held")), "unsure": bool(entry.get("moving")),
             "again": bool(entry.get("retried")), "seen": bool((entry.get("retried") or {}).get("seen")),
             "by_hand": by_hand or bool(entry.get("link_by_hand")), "error": entry.get("error") if entry["state"] == "failed" else None,
-            "private": entry["visibility"] == "private", "views": of_post(views, entry) if entry["state"] == "published" else None}
+            "private": entry["visibility"] == "private", "submission": _submission(entry, setting or {}), "views": of_post(views, entry) if entry["state"] == "published" else None}
 
 
 def _stages(posts):
@@ -72,6 +84,7 @@ def campaigns(home, clips, views=None):
         if not clip["trial"]:
             shown.setdefault(clip["campaign"], {})[clip["id"]] = (clip, [])
     known, errors, rhythms, pauses, stopped = folders(home), {}, {}, {}, {}
+    settings, account = {name: auto_submission.read_setting(folder) for name, folder in known.values()}, rewards_account.state()
     for name, folder in known.values():
         if not folder.is_dir():
             continue
@@ -88,9 +101,10 @@ def campaigns(home, clips, views=None):
             clip = clip or {"id": f"gone {file}", "gone": True, "versions": [{"file": file, "title": Path(file).stem.replace("_", " ")}]}
             posts = shown.setdefault(name, {}).setdefault(clip["id"], (clip, []))[1]
             if entry:
-                posts.append(_post(entry, views or {}))
+                posts.append(_post(entry, views or {}, settings.get(name, {})))
     ids = {name: number for number, (name, _) in known.items()}
     return [{"id": ids.get(name), "name": name, "unreadable": name in errors, "rhythms": rhythms.get(name, {}), "read": {account: {"at": views[account].get("read_at"), "error": views[account].get("error")} for account in rhythms.get(name, {}) if account in (views or {})},
+             "rewards": {**{key: settings.get(name, {}).get(key) for key in ("on", "campaign", "name", "stopped")}, "account": account},
              "paused": pauses.get(name) and {"since": pauses[name]["since"]}, "paused_accounts": stopped.get(name, {}), "clips": [
         {"id": clip["id"], "gone": bool(clip.get("gone")), "title": clip["versions"][0]["title"], "file": clip["versions"][0]["file"],
          "picture": clip["versions"][0].get("picture"), "posts": sorted(posts, key=lambda post: post["at"] or ""), "stages": _stages(posts)}

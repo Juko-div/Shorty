@@ -21,7 +21,7 @@ function ouvrirListe(b, titre, options, valeur, faire) {
   }
   const visibles = () => $$('.option', corps).filter(x => !x.hidden);
   if (options.some(o => o.groupe) && options.length > 9) { // Une longue liste de comptes se cherche.
-    const i = el('input'); i.placeholder = T('Search an account'); i.setAttribute('aria-label', i.placeholder); i.spellcheck = false; l.append(i);
+    const i = el('input'); i.placeholder = T('Search'); i.setAttribute('aria-label', i.placeholder); i.spellcheck = false; l.append(i);
     i.oninput = () => { const q = i.value.trim().toLowerCase(); $$('.option', corps).forEach(x => { x.hidden = !x.dataset.cherche.includes(q); }); $$('p', corps).forEach(p => { p.hidden = !!q; }); };
   }
   l.append(corps); document.body.append(l); listeOuverte = { l, b, cle: b.dataset.choix }; b.setAttribute('aria-expanded', 'true');

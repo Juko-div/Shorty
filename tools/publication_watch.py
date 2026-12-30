@@ -11,7 +11,8 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-from tools import app_campaigns, publication_send, publication_steer, publication_views
+from tools import app_campaigns, auto_submission, publication_send, publication_steer, publication_views, rewards_account
+from tools.content_rewards import RewardsError
 from tools.publication import PlanError, moment, read_registry
 from tools.publication_pace import is_paused, paused_accounts, read_pause, read_rhythm, utc
 from tools.schedchie import SchedchieError
@@ -86,15 +87,29 @@ def _title(entry):
     return re.sub(r"^\d+[_ ]", "", file.stem).replace("_", " ")
 
 
-def _news(entry, now):
+def _submission_news(entry, setting, now):
+    """The same about its automatic submission."""
+    sent = entry.get("submission") or {}
+    if sent.get("status") == "rejected":
+        return "rejected"
+    if sent.get("auto") and sent.get("state") in ("submitted", "refused", "missed"):
+        return sent["state"]
+    if auto_submission.owed(entry, setting) and now >= moment(entry.get("published_at") or entry["at"]) + auto_submission.LATE:
+        return "unsubmitted"
+    return None
+
+
+def _news(entry, now, setting=None):
     """What the user does not know yet about a post, once each."""
     told = entry.get("told") or []
+    if (kind := _submission_news(entry, setting or {}, now)) and kind not in told:
+        return kind
     if entry.get("by_hand") or not entry.get("number"):
         return None
     if entry["state"] in ("failed", "missing"):
         kind = "failed"
     elif entry["state"] == "published" and (entry.get("url") or entry.get("no_link")):
-        kind = "link"
+        kind = "link" if not {"submitted", "refused", "missed"} & set(told) else None  # That news already spoke of the link.
     elif due(entry) and (now - moment(entry.get("online_at") or entry["at"])).total_seconds() >= LATE:
         kind = "late"
     else:
@@ -140,9 +155,32 @@ def _ask(entries, now):
     return asked, errors
 
 
+def _submit(folder, entries, now, moments):
+    """Submit what is ready, then read the decisions. Return (whether the PC must stay awake, whether the connection is over)."""
+    before = rewards_account.state()
+    moments += auto_submission.submit_due(folder, entries, now)
+    moments += auto_submission.read_reviews(folder, read_registry(folder), now)
+    awake, later = auto_submission.stay_awake(folder, read_registry(folder), now)
+    if later:
+        moments.append(later)
+    return awake, before["connected"] and not rewards_account.state()["connected"]
+
+
+def _urgent(entries, setting, now):
+    """Whether a post waits for its link or its submission while Content Rewards still takes it: a failure is tried again sooner."""
+    return any(auto_submission.owed(entry, setting) or entry["state"] in ("scheduled", "published") and not entry.get("url") and due(entry) is not None
+               and 0 <= (now - moment(entry["at"])).total_seconds() <= URGENT for entry in entries)
+
+
 def look(now=None):
-    """{"news": what to tell, "next": seconds before the next look or None, "error": why Schedchie did not answer}."""
+    """{"news": what to tell, "next": seconds before the next look or None, "error": why Schedchie did not answer,
+    "urgent": whether an error must be tried again soon, "awake": whether the PC must not sleep}."""
     now, news, moments, errors = now or publication_send.now(), [], [], []
+    awake = urgent = False
+    try:
+        rewards_account.tend(now)
+    except (RewardsError, OSError):
+        pass  # The page says when the connection is over, and the next look tries again.
     for campaign, (name, folder) in app_campaigns.folders(HOME).items():
         try:
             entries = read_registry(folder)
@@ -176,15 +214,21 @@ def look(now=None):
             except SchedchieError as error:
                 errors = [error.code] if error.stop else []
             entries = read_registry(folder)
+        stays, over = _submit(folder, entries, now, moments)
+        entries, setting = read_registry(folder), auto_submission.read_setting(folder)
+        awake, urgent = awake or stays, urgent or _urgent(entries, setting, now)
+        if over:
+            news.append({"kind": "signed_out", "campaign": name, "id": campaign, "title": name, "platform": None, "account": None, "online": True, "link": False})
         for entry in entries:
-            if kind := _news(entry, now):
+            if kind := _news(entry, now, setting):
                 news.append(_told(kind, name, campaign, entry))
                 publication_send.keep(folder, {**entry, "told": [*(entry.get("told") or []), kind]})
             if at := due(entry):
                 moments.append(at)
                 if _news({**entry, "told": []}, now) is None and (late := moment(entry.get("online_at") or entry["at"]) + timedelta(seconds=LATE)) > now:
                     moments.append(late)
-    return {"news": news, "next": max(0, round((min(moments) - now).total_seconds())) if moments else None, "error": errors[0] if errors else None}
+    return {"news": news, "next": max(0, round((min(moments) - now).total_seconds())) if moments else None, "error": errors[0] if errors else None,
+            "urgent": urgent, "awake": awake}
 
 
 if __name__ == "__main__":

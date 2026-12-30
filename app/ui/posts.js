@@ -58,7 +58,7 @@ function cartePost(c, x, p) {
   else if (p.state !== 'published') dire(T(p.state === 'sending' ? 'Being checked' : 'Not found in Schedchie'));
   else {
     if (p.private) marque(T('Private trial')); else if (p.views != null) { marque(vues(p.views)); b.firstChild.lastChild.title = releve(c, p.account_id); } dire(age(p.at)); pied.lastChild.title = dateDe(new Date(p.at));
-    if (!p.url) dire(T(p.no_link ? 'TikTok gives no link' : 'Link on its way'));
+    if (!p.url) dire(T(p.no_link ? 'TikTok gives no link' : 'Link on its way')); else if (p.submission) pied.append(ligneSoumise(p));
   }
   const im = el('div', 'im'); im.append(b);
  if (p?.state === 'published' && p.url) im.append(copie(T('Copy link'), p.url, T('Link copied'))); k.append(im, el('h3', '', net(nomClip(x))), pied); k.querySelector('h3').title = x.title; return k;
@@ -152,7 +152,7 @@ function poserCompte(c) {
 /* Ce que la page montre pour une campagne. */
 function poserPosts(c) {
   const libres = c.clips.filter(x => x.stages.includes('todo') && !x.posts.some(p => ['failed', 'missing'].includes(p.state))), l = bandes(c).filter(choisie).map(b => poserBande(c, b));
-  if (c.paused) l.unshift(bandeauPause(c));
+  if (c.paused) l.unshift(bandeauPause(c)); if (soumissionVue && c.id) l.unshift(panneauSoumission(c));
   if (libres.length && !compteVu) {
     const s = el('section', 'bande-k libres'), r = el('div', 'lots'); r.append(lot(T('Not scheduled'), 'libres', libres.map(x => cartePost(c, x, null)), 'reste')); s.append(r); l.push(s);
   }

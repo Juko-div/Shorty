@@ -586,6 +586,59 @@ def views(campaign):
     return len(_moves) - 1
 
 
+_rewards = ThreadPoolExecutor(3)  # A sign-in waits for the user: it must not hold the rest.
+
+
+def _aside(work):
+    """What asks Content Rewards. « steered » follows it by its number: {"result", "error", "over"}."""
+    batch = {"result": None, "error": None, "over": False}
+
+    def run():
+        try:
+            batch["result"] = work()
+        except Exception as error:  # The page must not wait for ever.
+            batch["error"] = str(error) or type(error).__name__
+        batch["over"] = True
+
+    _moves.append(batch)
+    _rewards.submit(run)
+    return len(_moves) - 1
+
+
+def rewards_connect():
+    """Open the page of Content Rewards. The user signs in there."""
+    from tools import rewards_account
+
+    return _aside(rewards_account.connect)
+
+
+def rewards_disconnect():
+    from tools import rewards_account
+
+    return _aside(rewards_account.disconnect)
+
+
+def rewards_choices(campaign):
+    """The campaigns of Content Rewards where this one may be submitted."""
+    from tools import app_campaigns, auto_submission
+
+    name = app_campaigns.folders(HOME)[campaign][0]
+    return _aside(lambda: auto_submission.choices(name))
+
+
+def rewards_on(campaign, target):
+    from tools import app_campaigns, auto_submission
+
+    folder = app_campaigns.folders(HOME)[campaign][1]
+    return _aside(lambda: auto_submission.turn_on(folder, target))
+
+
+def rewards_off(campaign):
+    from tools import app_campaigns, auto_submission
+
+    return auto_submission.turn_off(app_campaigns.folders(HOME)[campaign][1])
+
+
 def steered(number):
     return _moves[number]
 
@@ -593,7 +646,8 @@ def steered(number):
 REQUESTS = {"styles": styles, "captions": captions, "outputs": outputs, "sources": sources, "scenes": scenes, "fonts": fonts,
             "sounds": sounds, "music": music, "colours": colours, "frames": frames, "add": add, "added": added,
             "campaigns": campaigns, "rhythm": rhythm,
-            "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "views": views, "steered": steered}
+            "steer": steer, "pause": pause, "after_pause": after_pause, "resume": resume, "views": views, "steered": steered,
+            "rewards_connect": rewards_connect, "rewards_disconnect": rewards_disconnect, "rewards_choices": rewards_choices, "rewards_on": rewards_on, "rewards_off": rewards_off}
 
 
 def answer(line):

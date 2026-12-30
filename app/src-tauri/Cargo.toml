@@ -18,7 +18,7 @@ tauri-plugin-single-instance = "2"
 tauri-winrt-notification = "0.7"
 webview2-com = "0.39"
 windows-core = "0.62"
-windows-sys = { version = "0.61", features = ["Win32_Media_Audio", "Win32_UI_Shell"] }
+windows-sys = { version = "0.61", features = ["Win32_Media_Audio", "Win32_Networking_WinInet", "Win32_System_Power", "Win32_UI_Shell"] }
 winreg = "0.56"
 
 [features]

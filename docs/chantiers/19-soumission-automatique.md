@@ -1,6 +1,6 @@
 # Chantier 19 · Soumettre les liens sur Content Rewards
 
-Validée par l'utilisateur le : 28 décembre 2026, avec sa place juste après le chantier 15.
+Validée par l'utilisateur le : 28 décembre 2026, avec sa place juste après le chantier 15. Le 30 décembre 2026, il confirme : une seule connexion pour tout, et un interrupteur par campagne.
 
 Demandé par l'utilisateur le 28 décembre 2026 : « tu récupères les liens et c'est toi qui soumets sur Content Reward, sur mon compte ».
 
@@ -66,7 +66,7 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 ## Limites
 
 - Le PC doit être allumé et connecté, avec Shorty ouvert, même en arrière-plan, dans les 30 minutes qui suivent chaque post.
-- **La nuit** : la grille américaine poste jusqu'à 05:00 GMT. Dans la nuit du 28 au 29 décembre 2026, le PC en veille a fait passer le délai de 8 posts sur 8. Sans solution, le mode automatique perdrait ces posts. À décider avec l'utilisateur avant l'étape 3.
+- **La nuit** : la grille américaine poste jusqu'à 05:00 GMT. Dans la nuit du 28 au 29 décembre 2026, le PC en veille a fait passer le délai de 8 posts sur 8. Sans solution, le mode automatique perdrait ces posts. Réglé à l'étape 3 : sur secteur, Shorty empêche la veille quand un post d'une campagne activée part dans les 12 heures.
 - TikTok ne donne pas toujours le lien : ces posts restent à soumettre à la main.
 - Les campagnes qui demandent un brouillon avant publication ne sont pas prises en charge.
 
@@ -82,9 +82,9 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 
 - [x] Étape 0 : connexion faite par l'utilisateur, ses campagnes listées, rien de soumis.
 - [ ] Étape 1 : un vrai lien soumis, vu par l'utilisateur sur Content Rewards.
-- [ ] Des tests avec un faux Content Rewards : soumission acceptée, chaque refus, panne, délai dépassé, blocage pour trop de clips en attente.
-- [ ] Un test coupe Shorty avant et après la soumission : une seule soumission par post.
-- [ ] Un test vérifie que Shorty n'appelle que les trois actions prévues.
+- [x] Des tests avec un faux Content Rewards : soumission acceptée, chaque refus, panne, délai dépassé, blocage pour trop de clips en attente.
+- [x] Un test coupe Shorty avant et après la soumission : une seule soumission par post.
+- [x] Un test vérifie que Shorty n'appelle que les trois actions prévues.
 - [ ] L'autorisation n'apparaît ni en clair sur le disque, ni dans git, ni dans les journaux.
 - [ ] Couper l'accès dans Shorty l'arrête vraiment : la soumission suivante est refusée.
 - [ ] Trois vrais posts soumis de suite sans intervention, avec le délai mesuré entre la mise en ligne et la soumission, 15 minutes au plus.
@@ -119,3 +119,23 @@ L'autorisation dure 90 jours au plus, ou 30 jours sans usage. L'utilisateur la c
 - **Vraie soumission, 29 décembre 2026** : le post Instagram du clip 10, en ligne à 11:00:57 GMT, soumis à 11:14:46 sur « CAYLUS GTA 6 ». Numéro `sub_0vw1m84p9m8jqvgzfw7sj2bn5b`, en attente. L'utilisateur doit encore le confirmer sur Content Rewards, page « Submissions ».
 - **Lien en retard** : le partage de connexion du téléphone a été coupé de 10:58:53 à 11:13:32, d'après le journal de Windows. Le relevé a été relancé à la main au retour du réseau.
 - **Risque à traiter à l'étape 2** : après plusieurs échecs, l'application peut attendre jusqu'à 30 minutes avant de redemander le lien. Une coupure suffirait à dépasser le délai de soumission. Elle devrait redemander dès le retour du réseau.
+
+### Étapes 2 à 4 · Connexion gardée et soumission automatique, 30 décembre 2026
+
+**Pour l'utilisateur** : sur la page d'une campagne, le bouton « Soumission automatique » dit l'état et ouvre un panneau. Il s'y connecte une fois, choisit la campagne Content Rewards, puis l'active. Les autres campagnes n'ont plus qu'à être activées.
+
+- **Connexion** : `tools/rewards_account.py`. Chiffrée par Windows dans `.shorty`, dans le dossier de l'utilisateur, hors du projet. Une copie de travail a la sienne. Une autorisation utilisée deux fois coupe la connexion : son renouvellement est verrouillé. Sans usage, elle est renouvelée tous les 14 jours.
+- **Campagne** : la plus proche par le nom est proposée seulement si elle se détache. Désactivé par défaut. L'activation vaut accord pour chaque clip que Shorty y poste, et ne concerne pas les posts déjà hors délai.
+- **Soumission** : `tools/auto_submission.py`, lancé par le suivi des posts. Un essai toutes les 30 s en cas de panne, jamais après 30 minutes.
+- **Retour du réseau** : le suivi regarde à nouveau dès que Windows voit un réseau, et toutes les minutes au plus quand un lien presse. Le risque noté à l'étape 1 est traité.
+- **Campagne qui ne prend plus de posts** : la soumission s'arrête pour elle, avec la raison.
+- **Décision** : lue toutes les 3 heures pendant 14 jours, avec `list_my_submissions`. La troisième action prévue est donc une liste, une seule demande pour tous les posts.
+- **Notifications** : soumis, refusé, rejeté, pas encore soumis après 15 minutes, pas soumis à temps, compte à reconnecter. « Lien soumis » remplace « Lien disponible ».
+
+| Vérifié | Résultat |
+|---|---|
+| `tests/test_auto_submission.py`, faux Content Rewards et faux Schedchie | 23 tests réussis. Aucun test ne peut lire le vrai compte |
+| Application compilée, copie des données, faux Content Rewards | 13 essais sur 13 : connexion, activation, soumission 1,9 s après l'arrivée du lien (un essai), arrêt, déconnexion |
+| Page Campagnes | Les essais du chantier 20 refaits : 15 et 23, tous bons |
+
+**Non vérifié** : la connexion gardée avec le vrai compte, la lecture d'une vraie décision, les notifications à l'écran, le retour du réseau et la veille empêchée sur ce PC.

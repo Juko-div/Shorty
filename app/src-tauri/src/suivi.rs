@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_winrt_notification::{IconCrop, Toast};
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+use windows_sys::Win32::Networking::WinInet::InternetGetConnectedState;
+use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS};
 
 const NOM: &str = "fr.shorty.app"; // L'identité de l'application dans les réglages de notification de Windows.
@@ -45,6 +47,20 @@ fn jouer(son: &'static [u8]) {
 fn disponible() -> bool {
     let mut etat = 0;
     unsafe { SHQueryUserNotificationState(&mut etat) != 0 || etat == QUNS_ACCEPTS_NOTIFICATIONS }
+}
+
+/// Windows sait si le PC a un réseau, sans rien demander à Internet.
+fn en_ligne() -> bool {
+    let mut genre = 0;
+    unsafe { InternetGetConnectedState(&mut genre, 0) != 0 }
+}
+
+/// Empêche la mise en veille tant qu'un post attend d'être soumis, seulement sur secteur : la batterie ne se vide pas pour ça.
+/// La demande tient au fil qui la fait : elle tombe avec l'application.
+fn veiller(oui: bool) {
+    let mut courant: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    let branche = unsafe { GetSystemPowerStatus(&mut courant) != 0 && courant.ACLineStatus == 1 };
+    unsafe { SetThreadExecutionState(if oui && branche { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }) };
 }
 
 /// Donne à Windows le nom et l'icône à montrer sur les notifications.
@@ -92,6 +108,20 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
         ("again", false, 1) => "Failed post, back at the end of the queue".into(),
         ("again", true, _) => format!("{n} posts ratés, remis en fin de file"),
         ("again", false, _) => format!("{n} failed posts, back at the end of the queue"),
+        ("submitted", true, 1) => "Lien soumis à Content Rewards".into(),
+        ("submitted", false, 1) => "Link submitted to Content Rewards".into(),
+        ("submitted", true, _) => format!("{n} liens soumis à Content Rewards"),
+        ("submitted", false, _) => format!("{n} links submitted to Content Rewards"),
+        ("refused", true, _) => "Soumission refusée par Content Rewards".into(),
+        ("refused", false, _) => "Submission refused by Content Rewards".into(),
+        ("rejected", true, _) => "Clip rejeté sur Content Rewards".into(),
+        ("rejected", false, _) => "Clip rejected on Content Rewards".into(),
+        ("unsubmitted", true, _) => "Lien pas encore soumis, 15 minutes pour le faire".into(),
+        ("unsubmitted", false, _) => "Link not submitted yet, 15 minutes left".into(),
+        ("missed", true, _) => "Lien pas soumis à temps".into(),
+        ("missed", false, _) => "Link not submitted in time".into(),
+        ("signed_out", true, _) => "Reconnecte Content Rewards".into(),
+        ("signed_out", false, _) => "Connect Content Rewards again".into(),
         (_, true, 1) if l[0]["online"] == true => "Post en ligne, son lien tarde".into(),
         (_, false, 1) if l[0]["online"] == true => "Post online, its link is late".into(),
         (_, true, 1) => "Un post n'est pas encore confirmé".into(),
@@ -99,7 +129,7 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
         (_, true, _) => format!("{n} posts se font attendre"),
         (_, false, _) => format!("{n} posts are late"),
     };
-    let texte = if n == 1 { format!("{}\n{}", l[0]["title"].as_str().unwrap_or_default(), reseau(l[0])) } else {
+    let texte = if sorte == "signed_out" { l[0]["title"].as_str().unwrap_or_default().into() } else if n == 1 { format!("{}\n{}", l[0]["title"].as_str().unwrap_or_default(), reseau(l[0])) } else {
         let mut noms: Vec<_> = l.iter().filter_map(|p| p["campaign"].as_str()).collect();
         noms.dedup();
         noms.join(", ")
@@ -109,15 +139,15 @@ fn dire(sorte: &str, l: &[&Value], fr: bool) -> (String, String) {
 
 fn annoncer(app: &AppHandle, nouvelles: &[Value]) {
     let (fr, muet) = app.state::<Choix>().lire();
-    for sorte in ["link", "failed", "again", "late"] {
+    for sorte in ["submitted", "link", "failed", "again", "late", "unsubmitted", "missed", "refused", "rejected", "signed_out"] {
         let l: Vec<_> = nouvelles.iter().filter(|p| p["kind"] == sorte).collect();
         if l.is_empty() {
             continue;
         }
         let (titre, texte) = dire(sorte, &l, fr);
         let montree = prevenir(app, &titre, &texte, l[0]["campaign"].as_str().map(str::to_owned));
-        if montree.is_ok() && !muet && matches!(sorte, "link" | "failed") && disponible() {
-            jouer(if sorte == "failed" { ECHEC } else { LIEN });
+        if montree.is_ok() && !muet && matches!(sorte, "link" | "submitted" | "failed" | "refused" | "unsubmitted" | "signed_out") && disponible() {
+            jouer(if matches!(sorte, "link" | "submitted") { LIEN } else { ECHEC });
         }
     }
 }
@@ -136,7 +166,7 @@ pub fn suivre(app: AppHandle) {
     app.listen_any("publications", move |_| { let _ = envoi.send(()); }); // Un post vient d'être programmé, ou son registre a changé.
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(8)); // L'ouverture passe d'abord.
-        let mut echecs = 0u32;
+        let (mut echecs, mut eveille) = (0u32, false);
         loop {
             let reponse = regarder();
             let souci = reponse.as_ref().is_none_or(|r| !r["error"].is_null());
@@ -144,11 +174,21 @@ pub fn suivre(app: AppHandle) {
                 annoncer(&app, l);
             }
             echecs = if souci { echecs + 1 } else { 0 };
+            let oui = |nom: &str| reponse.as_ref().is_some_and(|r| r[nom] == true);
+            if reponse.is_some() {
+                eveille = oui("awake");
+            }
             let suite = reponse.as_ref().and_then(|r| r["next"].as_u64());
-            // Sans réponse de Schedchie : 1, 2, 4, puis 30 minutes au plus entre deux essais.
-            let attente = if souci { Some((30u64 << echecs.min(6)).min(1800)) } else { suite.map(|s| s.max(5)) };
+            // Sans réponse de Schedchie : 1, 2, 4, puis 30 minutes au plus entre deux essais. Une minute quand un lien attend d'être soumis.
+            let attente = if souci { Some((30u64 << echecs.min(6)).min(if oui("urgent") { 60 } else { 1800 })) } else { suite.map(|s| s.max(5)) };
             let reveil = attente.map(|s| SystemTime::now() + Duration::from_secs(s));
+            let mut reseau = en_ligne();
             loop {
+                veiller(eveille);
+                let avant = std::mem::replace(&mut reseau, en_ligne());
+                if souci && reseau && !avant {
+                    break; // Le réseau revient : on n'attend pas la fin du délai.
+                }
                 match recu.recv_timeout(TRANCHE.min(reveil.map_or(TRANCHE, |r| r.duration_since(SystemTime::now()).unwrap_or_default()))) {
                     Ok(()) if !souci => break,
                     Err(RecvTimeoutError::Disconnected) => return,
