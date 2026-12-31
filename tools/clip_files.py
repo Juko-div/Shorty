@@ -44,7 +44,7 @@ def prepare(montage: Montage, folder: Path, name: str) -> tuple[Montage, list[Pa
 
 
 def _prepared(montage, folder, name, files):
-    placed, nodes = montage.placed(), []
+    placed, nodes = _waiting(montage.placed()), []
     for index, item in enumerate(placed.nodes):
         if item.type == "captions.written":
             file = folder / f"sub_{name}_{index}.ass"
@@ -82,6 +82,17 @@ def _prepared(montage, folder, name, files):
             if plan["scenes"] or not montage.passage else None
     present = {item.type for item in nodes}
     return replace(placed, nodes=tuple(filter(None, (_with_partner(item, present) for item in nodes))), captions=captions)
+
+
+def _waiting(placed):
+    """Captions stay hidden while a title wants to be alone."""
+    alone = tuple((0.0, item.end) for item in placed.nodes if item.type == "overlay.title" and item.alone and item.end)
+    if not alone:
+        return placed
+
+    def wait(item):
+        return replace(item, hidden=(*alone, *item.hidden)) if item and item.type.startswith("captions.") and hasattr(item, "hidden") else item
+    return replace(placed, nodes=tuple(map(wait, placed.nodes)), captions=wait(placed.captions))
 
 
 def _settings(effect):

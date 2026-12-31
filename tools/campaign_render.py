@@ -72,6 +72,8 @@ class CampaignBatch:
             title_keywords=clip.get("keywords") or clip.get("title_keywords") or flags.get("title_keywords"),
             **clip_fx.resolve_options(flags, clip),
         )
+        if layout.get("title_alone"):
+            options["title_alone"] = True
         options.update(self._extras(clip))
         plan = RenderPlan(
             video=self.video, transcript=self.transcript, start=start, end=end, approved_bounds=(start, end),

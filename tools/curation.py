@@ -19,6 +19,11 @@ def title_counts(title):
     return len(EMOJI_REGEX.sub("", title).split()), len(EMOJI_REGEX.findall(title))
 
 
+def title_limits(title):
+    """Le plus de lettres et le plus de mots. Un « POV » est une phrase, seule à l'écran."""
+    return (64, 12) if title.strip().upper().startswith("POV") else (42, 6)
+
+
 def file_digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -226,6 +231,8 @@ def build_curator_delegation_prompt(
         "- **`visual_only`** : mettre à true pour une scène autonome sans parole, après vérification à l’image.",
         "- **`start` / `end`** : secondes exactes sur la source, sur une réplique, vérifie les mots dans `transcript.json`. Sur un geste, un silence ou une réaction, cale la coupe à l’image en préservant le son.",
         "- **hook_title** : 2 à 6 mots hors emojis, 42 caractères maximum emojis compris (2 lignes max). Applique le skill « Titre à l’écran ». Cherche une formule naturelle et un détail qui donne envie de voir comment la scène tourne. En humour, privilégie un ton complice ou taquin si cela sert le moment. Adapte le ton au format et à l’enjeu. Choisis en général un emoji Apple de réaction : rire, fou rire, surprise ou regard de côté (😂 🤣 😮 😳 😒 👀). Garde 💀 et 🔥 pour les moments où ils collent à la réaction. Évite les emojis d’objets. Deux emojis au maximum, zéro si le ton le demande. Écarte les titres interchangeables, les doublons, la paraphrase et la surenchère. Dans title_reason, explique ce qui intrigue et où le clip tient la promesse. Si le format n’affiche pas de titre, utilise un libellé interne clair.",
+        *(["- **Style POV** : cette campagne affiche `hook_title` seul pendant 5 s, avant les sous-titres. Écris-le comme une phrase qui commence par « POV: », en minuscules, "
+           "12 mots et 64 caractères maximum. Elle met le spectateur dans la situation sans dévoiler la chute."] if (campaign or {}).get("title_style") == "pov" else []),
         "",
         "- **title_duration** (facultatif) : secondes depuis le début du clip. Indique un changement de plan qui justifie un titre plus long que le réglage du format.",
         "",
@@ -651,8 +658,9 @@ def load_curated_plan(path, video, require_editorial=False, minimum=0, maximum=f
             if not isinstance(clip.get(field), str) or not clip[field].strip():
                 raise ValueError(f"Revue sémantique manquante : {field}")
         word_count, emoji_count = title_counts(clip["hook_title"])
-        if len(clip["hook_title"]) > 42 or not 2 <= word_count <= 6:
-            raise ValueError("Le titre doit avoir 2 à 6 mots hors emojis et 42 caractères maximum")
+        letters, most = title_limits(clip["hook_title"])
+        if len(clip["hook_title"]) > letters or not 2 <= word_count <= most:
+            raise ValueError(f"Le titre doit avoir 2 à {most} mots hors emojis et {letters} caractères maximum")
         if emoji_count > 2:
             raise ValueError("Le titre doit contenir au maximum deux emojis")
         if clip.get("closure_kind") not in ("partial_local", "complete") or clip.get("requires_external_context") is not False or clip.get("cuts_required_response") is not False:

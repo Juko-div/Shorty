@@ -161,6 +161,9 @@ def format_title_casing(text: str) -> str:
     if not text:
         return ""
 
+    if text.upper().startswith("POV"):  # Une phrase, pas un titre : elle garde la casse de l'auteur.
+        return "POV" + text[3:].replace("’", "'").replace("‘", "'")
+
     # Normalisation des apostrophes et guillemets typographiques pour un rendu homogène
     text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
 

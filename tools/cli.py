@@ -56,6 +56,7 @@ from tools.captions import (
 )
 from tools import clip_fx
 from tools.campaign import (
+    TITLE_STYLES,
     CAMPAIGNS_DIR, FRAMING_FOCUS_CHOICES, apply_campaign_and_layout_defaults,
     format_campaign_caption, load_campaign_profile,
 )
@@ -205,6 +206,7 @@ def cmd_render(args):
         watermark_config=resolved_opts["watermark_config"],
         end_cta=resolved_opts["end_cta"],
         title_duration=resolved_opts["title_duration"],
+        title_alone=resolved_opts["title_alone"],
         source_caption_policy=caption_policy,
         guest_name=resolved_opts["guest_name"],
         title_keywords=getattr(args, "title_keywords", None),
@@ -742,6 +744,12 @@ def _add_catalogues(subparsers):
 SUB_TEMPLATES = [*SUBTITLE_TEMPLATES, *caption_styles.names()]
 
 
+def _title_options(parser):
+    parser.add_argument("--no-title", action="store_true", help="Désactive le titre, même si la campagne en veut un")
+    parser.add_argument("--title-style", choices=list(TITLE_STYLES), default=None,
+                        help="none : pas de titre, le choix habituel. hook : un titre avec les sous-titres. pov : un titre seul 5 s, puis les sous-titres")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=f"🎬 Shorty AI v{VERSION} - Automatisation de Shorts/Reels/TikTok viraux.",
@@ -768,7 +776,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation des sous-titres")
     p_auto.add_argument("--force-subs", action="store_true", help="Force l'incrustation des sous-titres même si Shorty Vision détecte des sous-titres déjà présents")
     p_auto.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
-    p_auto.add_argument("--no-title", action="store_true", help="Désactive le bandeau de titre d'accroche")
+    _title_options(p_auto)
     p_auto.add_argument("--prefix", "-p", default=None, help="Préfixe personnalisé pour les fichiers de sortie")
     p_auto.add_argument("--out-dir", "-o", default=None, help="Dossier de sortie personnalisé")
     p_auto.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion des plans larges à 2 personnes")
@@ -811,7 +819,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation de sous-titres")
     p_render.add_argument("--force-subs", action="store_true", help="Force l'incrustation des sous-titres")
     p_render.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
-    p_render.add_argument("--no-title", action="store_true", help="Désactive le bandeau de titre d'accroche")
+    _title_options(p_render)
     p_render.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion des plans larges à 2 personnes")
     p_render.add_argument("--campaign", default=None, help="Profil de campagne Whop/Sponsor")
     p_render.add_argument("--watermark", default=None, help="Chemin watermark")
@@ -852,7 +860,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--no-subs", action="store_true", help="Désactive l'incrustation de sous-titres")
     p_batch.add_argument("--force-subs", action="store_true", help="Force les sous-titres")
     p_batch.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
-    p_batch.add_argument("--no-title", action="store_true", help="Désactive le titre")
+    _title_options(p_batch)
     p_batch.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion plan large duo")
     p_batch.add_argument("--campaign", default=None, help="Profil campagne")
     p_batch.add_argument("--watermark", default=None, help="Watermark")
@@ -1049,7 +1057,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--no-subs", action="store_true", help="Désactive les sous-titres si --render")
     p_curate.add_argument("--force-subs", action="store_true", help="Force les sous-titres si --render")
     p_curate.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")
-    p_curate.add_argument("--no-title", action="store_true", help="Désactive le bandeau titre si --render")
+    _title_options(p_curate)
     p_curate.add_argument("--duo-mode", default=None, choices=["split", "speaker", "smart"], help="Gestion plan large duo si --render")
     p_curate.add_argument("--watermark", default=None, help="Chemin watermark si --render")
     p_curate.add_argument("--end-cta", default=None, help="Image PNG/badge fin de clip si --render")

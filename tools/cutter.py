@@ -43,6 +43,7 @@ def cut_and_reframe(
     watermark_path: Optional[str | Path] = None,
     watermark_config: Optional[dict] = None,
     title_duration: Optional[float] = None,
+    title_alone: bool = False,
     source_caption_policy=None,
     guest_name: Optional[str] = None,
     title_keywords: Optional[List[str] | str] = None,
@@ -167,7 +168,7 @@ def cut_and_reframe(
                        words=words, language=language)
         opened = dressing.opening(intro, clip, mode, flash_file)
         titled = dressing.title(hook_title, mode, enabled=enable_title, duration=title_duration,
-                                guest=guest_name, keywords=title_keywords, font=title_font)
+                                guest=guest_name, keywords=title_keywords, font=title_font, alone=title_alone)
         nodes += [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
                   *dressing.end_card(end_cta, duration)]
 

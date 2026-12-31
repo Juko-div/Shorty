@@ -6,6 +6,7 @@ A style is one file of this folder. Its first line describes it. It defines:
 - POSITION: usual height of the middle of the text, from 0 to 1. `position(words)` when it depends on them;
 - AVOID: what the text never covers, "face" by default or "person". The whole block moves when needed;
 - GROUP: changes to GROUPING, when needed;
+- BACKGROUND: what is laid behind the words, "box" or "shadow", when the author does not say;
 - plan(words): return the Groups of words itself, when they are not simply cut every few words;
 - draw(scene): yield the Pieces of one group of words. `lines` places them in centred lines.
   Everything is placed around scene.centre, inside scene.room, at the height given by scene.top.
@@ -331,7 +332,7 @@ def write(file, inverted, effect, words, size, duration, areas=(), subject=(), f
             pieces = list(style.draw(scene))
         else:
             pieces, last = clear(style, scene, seen, last)
-        for piece in [*_behind(effect.background, pieces, used), *pieces]:
+        for piece in [*_behind(effect.background or getattr(style, "BACKGROUND", "none"), pieces, used), *pieces]:
             if isinstance(piece, Grey):
                 grey.append((piece.start, piece.end))
             elif piece.start < piece.end:

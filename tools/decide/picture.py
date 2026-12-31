@@ -24,6 +24,7 @@ ROWS = 24                         # The silhouette is kept as one span for each 
 MIDDLE, LIGHTS = 0.36, 0.82       # Levels aimed at. Measured on the reference clips: middle 0.05 to 0.30, lights 0.45 to 0.90.
 TALL = ("full",)                  # Layouts where the title lies on the picture.
 TITLE_TOPS = (0.125, 0.115, 0.105, 0.14, 0.16, 0.70, 0.74)  # From the usual place, away from the buttons of the platforms.
+ALONE_TOPS = (0.48, 0.51, 0.54, 0.57, *TITLE_TOPS)  # A title that the captions wait for takes their place first.
 DARKEST = 0.22                    # Seen on a white wall: at 0.35 it turns grey and the blacks close.
 
 
@@ -48,7 +49,7 @@ def complete(montage):
     if titles:
         until = min(montage.duration, placed_end(montage, titles[0]))
         faces = [found[0] for found in people(pictures[:max(1, math.ceil(until / step))], whole=False)]
-        changes[id(titles[0])] = replace(titles[0], top=clear_of(faces, title_height(titles[0])))
+        changes[id(titles[0])] = replace(titles[0], top=clear_of(faces, title_height(titles[0]), ALONE_TOPS if titles[0].alone else TITLE_TOPS))
     if captions:
         seen = tuple((round(montage.start + index * step, 3), *found, brightness(picture), edges(picture))
                      for index, (found, picture) in enumerate(zip(people(pictures, whole=any(_whole(item) for item in captions)), pictures)))
@@ -72,7 +73,7 @@ def title_height(title):
         return (box[3] - box[1]) / picture.height if box else 0.0
 
 
-def clear_of(faces, tall=0.09):
+def clear_of(faces, tall=0.09, tops=TITLE_TOPS):
     """Height where a title starts without covering a face: its usual place or a little higher, else well under the captions.
 
     Hair and the top of the forehead can be covered, as on any clip of these platforms.
@@ -82,7 +83,7 @@ def clear_of(faces, tall=0.09):
     def covered(top):
         return sum(max(0.0, min(top + tall, low) - max(top, high)) for _, high, _, low in boxes)
 
-    return min(TITLE_TOPS, key=lambda top: (round(covered(top), 2), TITLE_TOPS.index(top)))
+    return min(tops, key=lambda top: (round(covered(top), 2), tops.index(top)))
 
 
 def _framing(montage):

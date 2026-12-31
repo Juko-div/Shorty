@@ -92,7 +92,7 @@ def _prepare_agent_curation(args, video_path, transcript_data):
         render_options={
             key: getattr(args, key, None)
             for key in (
-                "mode", "sub_template", "no_subs", "no_title", "watermark",
+                "mode", "sub_template", "no_subs", "no_title", "title_style", "watermark",
                 "guest_name", "title_duration", "bleep", "bleep_sound", "duo_mode",
                 "source_captions", "framing_focus",
             )
@@ -489,7 +489,7 @@ def cmd_curate(args):
         render_options={
             key: getattr(args, key, None)
             for key in (
-                "mode", "sub_template", "no_subs", "no_title", "watermark",
+                "mode", "sub_template", "no_subs", "no_title", "title_style", "watermark",
                 "guest_name", "title_duration", "bleep", "bleep_sound", "duo_mode",
                 "source_captions", "framing_focus",
             )

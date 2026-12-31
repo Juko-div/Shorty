@@ -109,6 +109,16 @@ Les règles du profil (`rules`, durées, mentions, hashtags) arrivent à deux en
 
 Renseigne uniquement les clés de l’exemple qui s’appliquent à la campagne avec un texte non vide. Le prompt du curateur et la vue éditoriale reprennent ces préférences. `duration_hint` remplace le repère général lié au genre. Les bornes obligatoires viennent de `min_duration`, `max_duration`, des options CLI et de la durée source.
 
+### Titre à l’écran
+
+Pas de titre par défaut. Pour une campagne qui en veut, mets `title_style` dans le profil, ou `--title-style` dans la commande :
+
+- `none` : pas de titre.
+- `hook` : un titre court affiché avec les sous-titres.
+- `pov` : une phrase « POV: … » seule à l’écran pendant 5 s, puis les sous-titres. `title_duration` change la durée. Le curateur l’écrit dans `hook_title`, 12 mots et 64 caractères au plus.
+
+Un ancien profil qui parle déjà de titre (`"no_title": false`, `title_duration` ou `title_font`) garde le sien. Sur un clip fini : `clip edit CLIP --title 'POV: …' --set overlay.title.alone=true --set overlay.title.end=5 --set overlay.title.top=null`.
+
 ### Personnes à montrer d’abord
 
 Étape facultative, pour un brief qui ne veut voir que certaines personnes. Sans elle, le cadre suit celui qui parle, quel qu’il soit.

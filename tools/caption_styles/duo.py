@@ -7,6 +7,7 @@ POSITION = 0.54
 STEADY = (0.54, 0.58, 0.62, 0.66)   # One height for the whole clip, asked for by the user: the first that leaves the faces alone.
 GROUP = {"hold": 0.35}
 SIZE = 92
+BACKGROUND = "shadow"   # Chosen by the user on 31 December 2026, over a box.
 TIGHT = -0.05   # Between the letters, chosen by the user on 30 December 2026, with a stronger shadow.
 LONG = 7        # Letters of a word that stays alone.
 

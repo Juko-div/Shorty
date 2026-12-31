@@ -10,6 +10,8 @@ import random
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
+from tools.edit_plan import CARD_TITLE_MODES
+
 CAMPAIGNS_DIR = Path("campaigns")
 ASSETS_CAMPAIGNS_DIR = Path("assets/campaigns")
 FRAMING_FOCUS_CHOICES = ("auto", "scene")
@@ -113,6 +115,28 @@ def resolve_framing_focus(args: Any, campaign_data: Optional[Dict[str, Any]]) ->
     return focus if focus != "auto" else None
 
 
+TITLE_STYLES = {"none": "pas de titre", "hook": "un titre au-dessus des sous-titres", "pov": "un titre seul au début, puis les sous-titres"}
+POV_SECONDS = 5.0
+
+
+def title_style(args, campaign, mode):
+    """Pas de titre sans demande : celle de la commande d'abord, puis celle de la campagne. Un format avec bandeau en a toujours un."""
+    asked = getattr(args, "title_style", None)
+    if getattr(args, "no_title", False):
+        return "none"
+    if asked:
+        return asked
+    if getattr(args, "title", None) or getattr(args, "title_duration", None) is not None:
+        return campaign.get("title_style") or "hook"
+    if campaign.get("no_title"):
+        return "none"
+    if campaign.get("title_style"):
+        return campaign["title_style"]
+    # Un profil écrit avant ce réglage garde son titre s'il en parlait.
+    wanted = campaign.get("no_title") is False or campaign.get("title_duration") is not None or campaign.get("title_font")
+    return "hook" if wanted or str(mode).lower() in CARD_TITLE_MODES else "none"
+
+
 def apply_campaign_and_layout_defaults(
     args: Any,
     campaign_data: Optional[Dict[str, Any]],
@@ -133,8 +157,6 @@ def apply_campaign_and_layout_defaults(
             args.sub_template = campaign_data["sub_template"]
         if getattr(args, "duo_mode", None) is None and "duo_mode" in campaign_data:
             args.duo_mode = campaign_data["duo_mode"]
-        if campaign_data.get("no_title"):
-            args.no_title = True
         if campaign_data.get("bleep"):
             args.bleep = True
         if campaign_data.get("bleep_sound") and getattr(args, "bleep_sound", "duck") in (None, "duck"):
@@ -157,9 +179,15 @@ def apply_campaign_and_layout_defaults(
     if is_vertical and args.mode == "smart":
         args.mode = "full"
 
+    style = title_style(args, campaign_data or {}, args.mode)
+    if style not in TITLE_STYLES:
+        raise ValueError(f"title_style attend {', '.join(TITLE_STYLES)}")
+    args.no_title = style == "none"
     t_dur = getattr(args, "title_duration", None)
     if t_dur is None and campaign_data:
         t_dur = campaign_data.get("title_duration")
+    if t_dur is None and style == "pov":
+        t_dur = POV_SECONDS
 
     fmt_mode, fmt_duo, fmt_enable_title, args.title_duration, fmt_warnings = validate_and_sanitize_layout_options(
         mode=args.mode,
@@ -215,6 +243,7 @@ def apply_campaign_and_layout_defaults(
         "framing_focus": framing_focus,
         "enable_title": fmt_enable_title,
         "title_duration": resolved_title_duration,
+        "title_alone": style == "pov" and bool(resolved_title_duration),
         "source_caption_policy": caption_policy,
         "watermark_path": watermark_path,
         "watermark_config": watermark_config,

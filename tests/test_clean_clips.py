@@ -57,6 +57,22 @@ class Captions(unittest.TestCase):
             self.assertGreater(behind.x + wide / 2, 650 + used.width("fair.", 90) / 2)
             self.assertEqual((behind.start, behind.end, behind.y, behind.layer, high > 90), (1, 2, 1000, 0, True))
 
+    def test_two_words_captions_lie_on_a_soft_shadow_unless_the_author_says_otherwise(self):
+        from tools import caption_styles
+        from tools.engine.capabilities import node
+
+        def shapes(style, **options):
+            with tempfile.TemporaryDirectory() as folder:
+                file = Path(folder, "x.ass")
+                caption_styles.write(file, Path(folder, "y.ass"), node("captions.animated", style=style, **options), WORDS, (1080, 1920), 3)
+                return [line for line in file.read_text(encoding="utf-8").splitlines() if r"\p1" in line]
+
+        WORDS = [caption_styles.Word("w1", "only", 0.2, 0.6), caption_styles.Word("w2", "fair.", 0.7, 1.1)]
+        shadow, = shapes("duo")
+        self.assertIn(r"\blur", shadow)
+        self.assertEqual((shapes("duo", background="none"), shapes("net")), ([], []))
+        self.assertNotIn(r"\blur", shapes("duo", background="box")[0])
+
     def test_a_missing_font_is_told(self):
         self.assertEqual(subtitles.missing_font("duo"), "")
         with patch.dict(subtitles.SUBTITLE_TEMPLATES, {"x": {"font_name": "No Such Font"}, "y": {"font_name": "Montserrat ExtraBold"}}):
@@ -89,8 +105,45 @@ class Title(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(left >= 0 and right <= 1080 and bottom - top < 260)
 
+    def test_no_title_unless_somebody_asks(self):
+        from argparse import Namespace
+
+        from tools.campaign import apply_campaign_and_layout_defaults
+
+        def resolved(campaign=None, **asked):
+            found = apply_campaign_and_layout_defaults(Namespace(**asked), campaign, is_json=True)
+            return found["enable_title"], found["title_alone"], found["title_duration"] if found["enable_title"] else None
+
+        self.assertEqual((resolved(), resolved({"id": "x"}), resolved({"no_title": True}, title_duration=3.0)), ((False, False, None),) * 2 + ((True, False, 3.0),))
+        for hook in ({"no_title": False}, {"title_duration": 3}, {"title_style": "hook"}):  # Profiles written before keep their title.
+            self.assertEqual(resolved(hook), (True, False, 3.0))
+        self.assertEqual((resolved(title="Hello"), resolved(mode="crop_card_title")[0]), ((True, False, 3.0), True))
+        self.assertEqual((resolved({"title_style": "pov"}), resolved(title_style="pov", title_duration=4.0)), ((True, True, 5.0), (True, True, 4.0)))
+        self.assertEqual(resolved({"title_style": "pov"}, no_title=True), (False, False, None))
+        with self.assertRaises(ValueError):
+            resolved({"title_style": "big"})
+
+    def test_captions_wait_for_a_title_that_is_alone(self):
+        from tools.clip_files import _waiting
+        from tools.engine.capabilities import node
+        from tools.engine.montage import Montage
+
+        def hidden(**options):
+            nodes = node("overlay.title", text="POV: hello", **options), node("captions.animated", style="duo", hidden=((8, 9),))
+            return _waiting(Montage("s.mp4", 10.0, 20.0, nodes).placed()).nodes[1].hidden
+
+        self.assertEqual(hidden(end=5, alone=True), ((0.0, 5.0), (8.0, 9.0)))
+        self.assertEqual((hidden(end=5), hidden(alone=True)), (((8.0, 9.0),),) * 2)
+
+    def test_a_pov_is_a_sentence(self):
+        from tools.curation import title_limits
+
+        self.assertEqual(title.format_title_casing("Pov: your date would rather watch"), "POV: your date would rather watch")
+        self.assertEqual((title_limits("POV: hello"), title_limits("Hello")), ((64, 12), (42, 6)))
+
     def test_it_leaves_the_faces(self):
         self.assertEqual(picture.clear_of([()]), 0.125)
+        self.assertEqual([picture.clear_of([face], 0.11, picture.ALONE_TOPS) for face in ((0.3, 0.1, 0.7, 0.45), (0.3, 0.2, 0.7, 0.53))], [0.48, 0.54])
         self.assertEqual(picture.clear_of([(0.3, 0.3, 0.7, 0.5)]), 0.125)
         self.assertEqual(picture.clear_of([(0.3, 0.12, 0.7, 0.45)], 0.05), 0.125)  # Only hair and forehead.
         for face in ((0.3, 0.12, 0.7, 0.35), (0.3, 0.05, 0.7, 0.3)):

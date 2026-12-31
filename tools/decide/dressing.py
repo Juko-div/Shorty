@@ -26,7 +26,7 @@ def opening(intro, montage, mode, mask):
     return flash(montage, mask, canvas(mode)) if intro == "flash" else []
 
 
-def title(text, mode, *, enabled, duration, guest, keywords, font):
+def title(text, mode, *, enabled, duration, guest, keywords, font, alone=False):
     """Nothing is written when the layout or the caller has no title."""
     enabled, duration = effective_title(mode, enabled, duration)
     if not enabled or not text or not text.strip():
@@ -34,7 +34,7 @@ def title(text, mode, *, enabled, duration, guest, keywords, font):
     keywords = [keywords] if isinstance(keywords, str) else keywords or []
     return [node("overlay.title", text=text, layout=mode, guest=guest if guest and guest.strip() else None,
                  keywords=[word for word in keywords if word.strip()] or None, font=str(font) if font else None,
-                 end=duration if duration and duration > 0 else None)]
+                 end=duration if duration and duration > 0 else None, alone=bool(alone and duration and duration > 0))]
 
 
 def logo(path, config):

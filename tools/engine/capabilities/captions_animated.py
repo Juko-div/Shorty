@@ -28,7 +28,7 @@ class AnimatedCaptions:
     words: Number(1, 12, whole=True, help="Most words shown together. By default that of the style, never more than 6 in a window.") = None
     color: Colour("Colour of the text. By default that of the style.") = None
     accent: Colour("Colour of the words that stand out. By default that of the style.") = None
-    background: Choice("none", "box", "shadow", help="What is laid behind the words: a dark box with round corners, or a wide soft shadow.") = "none"
+    background: Choice("none", "box", "shadow", help="What is laid behind the words: a dark box with round corners, or a wide soft shadow. By default that of the style.") = None
     strong: Several(WordId(), help="Words that stand out. By default the style decides.") = ()
     masked: Flag("Hide swear words behind stars.") = False
     hidden: HIDDEN = ()

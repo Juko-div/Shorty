@@ -42,6 +42,7 @@ class BatchRequest:
     force_subs: bool = False
     source_captions: Optional[str] = None
     no_title: bool = False
+    title_style: Optional[str] = None
     title_duration: Optional[float] = None
     title_keywords: Optional[str] = None
     title_font: Optional[str] = None

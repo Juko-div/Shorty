@@ -165,7 +165,7 @@ def get_manifest_path(export_path: Union[str, Path], *, create=True) -> Path:
 _IDENTITY_OPTIONS = frozenset({
     "mode", "sub_template", "duo_mode", "framing_focus", "enable_subtitles", "enable_title",
     "title_duration", "watermark_path", "watermark_config", "guest_name", "bleep", "bleep_sound",
-    "money_sfx", "podcast_sfx", "intro", "intro_sound", "text_sfx", "encoder", "exposure", "sharpen",
+    "money_sfx", "podcast_sfx", "title_alone", "intro", "intro_sound", "text_sfx", "encoder", "exposure", "sharpen",
     "video_filter", "square_bg", "end_cta", "title_font", "loudnorm", "title_keywords",
     "transcript_sha256", "preparation", "render_library_sha256", "sfx", "color", "windows", "caption_choices",
 })
