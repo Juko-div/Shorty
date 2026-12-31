@@ -103,7 +103,8 @@ class LibraryFilesTests(unittest.TestCase):
                 self.assertEqual(add("music", desk / "song.wav")["refused"], [{"name": "song.wav", "why": "copy"}])
             with patch("tools.sound_catalogue.measure", side_effect=OSError("disk")):
                 self.assertEqual(add("sound", desk / "song.wav")["refused"], [{"name": "song.wav", "why": "copy"}])
-            self.assertEqual([file for file in home.rglob("*") if file.is_file()], [])
+            previews = home / "temp" / "app"  # Another test can still be drawing one there, in the background.
+            self.assertEqual([file for file in home.rglob("*") if file.is_file() and previews not in file.parents], [])
 
 
 if __name__ == "__main__":

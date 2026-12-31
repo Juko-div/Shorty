@@ -44,7 +44,10 @@ Finis cette phrase dans la langue du clip : « Regarde, c'est … ». Garde qui 
 - Une vraie phrase, avec un verbe, en minuscules, avec des mots de tous les jours.
 - Précis : il ne peut servir qu'à ce clip.
 - Vrai : la vidéo montre exactement ça.
-- **Un emoji à la fin quand la vidéo est amusante** : c'est conseillé, pas obligatoire. Prends la réaction qu'on a en regardant : 😂 🤣 😭 😳 😮 👀 😒 💀. Un seul, deux au plus. Pas d'emoji d'objet, et aucun sur un sujet sérieux.
+- **Emoji selon le type de vidéo** :
+  - Sérieux (podcast, motivation, business, conseil, témoignage) : aucun.
+  - Tout le reste (divertissement, humour, stream, dating, réactions) : un emoji à la fin, recommandé. Prends la réaction qu'on a en regardant : 😂 🤣 😭 😳 😮 👀 😒 💀. Un seul, deux au plus, jamais un objet.
+  - Un podcast qui fait rire compte comme amusant : c'est le ton du clip qui décide.
 
 Évite ce qui sonne comme un gros titre de journal : une étiquette sans verbe, un jeu de mots, une majuscule à chaque mot, une formule qu'on ne comprend qu'après avoir vu le clip.
 
