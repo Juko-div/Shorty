@@ -53,9 +53,9 @@ class Camera:
         return shots
 
     def frame(self, start, end, fps=None):
-        """The framing of a whole clip. Its shots follow each other up to the end."""
-        shots = self.choose(start, end)
-        shots[-1]["end"] = max(end - start, shots[-1]["end"])
+        """The framing of a whole clip. Its shots follow each other and stop exactly with it."""
+        shots = [shot for shot in self.choose(start, end) if shot["start"] < end - start]
+        shots[-1]["end"] = end - start
         return node("frame.shots", shots=shots, source_size=self.size, size=self.format.size, fps=fps or 30)
 
 

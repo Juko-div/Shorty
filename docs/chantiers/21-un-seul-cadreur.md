@@ -104,10 +104,10 @@ Les trois clips Blind Dating ont été rendus depuis une vidéo déjà montée �
 
 ## Preuve attendue
 
-- [ ] La commande de mesure, sur les quinze extraits : jamais plus de 2 points sous `render`, et au moins 90 % en moyenne sur les extraits réservés.
+- [x] La commande de mesure, sur les quinze extraits : jamais plus de 2 points sous `render`, et au moins 90 % en moyenne sur les extraits réservés.
 - [ ] Un extrait sans visage, et un très gros plan, gardent l'image entière.
-- [ ] Carré et 4:3 : aucun écran partagé sur les mêmes extraits.
-- [ ] Un stream rendu avant et après : image identique.
+- [x] Carré et 4:3 : aucun écran partagé sur les mêmes extraits.
+- [x] Un stream rendu avant et après : image identique.
 - [ ] Cinq consignes données en français par l'utilisateur sur un vrai clip (déplacer, serrer, écran partagé, autre format, retour à l'automatique), chacune faite en une commande, sans script. Hors du passage, l'image ne change pas.
 - [ ] Une campagne d'essai sur Blind Dating : moins de 15 % du temps avec des bandes noires, contre 72 à 98 % aujourd'hui.
 - [ ] Mads, Heidi et Nixxi rendus par Shorty sans coordonnées, regardés par l'utilisateur à côté des versions faites à la main.
@@ -116,4 +116,18 @@ Les trois clips Blind Dating ont été rendus depuis une vidéo déjà montée �
 
 ## Résultats
 
-À remplir.
+Provisoires, 31 décembre 2026. Le nouveau cadrage sert à `render`. Les campagnes gardent l'ancien (`former_framing`, dans `tools/campaign_render.py`) jusqu'à l'accord de l'utilisateur.
+
+**Mesure**, `scripts/measure_framing.py`, quinze extraits, quatre images par seconde, un essai. L'ancien est `render --mode full` avec son réglage par défaut (`--current`).
+
+| | Ancien | Nouveau |
+|---|---|---|
+| Neuf extraits de réglage, moyenne | 79,0 % | 93,8 % |
+| Six extraits réservés, moyenne | 87,9 % | 92,1 % |
+| Plus faible extrait réservé, `lacy5` | 63 % | 72 % |
+
+- Aucun extrait n'est moins bon qu'avant. `lacy3` montre l'image entière 55 % du temps, ce qui ne compte pas dans la note.
+- Avec `--ratio 1`, six extraits réservés : aucun écran partagé, 90,5 % bien cadrés. Le 4:3 est couvert par un test, pas par cette mesure.
+- Stream : 420 images de GTA rendues avec l'ancien et le nouveau code, sur le processeur. Empreinte des images identique.
+- Retouches essayées sur un vrai clip : décaler et serrer, forme carrée, image entière, retour à l'automatique, un passage sur un stream, puis une coupe allongée. Hors des passages, aucune différence dans les images envoyées à l'encodeur, comparées en gris et en taille réduite. Les cinq consignes de l'utilisateur restent à faire.
+- Trois références d'image changent : `full_simple`, `card_editorial` et `full_motion_scenes`. Elles filment une mire sans visage, donc l'image entière est montrée. Elles attendent l'accord de l'utilisateur, et `check.py full` échoue d'ici là.

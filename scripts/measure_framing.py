@@ -80,7 +80,7 @@ def run(name, ratio, current):
     if current:
         began = time.perf_counter()
         with contextlib.redirect_stdout(io.StringIO()):
-            frame = framing._full(source, start, end, footage.width, footage.height, "split")[0]
+            frame = framing._full(source, start, end, footage.width, footage.height, "speaker")[0]
         count = 0
     else:
         shots = framer.Framer(footage, ratio).shots()

@@ -145,6 +145,10 @@ class WhoFrames(unittest.TestCase):
                 self.assertEqual([node.type for node in nodes[1:]], ["frame.card"] if mode == "card" else [])
         self.assertFalse(self.framed("full", duo_mode="speaker")[2].call_args.kwargs["split"])
 
+    def test_the_last_shot_stops_with_the_clip(self):
+        with patch.dict(FOUND[1], end=4.06):  # The last picture of the source goes past the cut.
+            self.assertEqual(self.framed("full")[0][0].shots[-1]["end"], 4)
+
     def test_the_other_formats_are_left_alone(self):
         for mode in ("stream_split", "split", "blur", "square"):
             with self.subTest(mode=mode):
