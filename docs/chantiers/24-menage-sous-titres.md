@@ -1,6 +1,6 @@
 # Chantier 24 · Garder seulement les sous-titres actuels
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 31 décembre 2026. « Ouais, c'est bon, c'est bon. Tu peux mettre sur la branche principale. » Le chantier 23 attend pendant ce temps.
 
 Demandé par l'utilisateur le 31 décembre 2026 : retirer les anciens modèles de sous-titres, garder les styles actuels, réécrire l'inversion en SF Pro, et montrer tous les styles gardés sur une vidéo.
 

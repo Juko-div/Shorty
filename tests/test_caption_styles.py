@@ -16,6 +16,7 @@ from tools.engine.capabilities import node
 from tools.engine.catalogue import catalogue
 from tools.engine.corrections import correct
 from tools.engine.errors import EngineError
+from tools.engine.montage import Montage
 from tools.ffmpeg import run_ffmpeg
 
 STYLE = '''"""Un style d'essai."""
@@ -147,6 +148,12 @@ class CaptionStyles(unittest.TestCase):
         found = lines(captioned("duo", position=0.54))
         self.assertEqual(len({line[3] for line in found}), 1)  # Always on one line, at the same height.
         self.assertLessEqual(max(sum(other[0] <= line[0] < other[1] for other in found) for line in found), 2)
+
+    def test_editorial_opens_without_a_key_word(self):
+        words = [dict(id=f"w{i}", text=text, start=0.2 + i * 0.4, end=0.5 + i * 0.4) for i, text in enumerate("so it is what you want".split())]
+        with tempfile.TemporaryDirectory() as folder:
+            file = prepare(Montage("s.mp4", 0.0, 4.0, (node("frame.blur"), node("captions.animated", style="editorial")), words=words), Path(folder), "x")[1][0]
+            self.assertIn("so", file.read_text(encoding="utf-8").split("[Events]")[1].lower())
 
     def test_composed_names_use_the_animated_drawing(self):
         from tools import cutter

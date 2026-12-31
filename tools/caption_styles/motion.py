@@ -5,6 +5,7 @@ from itertools import groupby
 
 from . import Grey, Group, Piece, font
 from ._composed import Followed, Row, blinking, slid, told
+from ._motion import scenes
 
 FONT, GIANT = ("SF-Pro-Display-Bold.otf", "Helvetica-Bold.ttf"), ("Helvetica-Bold.ttf",)
 COLOR, ACCENT = "#FFFFFF", "#FFFFFF"
@@ -18,10 +19,8 @@ BLOCK, SLIT = (52, 20), 10        # Blocks of the loading bar, in pixels.
 
 
 def plan(words):
-    from tools.motion_subtitles import MotionPlanner
-
     follow = Followed(words)
-    for scene in MotionPlanner().plan_from_words(told(words))["scenes"]:
+    for scene in scenes(told(words)):
         found = tuple(follow(item, giant=item.get("tier") == "giant", move=item.get("anim"), color=item.get("color")) for item in scene["words"])
         if any(word.strong for word in found):
             found = tuple(replace(word, look={**word.look, "giant": word.strong, "move": "slide_up" if word.strong else "slide_side"}) for word in found)

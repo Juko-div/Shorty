@@ -1,8 +1,6 @@
 """Kinetic : deux ou trois lignes décalées qui se remplissent au fil de la voix. Les petits mots vont par deux, un mot long reste seul. Le mot fort est écrit au pinceau, en rouge puis en orange."""
 from dataclasses import replace
 
-from tools.kinetic_subtitles import COGNITIVE_EMPHASIS_WORDS, HERO_SCRIPT_VERBS, IMPERATIVE_BRACKET_WORDS
-
 from . import Group, font
 from ._composed import Row, slid
 
@@ -22,6 +20,9 @@ WEAK = set("""a an the i i'm i've i'll you he she it it's we they me him her us 
     don't didn't doesn't can't won't isn't i'd you'd we'd something anything thing things guy guys dude man le la les un une des du de et ou mais donc si je tu il elle on nous vous ils elles ce cette ça c'est
     est sont a ai as ont à au aux en dans pour par sur avec que qui ne pas plus me te se mon ton son ma ta sa""".split())
 
+MEANT = set("""think know believe feel realize understand remember decide choose focus
+    lead leads become becomes create creates shape shapes drive drives""".split())  # They deserve the brush.
+ORDERS = set("control master protect build create guard own discipline train audit".split())  # In brackets when they open a phrase.
 OBJECTS = {"me", "him", "them", "us", "it"}  # Weak words that can end a phrase.
 
 
@@ -29,7 +30,7 @@ def plan(words):
     asked = any(word.strong for word in words)
     for number, part in enumerate(_best(words, 7, _phrase)):
         written = {word.id for word in part if word.strong} if asked else _written(part)
-        opened = not asked and number >= 3 and len(part) > 1 and _bare(part[0]) in IMPERATIVE_BRACKET_WORDS
+        opened = not asked and number >= 3 and len(part) > 1 and _bare(part[0]) in ORDERS
         color = "orange" if number % 2 and not asked else "red"
         found = [replace(word, look={"brush": word.id in written, "color": color if word.id in written else "white"}) for word in part]
         if opened:  # An order that opens the phrase: [Control]
@@ -88,7 +89,7 @@ def _written(words):
     def worth(item):
         rank, word = item
         bare = _bare(word)
-        return _letters(word) + 3 * (rank == len(words) - 1) + 4 * (bare in COGNITIVE_EMPHASIS_WORDS or bare in HERO_SCRIPT_VERBS)
+        return _letters(word) + 3 * (rank == len(words) - 1) + 4 * (bare in MEANT)
     found = [item for item in enumerate(words) if _bare(item[1]) not in WEAK and _letters(item[1]) >= 3]
     return {max(found, key=worth)[1].id} if len(words) > 1 and found else set()
 

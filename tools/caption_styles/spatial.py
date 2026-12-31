@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from . import Group, font
 from ._composed import Followed, Row, told
+from ._spatial import scenes
 
 FONT, ITALIC = ("SF-Pro-Display-Bold.otf", "Helvetica-Bold.ttf"), ("InstrumentSerif-Italic.ttf",)
 COLOR, ACCENT = "#FFFFFF", "#FFF3D6"
@@ -12,10 +13,8 @@ STRAIGHT, SLANTED = 80, 114       # Sizes in pixels.
 
 
 def plan(words):
-    from tools.spatial_subtitles import spatial_plan
-
     follow = Followed(words)
-    for scene in spatial_plan(told(words))["scenes"]:
+    for scene in scenes(told(words)):
         yield Group(tuple(follow(item) for item in scene["words"]), scene["start"], scene["end"])
 
 

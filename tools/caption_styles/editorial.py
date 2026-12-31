@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from . import Group, font
 from ._composed import Followed, Row, blinking, slid, told
+from ._editorial import scenes
 
 FONT, HOOK, DRAWN = ("Roboto-Bold.ttf",), ("Helvetica-Bold.ttf",), ("RelationshipOfMelodrame.ttf",)
 COLOR, ACCENT, EMERALD = "#FFFFFF", "#D62828", "#00998A"
@@ -15,10 +16,8 @@ NEON = (True, False, True, True, False, True, True, True)
 
 
 def plan(words):
-    from tools.editorial_subtitles import EditorialPlanner
-
     follow = Followed(words)
-    for scene in EditorialPlanner(use_api=False).plan_from_words_deterministic(told(words))["scenes"]:
+    for scene in scenes(told(words)):
         if scene["type"] == "zigzag":
             hero, after = scene["hero"], scene.get("resolution", {})
             found = [follow(item, role="before") for item in scene.get("amorce", ())]
