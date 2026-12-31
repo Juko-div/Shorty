@@ -8,7 +8,7 @@ La [feuille de route](docs/ROADMAP.md) dit où on en est et ce qui vient ensuite
 
 **Au début de chaque session**
 
-1. Lire la feuille de route, puis la fiche du chantier « En cours » ou « À valider ».
+1. Lire la feuille de route, puis [À régler](docs/A_REGLER.md) et la fiche du chantier « En cours » ou « À valider ».
 2. Lancer `git status -sb` et `git log -5 --oneline`. Signaler à l'utilisateur tout écart avec la fiche.
 
 **Pendant un chantier**

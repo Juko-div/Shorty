@@ -46,8 +46,11 @@ Chantier 19 : demandé le 28 décembre 2026, fiche validée le même jour. L'uti
 
 Chantier 20 : demandé et validé le 29 décembre 2026. L'utilisateur le fait passer devant le 15, dont il reste des preuves à réunir, et devant la suite du 19. Clos le même jour avec son accord. Le 19, déjà validé, reprend à son étape 2.
 
+Chantier 23 : mis sur `main` le 31 décembre 2026 à la demande de l'utilisateur, avant sa clôture. Ce qui reste est dans [À régler](A_REGLER.md), un point à la fois.
+
 ## Où trouver le reste
 
+- **Ce qui reste à faire maintenant** : [À régler, un point à la fois](A_REGLER.md).
 - **Pourquoi ce plan** : [audit et architecture visée](PROPOSITION_REARCHITECTURE.md). En cas d'écart sur l'ordre, cette page fait foi.
 - **Comment on travaille** : section « Travailler sur le moteur » de [AGENTS.md](../AGENTS.md).
 - **Idées mises de côté** : [Plus tard](PLUS_TARD.md).
