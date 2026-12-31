@@ -29,7 +29,7 @@ Le cadre est posé au centre de l'image.
 - Le stream avec webcam, le flou, l'image entière et les sources déjà verticales ne changent pas.
 - Un agent léger, `shorty-monteur` (Sonnet, effort low), relit et améliore les clips quand on le demande. Le moteur fait le gros du travail : le but est du volume, de bons clips et peu de tokens.
 
-« Celui qui parle » est un indice tiré du mouvement des lèvres. Il compte comme un bonus, car il se trompe parfois.
+**Celui qui parle passe avant tout le reste**, même devant quelqu'un de silencieux au centre. L'utilisateur a demandé de vraiment le savoir le 31 décembre 2026 : le premier indice, un simple mouvement de pixels sur la bouche, avait choisi le mauvais homme. Il est remplacé par LR-ASD (licence MIT), un modèle local qui compare la voix et le visage. Il n'est utilisé que si plusieurs grands visages sont visibles. Personne ne parle : la règle du centre.
 
 ## Constat, prototype du 30 décembre 2026
 
@@ -128,4 +128,5 @@ Les trois clips Blind Dating ont été rendus depuis une vidéo déjà montée �
 - En 4:3, six extraits réservés : 90,9 %, aucun écran partagé.
 - Mads, Nixxi et Heidi rendus sans coordonnées. Essai du monteur (Sonnet, effort low) sur ces trois clips et un Lacy : 16 appels d'outils, environ 112 000 tokens, 8 minutes, rendus compris. Il a corrigé deux plans sur Mads et deux sur Nixxi, et signalé les plans qui montrent des femmes interdites par le brief.
 - Trois références d'image changent encore : l'ancien code voyait un faux visage dans la mire et décalait le cadre, le nouveau reste au centre. Elles attendent l'accord de l'utilisateur, et `check.py full` échoue d'ici là.
+- Troisième version, avec LR-ASD (`tools/decide/speaking.py`, `models/speaking_lr_asd.onnx`, converti du dépôt officiel, écart d'un millionième avec l'original). Sur le plan de Lacy qui avait raté, « Hey Gemini » lui donne jusqu'à +4,7, contre moins de 0 pour l'homme en noir. Regardé sur huit extraits, sans vérité terrain à l'oreille. Mads, plans 1 et 3, sont justes sans agent. Les mesures du tableau datent de la deuxième version.
 - Les campagnes gardent l'ancien cadrage, sauf avec `"framing_focus": "people"`.

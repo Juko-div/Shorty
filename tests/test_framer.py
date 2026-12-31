@@ -4,8 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.decide.footage import Face, Footage, _speaking
+import numpy as np
+
+from tools.decide.footage import Face, Footage
 from tools.decide.framer import Framer
+from tools.decide.speaking import Listener, features, scores
 from tools.ffmpeg import get_ffmpeg_exe
 
 FPS = 24
@@ -42,6 +45,9 @@ class WhoIsShown(unittest.TestCase):
         self.assertEqual(self.only(face(980, 240), face(1600, 270)), 960)
         self.assertEqual(self.only(face(980, 260, eyes=SIDE), face(1600, 250)), 960)
 
+    def test_the_middle_never_cuts_the_subject_in_two(self):
+        self.assertEqual(self.only(face(690, 300), face(1100, 230)), 690)
+
     def test_an_empty_middle_sends_the_frame_to_the_person(self):
         self.assertEqual((self.only(face(1500)), self.only(face(400))), (1500, 400))
 
@@ -56,10 +62,10 @@ class WhoIsShown(unittest.TestCase):
         self.assertEqual(self.only(face(500, 280, eyes=SIDE), face(1400, 250)), 1400)
 
     def test_the_one_who_speaks_is_shown(self):
-        self.assertEqual(self.only(face(500, 260), face(1400, 250)._replace(lips=1.0)), 1400)
+        self.assertEqual(self.only(face(500, 260), face(1400, 250)._replace(voice=3.0)), 1400)
 
     def test_a_face_cut_by_the_edge_is_left_for_another(self):
-        self.assertEqual(self.only(face(60, 320, edge=0.05)._replace(lips=1.0), face(1400, 200)), 1400)
+        self.assertEqual(self.only(face(60, 320, edge=0.05)._replace(voice=3.0), face(1400, 200)), 1400)
 
     def test_many_people_from_far_away(self):
         crowd = [face(x, 60) for x in (200, 400, 1100, 1700)]
@@ -98,15 +104,34 @@ class Moves(unittest.TestCase):
         self.assertAlmostEqual(shots[0]["end"], 5, delta=0.3)
 
     def test_nobody_is_changed_for_a_moment(self):
-        shots = Framer(footage((8, lambda time: [face(500, 260), face(1500, 250)._replace(lips=float(3 < time < 3.6))]))).shots()
+        shots = Framer(footage((8, lambda time: [face(500, 260), face(1500, 250)._replace(voice=3.0 * (3 < time < 3.6))]))).shots()
         self.assertEqual(len(shots), 1)
 
 
-class Lips(unittest.TestCase):
-    def test_the_mouth_that_moves_most_is_told(self):
-        faces = {number: [face(500)._replace(lips=0.01), face(1400)._replace(lips=0.15)] for number in range(0, 48, 6)}
-        for quiet, loud in _speaking(faces, FPS, 1920).values():
-            self.assertEqual((quiet.lips, round(loud.lips, 3)), (0.0, 1.0))
+class Voices(unittest.TestCase):
+    def test_the_one_who_speaks_wins_over_somebody_silent_in_the_middle(self):
+        shot, = Framer(footage((3, [face(960, 270), face(1600, 200)._replace(voice=3.0)]))).shots()
+        self.assertEqual(round(shot["x"] * 1920), 1600)
+
+    def test_the_frame_goes_from_one_voice_to_the_other(self):
+        def seen(time):
+            return [face(500)._replace(voice=3.0 * (time < 3)), face(1400)._replace(voice=3.0 * (time >= 3))]
+        shots = Framer(footage((7, seen))).shots()
+        self.assertEqual([round(shot["x"] * 1920) for shot in shots], [500, 1400])
+        self.assertAlmostEqual(shots[0]["end"], 3, delta=0.3)
+
+    def test_a_face_alone_is_not_listened_to(self):
+        listener = Listener(25)
+        for number in range(50):
+            listener.see(number, np.zeros((540, 960, 3), np.uint8), 0)
+            if number % 6 == 0:
+                listener.look(number, 540, [(400, 200, 60)])
+        self.assertEqual((listener.speaking("absent.mp4", 0, 2), len(listener.done[0]["crops"])), ({}, 49))
+
+    def test_the_model_reads_faces_and_sound(self):
+        sound = np.random.default_rng(1).normal(0, 3000, 32000)
+        self.assertEqual(features(sound).shape, (199, 13))
+        self.assertEqual(len(scores(sound, np.zeros((50, 112, 112), np.uint8), 0)), 49)
 
 
 class Cuts(unittest.TestCase):

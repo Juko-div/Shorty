@@ -1,7 +1,7 @@
 """Decide what to show of each camera shot. The result is a list of shots for « frame.shots », that an author can change.
 
-The frame stands in the middle of the source. It leaves the middle only when nobody is there, or when somebody closer to
-the camera, or who speaks, is on a side. Then it goes to them. With nobody on the sides either, it stays in the middle.
+The frame goes to the one who speaks. While nobody speaks, it stands in the middle of the source. It leaves the middle only
+when nobody is there, or when somebody closer to the camera is on a side. Then it goes to them. With nobody on the sides either, it stays in the middle.
 Nothing is ever split here: an author asks for that.
 """
 from dataclasses import dataclass
@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from tools.decide.footage import Footage, person
+from tools.decide.speaking import SURE
 
 POINTS = 24  # Most points of a move, as in the plan of an author.
 
@@ -19,7 +20,7 @@ class Rules:
     enough: float = 0.7      # Worth of somebody in the middle, compared with the best subject, from which the frame stays.
     close: float = 0.85      # Height of a face in the middle, compared with that subject, from which the frame stays too.
     held: float = 0.8        # Part of the shot when the middle must hold such a person.
-    speaking: float = 0.6    # Added to the worth of the one whose lips move most. A clue only: lips are sometimes misread.
+    speaking: float = 2.0    # Added to the worth of the one who speaks: more than any difference of size.
     profile: float = 0.45    # Weight of a face seen from the side, compared with one that looks ahead.
     changing: float = 6.0    # Cost of going from one person to another in the same shot.
     shortest: float = 1.6    # Seconds: a subject kept for less is not worth a move.
@@ -83,10 +84,13 @@ class Framer:
             subject = person(part).face
 
             def matters(face):
+                if _speaks(subject) > 0.3:  # Somebody who listens in the middle does not keep the frame there.
+                    return abs(face.x - subject.x) < 0.1 * self.footage.width
                 return self._worth(face) >= self.rules.enough * self._worth(subject) or face.height >= self.rules.close * subject.height
 
+            sliced = not self._holds(middle, subject) and abs(subject.x - middle) - subject.width / 2 < self.width / 2
             looked = [self.footage.faces[number] for number in self.footage.looked(first, last) if self.footage.faces[number]]
-            if np.mean([any(self._holds(middle, face) and matters(face) for face in seen) for seen in looked]) >= self.rules.held:
+            if not sliced and np.mean([any(self._holds(middle, face) and matters(face) for face in seen) for seen in looked]) >= self.rules.held:
                 return _shot(first, last, 0.5)
         low, high = left + self.width / 2, right - self.width / 2
         place = np.array([face.x for _, face in part])
@@ -140,7 +144,7 @@ class Framer:
     def _worth(self, face):
         """Close to the camera, looking at it, whole, and speaking."""
         size = min(face.height / self.footage.height / 0.2, 1.5)
-        return size * (0.3 if face.edge < 0.3 else 1) * ((self.rules.profile if face.eyes < 0.2 else 1) + self.rules.speaking * face.lips)
+        return size * (0.1 if face.edge < 0.1 else 0.3 if face.edge < 0.3 else 1) * ((self.rules.profile if face.eyes < 0.2 else 1) + self.rules.speaking * _speaks(face))
 
     def _subjects(self, first, last):
         """The best series of faces (Viterbi), parted each time it goes to somebody else."""
@@ -179,6 +183,11 @@ class Framer:
                 parts.append([after])
         lasting = [part for part in parts if (part[-1][0] - part[0][0]) / footage.fps >= rules.shortest]
         return lasting or [max(parts, key=len)]
+
+
+def _speaks(face):
+    """From 0, silent or not sure, to 1."""
+    return min(1.0, face.voice / 3) if face.voice > SURE * 0.7 else 0.0
 
 
 def _shot(first, last, x):
