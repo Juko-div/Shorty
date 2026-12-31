@@ -91,10 +91,10 @@ class Footage:
         return [number for number in self.faces if first <= number < last]
 
     def shots(self):
-        """First and last pictures of each camera shot. A fast move is one change, at its end."""
+        """First and last pictures of each camera shot. A fast move is one change, at its end. A clip can start just before a cut."""
         found = [0]
         for number, change in enumerate(self.changes):
-            if change > CUT and number - found[-1] > 4:
+            if change > CUT and (number - found[-1] > 4 or 0 < number <= 4 and self._sudden(number)):
                 found.append(number)
         limits = [0]
         for index, number in enumerate(found[1:], 1):

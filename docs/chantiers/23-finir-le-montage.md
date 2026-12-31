@@ -118,5 +118,6 @@ Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisa
   - Plan d'une autre caméra de moins de 0,3 s au début ou à la fin : l'image du plan voisin est tenue et le son reste entier. Déplacer la borne aurait coupé un mot dans les trois cas mesurés.
   - Zoom qui écarte le texte de la source : le cadre se déplace pour garder le visage entier, sinon le texte reste.
   - Trouvé en regardant le lot refait : le cadre changeait une image après la caméra à la plupart des coupes, donc un éclair mal cadré. La lecture et le rendu n'avaient pas la même horloge. Clips 3 et 4 refaits sans texte : 0 éclair sur 18 changements, contre 16 dans `blind_dating_test_4`.
+  - Coupe de la source dans les quatre premières images d'un clip : elle était ignorée, donc mal cadrée. Vu au début du clip 4 de `blind_dating_test_5`, corrigé, couvert par un test.
 - Restent : temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
 - Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.

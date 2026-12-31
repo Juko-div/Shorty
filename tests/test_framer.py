@@ -174,6 +174,13 @@ class Cuts(unittest.TestCase):
     def test_each_shot_of_the_camera_can_be_changed_alone(self):
         self.assertEqual(len(Framer(footage((2, [face(960)]), (2, [face(950)]))).shots()), 2)
 
+    def test_a_cut_on_the_first_pictures_is_seen(self):
+        for count in range(1, 7):
+            with self.subTest(count=count):
+                shots = Framer(footage((count / FPS, [face(500)]), (2, [face(1500)]))).shots()
+                self.assertEqual([round(shot["end"] * FPS + 0.5) for shot in shots[:-1]], [count])
+                self.assertEqual(shots[-1]["x"], round(1500 / 1920, 5))
+
     def test_the_frame_changes_with_the_camera_wherever_the_clip_starts(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "cut.mp4")
