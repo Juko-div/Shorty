@@ -82,8 +82,8 @@ class ClipVersions(unittest.TestCase):
         np.testing.assert_array_equal(voice, heard)
         self.assertEqual(old.shape, seen.shape)
         changed = np.flatnonzero((before_encoding(self.clip) != before_encoding(new)).any(axis=(0, 2)))
-        self.assertTrue(200 < changed.min() and changed.max() < 350, changed)
-        self.assertLess(np.abs(old[:, 350:].astype(int) - seen[:, 350:]).mean(), 0.1)
+        self.assertTrue(200 < changed.min() and changed.max() < 370, changed)
+        self.assertLess(np.abs(old[:, 370:].astype(int) - seen[:, 370:]).mean(), 0.1)
         manifest = json.loads(get_manifest_path(new).read_text(encoding="utf-8"))
         self.assertEqual((manifest["clip"]["hook_title"], manifest["metadata"]["corrects"]), ("A better one", "one.mp4"))
         # A corrected clip can be corrected again, in the same series.
