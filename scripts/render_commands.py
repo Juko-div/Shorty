@@ -376,17 +376,10 @@ class Trace:
 
 def _framer(options, found):
     """Stands for the framer: the people announced by the case, written as the shots it would return."""
-    def fake(source, start, end, *, ratio, split):
-        found.decision("cadreur", None)(source, start, end, ratio=ratio, split=split)
+    def fake(source, start, end, *, ratio):
+        found.decision("cadreur", None)(source, start, end, ratio=ratio)
         shots, length = [], end - start
-        if split and options.get("_hybrid"):
-            for item in options["_hybrid"]:
-                shot = {"start": item["st"], "end": item["et"], "frame": "focus", "x": 0.4}
-                if item["type"] == "duo":
-                    shot = {**shot, "frame": "areas", "top": [10, 10, 225, 200], "bottom": [240, 20, 225, 200]}
-                    del shot["x"]
-                shots.append(shot)
-        for left, right, x, *after in () if shots else options.get("_shots") or [(0.0, length, 219)]:
+        for left, right, x, *after in options.get("_shots") or [(0.0, length, 219)]:
             shot = {"start": left, "end": right, "frame": "focus", "x": (x + 101) / 640}
             shots.append({**shot, "track": [[left, shot["x"]], [right, (after[0] + 101) / 640]]} if after else shot)
         shots = [shot for shot in shots if shot["start"] < length]

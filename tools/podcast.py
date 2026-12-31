@@ -270,7 +270,7 @@ def prepare_podcast_boundaries(path, start, end, transcript, metadata, *, align,
 
 def prepare_podcast(path, start, end, transcript, metadata, *, align=True, captions=True,
                     min_duration=0, max_duration=float("inf"), preserve_illustrations=False,
-                    framing_focus=None, duo_mode="speaker"):
+                    framing_focus=None, duo_mode="speaker", mode="full"):
     """Prepare one approved passage for either rendering entry point."""
     evidence = dict(transcript)
     start, end, approved, notes = prepare_podcast_boundaries(
@@ -285,6 +285,13 @@ def prepare_podcast(path, start, end, transcript, metadata, *, align=True, capti
         plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
                 "intervals": [{"start": 0, "end": end - start, "frame": "auto",
                                "reason": "Source verticale conservée"}]}
+    elif framing_focus == "people":
+        from tools.decide import framer
+        from tools.edit_plan import CARD_MODES
+
+        plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start,
+                "intervals": framer.choose(path, start, end, ratio=1 if mode in CARD_MODES else 9 / 16)}
+        plan["intervals"][-1]["end"] = end - start
     else:
         plan = plan_podcast(
             path, start, end, evidence,

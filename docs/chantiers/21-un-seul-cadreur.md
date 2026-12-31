@@ -9,31 +9,27 @@ Validée par l'utilisateur le : 31 décembre 2026.
 
 Les deux écrivent la même chose : une liste de zones, chacune avec un début, une fin et un cadre. Ce que Shorty décide seul se corrige donc zone par zone.
 
-## Règles choisies avec l'utilisateur, 30 décembre 2026
+## Règles de l'utilisateur
 
-Pour le vertical plein écran (9:16), un cadre est posé au centre de l'image. Ensuite :
+Redites par l'utilisateur le 31 décembre 2026, après la première version. Elles remplacent celles du 30 décembre. L'écran partagé automatique est abandonné, et l'image entière avec des bandes noires n'avait jamais été demandée.
+
+Le cadre est posé au centre de l'image.
 
 | Ce que montre le plan | Ce que fait Shorty |
 |---|---|
-| Une personne déjà au centre | Le cadre ne bouge pas |
-| Une personne sur un côté | Le cadre se centre sur elle, et la suit en douceur si elle bouge |
-| Deux personnes, ou une personne et un groupe | Écran partagé |
-| L'une des deux est de dos ou coupée par le bord | Pas de partage : seulement l'autre |
-| La source montre déjà deux images côte à côte | Elles passent l'une au-dessus de l'autre |
-| Aucun visage fiable, ou visage trop grand pour le cadre | Image entière, pas de recadrage au hasard |
+| Quelqu'un d'important est au centre | Le cadre reste au centre |
+| Personne au centre, quelqu'un sur un côté | Le cadre va sur cette personne |
+| Quelqu'un de plus proche de la caméra sur un côté | Le cadre va sur cette personne |
+| Plusieurs personnes sur les côtés | Le sujet principal, ou celui qui parle |
+| Personne nulle part | Le cadre reste au centre |
+| La personne sort du cadre | Le cadre la suit en douceur |
 
-« Il faut juste que ce soit décent » : on ne cherche pas la perfection. La dernière ligne vient des essais, elle n'est pas encore essayée.
+- Jamais d'écran partagé automatique. Il reste possible sur demande : `--duo-mode split`, ou une retouche.
+- Le carré et le 4:3 suivent les mêmes règles, avec un cadre plus large.
+- Le stream avec webcam, le flou, l'image entière et les sources déjà verticales ne changent pas.
+- Un agent léger, `shorty-monteur` (Sonnet, effort low), relit et améliore les clips quand on le demande. Le moteur fait le gros du travail : le but est du volume, de bons clips et peu de tokens.
 
-**Les règles dépendent du format** (utilisateur, 31 décembre 2026) :
-
-| Format | Règle |
-|---|---|
-| Vertical plein écran | Les règles ci-dessus |
-| Carré, 4:3 | Même choix de la personne et même suivi, jamais d'écran partagé. Deux personnes : les deux dans le cadre si elles y tiennent, sinon la principale |
-| Stream avec webcam | Rien ne change. Le cadreur n'y touche pas |
-| Image entière, flou, source déjà verticale | Rien ne change |
-
-Le cadreur ne remplace donc pas les formats. Il choisit où regarder, à l'intérieur du format demandé.
+« Celui qui parle » est un indice tiré du mouvement des lèvres. Il compte comme un bonus, car il se trompe parfois.
 
 ## Constat, prototype du 30 décembre 2026
 
@@ -104,30 +100,32 @@ Les trois clips Blind Dating ont été rendus depuis une vidéo déjà montée �
 
 ## Preuve attendue
 
-- [x] La commande de mesure, sur les quinze extraits : jamais plus de 2 points sous `render`, et au moins 90 % en moyenne sur les extraits réservés.
-- [ ] Un extrait sans visage, et un très gros plan, gardent l'image entière.
+- [ ] La commande de mesure, sur les quinze extraits : jamais plus de 2 points sous `render`, et au moins 90 % en moyenne sur les extraits réservés. Presque : 89,5 %, et `lacy6` perd 4 points.
+- [x] Un plan sans personne garde le cadre au centre.
 - [x] Carré et 4:3 : aucun écran partagé sur les mêmes extraits.
 - [x] Un stream rendu avant et après : image identique.
 - [ ] Cinq consignes données en français par l'utilisateur sur un vrai clip (déplacer, serrer, écran partagé, autre format, retour à l'automatique), chacune faite en une commande, sans script. Hors du passage, l'image ne change pas.
 - [ ] Une campagne d'essai sur Blind Dating : moins de 15 % du temps avec des bandes noires, contre 72 à 98 % aujourd'hui.
-- [ ] Mads, Heidi et Nixxi rendus par Shorty sans coordonnées, regardés par l'utilisateur à côté des versions faites à la main.
+- [ ] Mads, Heidi et Nixxi rendus par Shorty sans coordonnées (fait), regardés par l'utilisateur à côté des versions faites à la main.
 - [ ] Références de rendu : anciennes et nouvelles images montrées à l'utilisateur avant tout remplacement.
 - [ ] `scripts/check.py full` réussit, et une relecture par un agent sans contexte.
 
 ## Résultats
 
-Provisoires, 31 décembre 2026. Le nouveau cadrage sert à `render`. Les campagnes gardent l'ancien (`former_framing`, dans `tools/campaign_render.py`) jusqu'à l'accord de l'utilisateur.
+**Première version, 31 décembre 2026 au matin : refusée par l'utilisateur.** Elle partait du visage au lieu du centre, partageait l'écran d'elle-même et montrait l'image entière sans visage.
 
-**Mesure**, `scripts/measure_framing.py`, quinze extraits, quatre images par seconde, un essai. L'ancien est `render --mode full` avec son réglage par défaut (`--current`).
+**Deuxième version**, règles ci-dessus, 31 décembre 2026.
 
-| | Ancien | Nouveau |
-|---|---|---|
-| Neuf extraits de réglage, moyenne | 79,0 % | 93,8 % |
-| Six extraits réservés, moyenne | 87,9 % | 92,1 % |
-| Plus faible extrait réservé, `lacy5` | 63 % | 72 % |
+`scripts/measure_framing.py`, quatre images par seconde, un essai. « Ancien » est `render --mode full` d'avant le chantier (`--current`).
 
-- Aucun extrait n'est moins bon qu'avant. `lacy3` montre l'image entière 55 % du temps, ce qui ne compte pas dans la note.
-- Avec `--ratio 1`, six extraits réservés : aucun écran partagé, 90,5 % bien cadrés. Le 4:3 est couvert par un test, pas par cette mesure.
-- Stream : 420 images de GTA rendues avec l'ancien et le nouveau code, sur le processeur. Empreinte des images identique.
-- Retouches essayées sur un vrai clip : décaler et serrer, forme carrée, image entière, retour à l'automatique, un passage sur un stream, puis une coupe allongée. Hors des passages, aucune différence dans les images envoyées à l'encodeur, comparées en gris et en taille réduite. Les cinq consignes de l'utilisateur restent à faire.
-- Trois références d'image changent : `full_simple`, `card_editorial` et `full_motion_scenes`. Elles filment une mire sans visage, donc l'image entière est montrée. Elles attendent l'accord de l'utilisateur, et `check.py full` échoue d'ici là.
+| | Ancien | Première version | Deuxième version |
+|---|---|---|---|
+| Neuf extraits de réglage | 79,0 % | 93,8 % | 90,6 % |
+| Six extraits réservés | 87,9 % | 92,1 % | 89,5 % |
+| Écran partagé | 0 % | jusqu'à 45 % du temps | 0 % |
+
+- La règle du centre coûte un peu dans la note : elle laisse parfois un voisin tranché au bord du cadre. Extrait en recul sur l'ancien : `lacy6`, 76 % contre 80 %. La règle des plans larges a été resserrée après cette mesure et recontrôlée sur cinq extraits seulement.
+- En 4:3, six extraits réservés : 90,9 %, aucun écran partagé.
+- Mads, Nixxi et Heidi rendus sans coordonnées. Essai du monteur (Sonnet, effort low) sur ces trois clips et un Lacy : 16 appels d'outils, environ 112 000 tokens, 8 minutes, rendus compris. Il a corrigé deux plans sur Mads et deux sur Nixxi, et signalé les plans qui montrent des femmes interdites par le brief.
+- Trois références d'image changent encore : l'ancien code voyait un faux visage dans la mire et décalait le cadre, le nouveau reste au centre. Elles attendent l'accord de l'utilisateur, et `check.py full` échoue d'ici là.
+- Les campagnes gardent l'ancien cadrage, sauf avec `"framing_focus": "people"`.

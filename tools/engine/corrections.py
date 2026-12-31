@@ -18,7 +18,8 @@ ACTIONS = {
                    "Change settings of an effect. The others stay."),
     "add-effect": ({"effect": "Object with a type and its settings, as listed by the effects catalogue."},
                    "Add an effect at its usual place in the order."),
-    "reframe": ({"start*": "Seconds of the clip, or {\"word\": \"w12\"}. The start of the clip when absent.",
+    "reframe": ({"shot*": "Number of a shot, as on the board of the clip. In place of start and end.",
+                 "start*": "Seconds of the clip, or {\"word\": \"w12\"}. The start of the clip when absent.",
                  "end*": "Seconds of the clip, or a word. The end of the clip when absent.",
                  "frame*": "focus (one person), split (two people), areas (two parts of the source), wide (everything), or auto "
                            "(what Shorty would choose). Absent: the framing already there, moved or closed in.",

@@ -39,15 +39,15 @@ def format_of(mode):
 class Camera:
     """Looks at the source for a clip: the shots that Shorty chooses, for all of it or for one passage."""
 
-    def __init__(self, source, size, mode, duo_mode="split"):
+    def __init__(self, source, size, mode):
         self.source, self.size = source, tuple(size)
-        self.format, self.split = format_of(mode) or Format(9 / 16), duo_mode != "speaker"
+        self.format = format_of(mode) or Format(9 / 16)
 
     def choose(self, start, end):
         """Shots from `start`, in seconds of the source. Their times count from there."""
         if self.size[0] / self.size[1] <= 0.65:  # Already tall: shown whole.
             return [{"start": 0.0, "end": end - start, "frame": "wide"}]
-        shots = framer.choose(self.source, start, end, ratio=self.format.ratio, split=self.split)
+        shots = framer.choose(self.source, start, end, ratio=self.format.ratio)
         if self.format.shape != "full":
             shots = [{**shot, "shape": self.format.shape} if shot["frame"] == "focus" else shot for shot in shots]
         return shots
@@ -60,11 +60,14 @@ class Camera:
 
 
 def automatic(source, start, end, width, height, *, mode, fps=None, former=False, **options):
-    """Effects that frame a clip, and the name of what was decided. `former`: as it was before, for campaigns."""
-    if former or format_of(mode) is None or width / max(1, height) <= 0.65:
+    """Effects that frame a clip, and the name of what was decided. `former`: as it was before, for campaigns.
+
+    The new framing never splits. Asking for « duo_mode » split gives the former one, which does.
+    """
+    if former or mode.lower() == "full" and options.get("duo_mode") in ("split", "smart") or format_of(mode) is None or width / max(1, height) <= 0.65:
         frame, strategy = choose(source, start, end, width, height, mode=mode, former=former, **options)
         return [frame], strategy
-    frame = Camera(source, (width, height), mode, options.get("duo_mode", "split")).frame(start, end, fps)
+    frame = Camera(source, (width, height), mode).frame(start, end, fps)
     return [frame, *([card(1000, 0, 0, mode, fps)] if format_of(mode) is CARD else [])], "people"
 
 

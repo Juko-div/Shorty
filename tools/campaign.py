@@ -12,7 +12,7 @@ from typing import Optional, Dict, Any, List
 
 CAMPAIGNS_DIR = Path("campaigns")
 ASSETS_CAMPAIGNS_DIR = Path("assets/campaigns")
-FRAMING_FOCUS_CHOICES = ("auto", "speaker", "scene")
+FRAMING_FOCUS_CHOICES = ("auto", "people", "speaker", "scene")
 ADAPTIVE_FRAMING_MODES = {"full", "smart", "card", "crop_card_title"}
 
 def get_campaign_path(campaign_identifier: str) -> Optional[Path]:
@@ -70,7 +70,7 @@ def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
     if not isinstance(data, dict) or not data.get("name"):
         raise ValueError(f"Profil de campagne invalide : {c_path}")
     if data.get("framing_focus", "auto") not in FRAMING_FOCUS_CHOICES:
-        raise ValueError(f"{c_path}: framing_focus attend auto, speaker ou scene")
+        raise ValueError(f"{c_path}: framing_focus attend auto, people, speaker ou scene")
     data["_file_path"] = str(c_path.resolve())
     return data
 

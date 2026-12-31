@@ -8,6 +8,7 @@ CARD_TITLE_MODES = {"crop_card_title", "card_title", "crop_card_header", "card_h
                     "card_with_title", "rounded_card_title"}
 CARD_MODES = CARD_TITLE_MODES | {"card", "rounded", "rounded_corners", "crop_card_1to1",
                                 "card_1to1", "rounded_card_1to1"}
+MOST_SHOTS = 48
 PODCAST_MODES = CARD_MODES | {"full", "smart", "split"}
 
 
@@ -48,8 +49,8 @@ def validate_edit_plan(plan, start, end, media_root=None):
     if not math.isclose(float(plan["source_start"]), start, rel_tol=0, abs_tol=0.001):
         raise ValueError("Le plan de montage correspond à une autre coupe")
     intervals = plan.get("intervals")
-    if not isinstance(intervals, list) or not 1 <= len(intervals) <= 24:
-        raise ValueError("Le montage doit contenir de 1 à 24 intervalles")
+    if not isinstance(intervals, list) or not 1 <= len(intervals) <= MOST_SHOTS:
+        raise ValueError(f"Le montage doit contenir de 1 à {MOST_SHOTS} intervalles")
     output = []
     last = 0.0
     for item in intervals:
@@ -63,6 +64,7 @@ def validate_edit_plan(plan, start, end, media_root=None):
             if not 0 <= x <= 1:
                 raise ValueError("Le centre du cadre doit être compris entre 0 et 1")
             entry["x"] = x
+            entry.update({name: item[name] for name in ("y", "zoom", "shape") if item.get(name) is not None})
             track = item.get("track", [])
             if track:
                 points = [[float(t), float(cx)] for t, cx in track]

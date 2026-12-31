@@ -140,7 +140,7 @@ def cut_and_reframe(
             v_path, start_time, end_time, transcript, meta, align=False,
             captions=enable_subtitles and sub_template not in COMPOSED_CAPTION_STYLES,
             preserve_illustrations=preserve_illustrations, framing_focus=framing_focus,
-            duo_mode=duo_mode,
+            duo_mode=duo_mode, mode=mode,
         )
     if edit_plan:
         from tools.edit_plan import validate_edit_layout, validate_edit_plan

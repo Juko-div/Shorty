@@ -126,7 +126,7 @@ def prepare(plan, transcript_data, metadata, notify=None):
         start, end, edit = prepare_podcast(
             plan.video, start, end, transcript_data, metadata, align=align,
             captions=opts["enable_subtitles"] and opts["sub_template"] not in COMPOSED_CAPTION_STYLES,
-            framing_focus=opts["framing_focus"], duo_mode=opts["duo_mode"],
+            framing_focus=opts["framing_focus"], duo_mode=opts["duo_mode"], mode=opts["mode"],
             preserve_illustrations=p.preserve_illustrations, min_duration=minimum, max_duration=maximum,
         )
     return plan.prepared(start, end, edit)

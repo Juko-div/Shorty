@@ -152,8 +152,6 @@ def cmd_render(args):
     meta = get_video_metadata(video_path)
     aspect_ratio = meta.get("aspect_ratio", meta["width"] / max(1, meta["height"]))
     is_vertical = aspect_ratio <= 0.65
-    if args.duo_mode is None and not campaign_data and args.mode in (None, "full"):
-        args.duo_mode = "split"  # Two people who matter are both shown.
     resolved_opts = apply_campaign_and_layout_defaults(args, campaign_data, is_vertical=is_vertical, is_json=is_json)
 
     if args.output:

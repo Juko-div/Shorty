@@ -5,6 +5,8 @@ Point d'entrée CLI principal de Shorty AI.
 import os
 import sys
 
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # Its warnings hide what a command answers.
+
 # Forcer l'encodage UTF-8 pour Windows PowerShell
 if sys.platform == "win32":
     try:

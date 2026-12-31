@@ -1,8 +1,8 @@
 """Decide what to show of each camera shot. The result is a list of shots for « frame.shots », that an author can change.
 
-One person: the frame is centred on them and follows them gently. Two people who matter: one above the other when the
-clip is tall. Somebody seen from behind, or cut by the side of the picture, never takes a half. Without a face that
-can be trusted, the whole picture is shown.
+The frame stands in the middle of the source. It leaves the middle only when nobody is there, or when somebody closer to
+the camera, or who speaks, is on a side. Then it goes to them. With nobody on the sides either, it stays in the middle.
+Nothing is ever split here: an author asks for that.
 """
 from dataclasses import dataclass
 
@@ -10,40 +10,47 @@ import numpy as np
 
 from tools.decide.footage import Footage, person
 
+POINTS = 24  # Most points of a move, as in the plan of an author.
+
 
 @dataclass(frozen=True)
 class Rules:
-    """Numbers chosen on nine excerpts, then kept for six others. See docs/chantiers/21-un-seul-cadreur.md."""
-    equal: float = 0.87      # Size of a face, compared with the largest, from which it matters as much.
-    beside: float = 0.5      # Smallest size of the one who takes the place of a person seen from behind.
-    group: float = 0.85      # Size from which somebody stands beside that person.
-    long: float = 4.0        # Seconds from which a shot is searched for its best subject.
-    changing: float = 4.0    # Cost of going from one person to another in a long shot.
+    """Numbers of the decision. See docs/chantiers/21-un-seul-cadreur.md."""
+    enough: float = 0.7      # Worth of somebody in the middle, compared with the best subject, from which the frame stays.
+    close: float = 0.85      # Height of a face in the middle, compared with that subject, from which the frame stays too.
+    held: float = 0.8        # Part of the shot when the middle must hold such a person.
+    speaking: float = 0.6    # Added to the worth of the one whose lips move most. A clue only: lips are sometimes misread.
     profile: float = 0.45    # Weight of a face seen from the side, compared with one that looks ahead.
-    still: float = 0.18      # Part of the width of the frame where a person moves without moving it.
+    changing: float = 6.0    # Cost of going from one person to another in the same shot.
+    shortest: float = 1.6    # Seconds: a subject kept for less is not worth a move.
+    tiny: float = 0.11       # Height of the largest face, in the picture, when people are seen from far away.
+    room: float = 0.12       # Space kept beside a face, in widths of that face.
+    drift: float = 0.22      # Part of the width of the frame where a person moves without moving it.
     smooth: float = 0.6      # Seconds. Softness of a move.
-    widest: float = 0.85     # Largest face that fits, compared with the width of the frame.
 
 
 class Framer:
-    """`ratio` is the width of the picture divided by its height. Only a tall one is split between two people."""
+    """`ratio` is the width of the picture divided by its height."""
 
-    def __init__(self, footage: Footage, ratio=9 / 16, split=True, rules=Rules()):
+    def __init__(self, footage: Footage, ratio=9 / 16, rules=Rules()):
         self.footage, self.rules = footage, rules
         self.width = min(footage.width, footage.height * ratio)
-        self.split = split and ratio < 0.7
 
     def shots(self):
         """Shots in seconds from the start of the passage, one after the other."""
         found = []
         for first, last in self.footage.shots():
-            shot, single, group = self._short(first, last)
-            sweeps = self.footage.sweeps(first, last)
-            if not group and (sweeps or single and (last - first) / self.footage.fps >= self.rules.long):
-                found += self._long(first, last) or [shot]
-            else:
-                found.append(shot)
-        return self._timed(_joined(found))
+            far = self._far(first, last)
+            if far is not None:
+                found.append(_shot(first, last, far))
+                continue
+            parts = self._subjects(first, last)
+            if not parts:
+                found.append(_shot(first, last, 0.5))
+                continue
+            limits = [first, *((before[-1][0] + after[0][0]) // 2 for before, after in zip(parts, parts[1:])), last]
+            found += [self._framed(left, right, part) for part, left, right in zip(parts, limits, limits[1:])]
+        return self._timed(found)
 
     def _timed(self, shots):
         """A shot starts half a picture early, so that rounding never leaves its first picture to the one before."""
@@ -55,148 +62,106 @@ class Framer:
                 shot["track"] = [[round(number / fps, 4), round(x, 5)] for number, x in shot["track"]]
         return shots
 
-    # One camera shot
-
-    def _short(self, first, last):
-        """Return the shot, whether it shows one place, and whether it is the view of a group."""
-        footage, middle = self.footage, self.footage.width / 2
-        if self.split and footage.shows_two_pictures(first, last):
-            left, right = footage.people(first, last, 0, middle), footage.people(first, last, middle)
-            if left and right:
-                return self._areas(first, last, self._half(left[0], 0, middle - 6), self._half(right[0], middle + 6, footage.width)), False, False
-        people = footage.people(first, last)
-        if not people:
-            return _shot(first, last, "wide"), True, False
-        if len(people) >= 3 and people[0].face.height < 0.11 * footage.height:
-            return self._group(first, last, people)
-        chosen = self._who(people)
-        if not chosen:
-            return _shot(first, last, "wide"), True, False
-        chosen.sort(key=lambda found: found.face.x)
-        left, right = chosen[0].face.x - chosen[0].face.width / 2, chosen[-1].face.x + chosen[-1].face.width / 2
-        if len(chosen) > 1 and right - left > self.width * 0.92:
-            if self.split:
-                return self._two(first, last, chosen), False, False
-            chosen = [max(chosen, key=lambda found: found.face.height)]
-        return self._one(first, last, chosen), True, False
-
-    def _who(self, people):
-        """Those who matter in a shot, from the largest."""
-        rules, largest = self.rules, people[0].face.height
-        hidden = [one for one in people if one.face.height >= 0.6 * largest and (one.cut or one.turned_from(people, rules.beside))]
-        if people[0] not in hidden:
-            return [one for one in people if one.face.height >= rules.equal * largest and one not in hidden]
-        others = [one for one in people if one not in hidden and not one.cut and one.face.height >= rules.beside * largest
-                  and all(abs(one.face.x - other.face.x) > other.face.height for other in hidden)]
-        if others:
-            head = others[0].face
-            return [one for one in others if one.face.height >= rules.group * head.height
-                    and abs(one.face.x - head.x) + (one.face.width + head.width) / 2 < self.width * 0.92][:2]
-        return [] if people[0].cut else [people[0]]
-
-    def _group(self, first, last, people):
-        """Small faces: the two on each side of the middle when they are close to each other, or the middle."""
-        width = self.footage.width
-        left = max((one for one in people if one.face.x < width / 2), key=lambda one: one.face.x, default=None)
-        right = min((one for one in people if one.face.x >= width / 2), key=lambda one: one.face.x, default=None)
-        outside = [one for one in (left, right) if one and abs(one.face.x - width / 2) + one.face.width * 0.8 > self.width / 2]
-        if self.split and left and right and outside and right.face.x - left.face.x < width * 0.6:
-            return self._pair(first, last, left, right), False, False
-        return _shot(first, last, "focus", x=0.5), True, True
-
-    def _one(self, first, last, chosen):
-        """The frame on one person, or on people who fit in it together."""
-        faces = [one.face for one in chosen]
-        if max(face.width for face in faces) > self.rules.widest * self.width:
-            return _shot(first, last, "wide")
-        width = self.footage.width
-        center = (min(face.x - face.width / 2 for face in faces) + max(face.x + face.width / 2 for face in faces)) / 2 if len(faces) > 1 else faces[0].x
-        # Close to the middle, the frame of the camera is the right one.
-        shot = _shot(first, last, "focus", x=0.5 if abs(center - width / 2) < width * 0.057 else round(center / width, 5))
-        track = self._followed(chosen)
-        if track:
-            shot["track"] = track
-        return shot
-
-    def _followed(self, chosen):
-        """Positions that keep the person inside, without answering to each of their moves."""
-        looked = sorted({number for one in chosen for number, _ in one.seen})
-        if len(looked) < 4:
+    def _far(self, first, last):
+        """Where the frame stands when the camera shows many people from far away: on the best of those near the middle."""
+        people, middle = self.footage.people(first, last), self.footage.width / 2
+        if len(people) < 4 or people[0].face.height > self.rules.tiny * self.footage.height:
             return None
+        nearest = min(people, key=lambda one: abs(one.face.x - middle))
+        if abs(nearest.face.x - middle) < self.width * 0.3:
+            return 0.5
+        near = [one for one in people if abs(one.face.x - middle) < 0.25 * self.footage.width] or [nearest]
+        return self._part(max(near, key=lambda one: self._worth(one.face)).face.x, self.width / 2, 2 * middle - self.width / 2)
+
+    # Where the frame stands
+
+    def _framed(self, first, last, part):
+        """The middle when it holds somebody who matters, the subject otherwise."""
+        left, right = self._limits(first, last, part)
+        middle = self.footage.width / 2
+        if (left, right) == (0, self.footage.width):
+            subject = person(part).face
+
+            def matters(face):
+                return self._worth(face) >= self.rules.enough * self._worth(subject) or face.height >= self.rules.close * subject.height
+
+            looked = [self.footage.faces[number] for number in self.footage.looked(first, last) if self.footage.faces[number]]
+            if np.mean([any(self._holds(middle, face) and matters(face) for face in seen) for seen in looked]) >= self.rules.held:
+                return _shot(first, last, 0.5)
+        low, high = left + self.width / 2, right - self.width / 2
+        place = np.array([face.x for _, face in part])
+        start = middle if low <= middle <= high and self._holds(middle, part[0][1]) else None
+        path = self._followed(part, start)
+        if path is None:
+            return _shot(first, last, self._part(np.median(place), low, high))
+        track = [[number, self._part(x, low, high)] for number, x in path]
+        if np.ptp([x for _, x in track]) < 0.01:
+            return _shot(first, last, track[0][1])
+        return {**_shot(first, last, track[0][1]), "track": track}
+
+    def _limits(self, first, last, part):
+        """Columns that the frame does not cross. A source that shows two pictures side by side has a wall in the middle."""
+        width = self.footage.width
+        if not self.footage.shows_two_pictures(first, last) or self.width > width / 2:
+            return 0, width
+        return (0, width / 2) if np.median([face.x for _, face in part]) < width / 2 else (width / 2, width)
+
+    def _part(self, x, low, high):
+        return round(float(min(max(x, low), high)) / self.footage.width, 5)
+
+    def _holds(self, center, face):
+        """Whether a frame shows the whole of a face. One wider than the frame only has to be centred."""
+        free = (self.width - face.width * (1 + 2 * self.rules.room)) / 2
+        return abs(face.x - center) <= max(free, self.width * 0.08)
+
+    def _followed(self, part, start):
+        """Positions that keep the person inside, without answering to each of their moves. None when the frame can stay still."""
         rules, fps = self.rules, self.footage.fps
-        place = np.mean([np.interp(looked, [number for number, _ in one.seen], [face.x for _, face in one.seen]) for one in chosen], axis=0)
-        if np.ptp(place) <= self.width * rules.still:
+        looked, place = [number for number, _ in part], [face.x for _, face in part]
+        if len(looked) < 4 or start is None and np.ptp(place) <= 2 * rules.drift * self.width:
             return None
-        free, numbers = self.width * rules.still / 2, np.arange(looked[0], looked[-1] + 1, max(1, round(fps / 8)))
+        free, numbers = self.width * rules.drift, np.arange(looked[0], looked[-1] + 1, max(1, round(fps / 8)))
         place = np.interp(numbers, looked, place)
-        path = [place[0]]
+        path = [place[0] if start is None else start]
         for x in place[1:]:
             path.append(min(max(path[-1], x - free), x + free))
         spread = max(0.1, rules.smooth * 8)
         around = np.arange(-int(3 * spread), int(3 * spread) + 1)
         weights = np.exp(-around * around / 2 / spread / spread)
         path = np.convolve(np.pad(path, len(around) // 2, "edge"), weights / weights.sum(), "valid")
-        return [[int(number), float(x) / self.footage.width] for number, x in _simple(numbers, path)]
+        near, points = 2.0, _simple(numbers, path)
+        while len(points) > POINTS:
+            near *= 1.5
+            points = _simple(numbers, path, near)
+        return [(int(number), float(x)) for number, x in points]
 
-    # Two people
+    # Who matters
 
-    def _two(self, first, last, chosen):
-        """The widest gap parts the picture. The largest person of each side is shown."""
-        gap = max(range(len(chosen) - 1), key=lambda index: chosen[index + 1].face.x - chosen[index].face.x)
-        sides = chosen[:gap + 1], chosen[gap + 1:]
-        return self._pair(first, last, *(max(side, key=lambda one: one.face.height) for side in sides))
-
-    def _pair(self, first, last, left, right):
-        limit = (left.face.x + left.face.width / 2 + right.face.x - right.face.width / 2) / 2
-        return self._areas(first, last, self._half(left, 0, limit), self._half(right, limit, self.footage.width))
-
-    def _half(self, one, left, right):
-        """Head and shoulders of a person, without crossing the limits given."""
-        face, tall = one.face, self.footage.height
-        height = min(tall, max(face.height * 3.4, tall * 0.5), (right - left) / 1.125)
-        width = height * 1.125
-        return min(max(face.x - width / 2, left), right - width), min(max(face.y - height * 0.42, 0), tall - height), width, height
-
-    def _areas(self, first, last, *halves):
-        top, bottom = ([int(value) // 2 * 2 for value in half] for half in halves)
-        return _shot(first, last, "areas", top=top, bottom=bottom)
-
-    # Long shots
-
-    def _long(self, first, last):
-        """Follow the best subject from the start to the end, and change only when somebody else is clearly better."""
-        footage = self.footage
-        parts, looked, seconds = self._subjects(first, last), footage.looked(first, last), (last - first) / footage.fps
-        parts = [part for part in parts if (part[-1][0] - part[0][0]) / footage.fps >= min(0.8, seconds * 0.4)
-                 and np.median([face.edge for _, face in part]) > 0.1]
-        if not parts or sum(map(len, parts)) < 0.35 * len(looked):
-            return None
-        limits = [first, *((before[-1][0] + after[0][0]) // 2 for before, after in zip(parts, parts[1:])), last]
-        return [self._one(left, right, [person(part)]) for part, left, right in zip(parts, limits, limits[1:])]
+    def _worth(self, face):
+        """Close to the camera, looking at it, whole, and speaking."""
+        size = min(face.height / self.footage.height / 0.2, 1.5)
+        return size * (0.3 if face.edge < 0.3 else 1) * ((self.rules.profile if face.eyes < 0.2 else 1) + self.rules.speaking * face.lips)
 
     def _subjects(self, first, last):
         """The best series of faces (Viterbi), parted each time it goes to somebody else."""
         footage, rules = self.footage, self.rules
-        looked, step = [number for number in footage.looked(first, last) if footage.faces[number]], footage.fps / 4
-        if len(looked) < 4:
+        every = footage.looked(first, last)
+        looked, step = [number for number in every if footage.faces[number]], footage.fps / 4
+        if len(looked) < max(1, 0.2 * len(every)):
             return []
-
-        def value(face):
-            return (min(face.height / footage.height / 0.2, 1.5) * (rules.profile if face.eyes < 0.2 else 1)
-                    * (0.3 if face.edge < 0.3 else 1))
 
         def same(before, after, elapsed):
             near = footage.width * 0.07 * max(1, min(4, elapsed / step))
             return abs(after.x - before.x) < near and 0.6 < after.height / before.height < 1.67
 
-        scores, origins = [value(face) for face in footage.faces[looked[0]]], []
+        scores, origins = [self._worth(face) for face in footage.faces[looked[0]]], []
         for before, number in zip(looked, looked[1:]):
             row, origin = [], []
             for face in footage.faces[number]:
                 costs = [score - (0 if same(other, face, number - before) else rules.changing)
                          for score, other in zip(scores, footage.faces[before])]
                 best = int(np.argmax(costs))
-                row.append(costs[best] + value(face) * (number - before) / step)
+                row.append(costs[best] + self._worth(face) * min(4, (number - before) / step))
                 origin.append(best)
             scores = row
             origins.append(origin)
@@ -212,23 +177,12 @@ class Framer:
                 parts[-1].append(after)
             else:
                 parts.append([after])
-        return parts
+        lasting = [part for part in parts if (part[-1][0] - part[0][0]) / footage.fps >= rules.shortest]
+        return lasting or [max(parts, key=len)]
 
 
-def _shot(first, last, frame, **settings):
-    return {"start": first, "end": last, "frame": frame, **settings}
-
-
-def _joined(shots):
-    """Two shots of the camera framed alike are one for the clip. Fewer shots render faster."""
-    kept = []
-    for shot in shots:
-        same = kept and {**kept[-1], "start": 0, "end": 0} == {**shot, "start": 0, "end": 0} and "track" not in shot
-        if same:
-            kept[-1]["end"] = shot["end"]
-        else:
-            kept.append(shot)
-    return kept
+def _shot(first, last, x):
+    return {"start": first, "end": last, "frame": "focus", "x": x}
 
 
 def _simple(numbers, path, near=2.0):
@@ -246,6 +200,6 @@ def _simple(numbers, path, near=2.0):
     return [(numbers[index], path[index]) for index in sorted(kept)]
 
 
-def choose(source, start, end, *, ratio=9 / 16, split=True):
+def choose(source, start, end, *, ratio=9 / 16):
     """Shots of a passage of the source, in seconds from its start."""
-    return Framer(Footage.read(source, start, end), ratio, split).shots()
+    return Framer(Footage.read(source, start, end), ratio).shots()

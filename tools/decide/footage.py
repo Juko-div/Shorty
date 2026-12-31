@@ -1,5 +1,6 @@
 """What a passage of the source shows, read once: its changes of camera, and the people in it."""
 import subprocess
+from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
@@ -24,6 +25,7 @@ class Face(NamedTuple):
     height: float
     eyes: float   # Distance between the eyes, in widths of the face. Small when the head is turned.
     edge: float   # Distance to the nearest side of the picture, in widths of the face.
+    lips: float = 0.0  # How much the mouth moves, from 0 to 1, among those seen at the same time.
 
 
 class Person(NamedTuple):
@@ -58,18 +60,22 @@ class Footage:
         tall, scale = round(WIDTH * height / width / 2) * 2, width / WIDTH
         detector = cv2.FaceDetectorYN.create(str(MODEL), "", (WIDTH, tall), SURE)
         changes, faces, divided, before, step = [], {}, {}, None, max(1, round(fps / LOOKS))
+        recent = deque(maxlen=max(2, round(fps / 12)))  # What the mouths are compared with, about 80 ms before.
         for number, picture in enumerate(_pictures(source, start, end - start, fps, tall)):
             small = cv2.resize(picture, (96, max(2, round(96 * tall / WIDTH))), interpolation=cv2.INTER_AREA).astype(np.float32)
             changes.append(0.0 if before is None else float(np.abs(small - before).mean()))
             before = small
             if number % step == 0 or changes[-1] > CUT:
                 found = detector.detect(picture)[1]
-                faces[number] = [_face(row, scale) for row in (() if found is None else found.tolist())
-                                 if row[0] > -4 and row[0] + row[2] < WIDTH + 4 and row[3] > 14]
+                rows = [row for row in (() if found is None else found.tolist())
+                        if row[0] > -4 and row[0] + row[2] < WIDTH + 4 and row[3] > 14]
+                still = not recent or changes[-1] > CUT
+                faces[number] = [_face(row, scale)._replace(lips=0.0 if still else _lips(recent[0], picture, row)) for row in rows]
                 divided[number] = _divided(picture)
+            recent.append(picture)
         if not changes:
             raise RuntimeError(f"Aucune image lisible entre {start:.2f} et {end:.2f} s : {source}")
-        return cls(width, height, fps, changes, faces, divided)
+        return cls(width, height, fps, changes, _speaking(faces, fps, width), divided)
 
     def looked(self, first, last):
         """Pictures of a shot where faces were searched."""
@@ -126,6 +132,34 @@ def _face(row, scale):
     x, y, width, height = row[:4]
     return Face((x + width / 2) * scale, (y + height / 2) * scale, width * scale, height * scale,
                 abs(row[6] - row[4]) / width, min(x, WIDTH - x - width) / width)
+
+
+def _lips(before, after, row):
+    """Move of the mouth, less the one of the eyes, which follows the whole head."""
+    height = row[3]
+
+    def moved(x, y):
+        half, tall = max(4, int(row[2] * 0.26)), max(3, int(height * 0.13))
+        left, top = max(0, int(x) - half), max(0, int(y) - tall)
+        one, two = (cv2.cvtColor(picture[top:top + 2 * tall, left:left + 2 * half], cv2.COLOR_BGR2GRAY).astype(np.float32)
+                    for picture in (before, after))
+        return float(np.abs(one - two).mean()) / (float(two.std()) + 8)
+
+    return max(0.0, moved((row[10] + row[12]) / 2, (row[11] + row[13]) / 2) - moved((row[4] + row[6]) / 2, (row[5] + row[7]) / 2))
+
+
+def _speaking(faces, fps, width, around=1.25, silent=0.04, plain=0.12):
+    """Give each face its share of the moves of the mouths seen around the same moment."""
+    result = {}
+    for number, seen in faces.items():
+        near = [other for other in faces if abs(other - number) <= around * fps]
+        means = []
+        for face in seen:
+            moves = [min(row, key=lambda one: abs(one.x - face.x)) for row in (faces[other] for other in near) if row]
+            means.append(float(np.mean([one.lips for one in moves if abs(one.x - face.x) < width * 0.07] or [0.0])))
+        most = max([*means, plain])
+        result[number] = [face._replace(lips=max(0.0, mean - silent) / (most - silent)) for face, mean in zip(seen, means)]
+    return result
 
 
 def _divided(picture):

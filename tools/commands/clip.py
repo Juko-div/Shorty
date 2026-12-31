@@ -133,7 +133,7 @@ class _Camera:
         from tools.ffmpeg import get_video_metadata
 
         size = get_video_metadata(self.montage.source)
-        return Camera(self.montage.source, (size["width"], size["height"]), self.choices["mode"], self.choices["duo_mode"])
+        return Camera(self.montage.source, (size["width"], size["height"]), self.choices["mode"])
 
     @property
     def size(self):
@@ -150,8 +150,50 @@ def _corrected(montage, choices, edits):
         wider, kept[0], warnings = widen(before, start, end, kept[0])
         return wider, warnings
 
-    result = correct(montage, edits, longer, _Camera(montage, choices))
+    result = correct(montage, _numbered(montage, edits), longer, _Camera(montage, choices))
     return replace(result, montage=complete(result.montage)), kept[0]
+
+
+def _numbered(montage, edits):
+    """Remplace le numéro d'un plan par ses instants. Les numéros sont ceux du clip donné, même après une autre correction."""
+    from tools.source_view import spans
+
+    if not isinstance(edits, list) or not any(isinstance(item, dict) and "shot" in item for item in edits):
+        return edits
+    limits, found = spans(montage), []
+    for item in edits:
+        if isinstance(item, dict) and item.get("action") == "reframe" and "shot" in item:
+            number = item["shot"]
+            if type(number) is not int or not 1 <= number <= len(limits) or "start" in item or "end" in item:
+                raise EngineError("invalid_edit", f"reframe : « shot » va de 1 à {len(limits)}, sans start ni end", allowed=[1, len(limits)])
+            start, end = limits[number - 1]
+            item = {**{key: value for key, value in item.items() if key != "shot"}, "start": start, "end": end}
+        found.append(item)
+    return found
+
+
+def board(clip):
+    """Une seule image pour tous les plans, le cadre dessiné sur la source, et l'essentiel du clip en quelques lignes."""
+    from tools import source_view
+
+    montage, _ = load_montage(clip)
+    path = DEFAULT_TEMP_DIR / "clip_boards" / f"{Path(clip).stem}_{uuid4().hex[:6]}.jpg"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    source_view.board(montage, path)
+    said, last = [], None
+    for word in montage.words:
+        if word["end"] < montage.start or word["start"] > montage.end:
+            continue
+        moment = max(0.0, word["start"] - montage.start)
+        if last is None or moment - last >= 2:  # Un repère de temps toutes les deux secondes suffit.
+            said.append(f"[{moment:.1f} {word['id']}]")
+            last = moment
+        said.append(word["text"])
+    title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
+    effects = ", ".join(name for name in named(montage) if not name.startswith("frame."))
+    return "\n".join((f"clip : {Path(clip).resolve()}", f"durée : {montage.duration:.1f} s, source {montage.start:.2f} à {montage.end:.2f}",
+                      f"titre : {title or 'aucun'}", f"effets : {effects or 'aucun'}", f"planche : {path.resolve()}",
+                      "texte : " + (" ".join(said) or "non écouté")))
 
 
 def _notes(result, more=()):
@@ -275,8 +317,10 @@ def _asked(args):
 
 
 def _passage(text):
-    """« 6-9 move=0.1 zoom=1.3 », ou « w12-w20 frame=split x=0.3 second_x=0.7 »."""
+    """« #7 x=0.66 » pour un plan de la planche, « 6-9 move=0.1 zoom=1.3 », ou « w12-w20 frame=split x=0.3 second_x=0.7 »."""
     first, *settings = text.split()
+    if first.startswith("#"):
+        return {"action": "reframe", "shot": _value(first[1:]), **_settings(settings)}
     start, dash, end = first.partition("-")
     if not dash:
         raise EngineError("invalid_edit", "--reframe attend un passage puis des réglages, comme « 6-9 move=0.1 » ou « w12-w20 frame=wide »")
@@ -284,10 +328,11 @@ def _passage(text):
     for name, value in (("start", start), ("end", end)):
         if value:
             edit[name] = {"word": value} if value.startswith("w") else _value(value)
-    for item in settings:
-        name, value = _pair(item, "--reframe", "zoom=1.3")
-        edit[name] = _value(value)
-    return edit
+    return {**edit, **_settings(settings)}
+
+
+def _settings(items):
+    return {name: _value(value) for name, value in (_pair(item, "--reframe", "zoom=1.3") for item in items)}
 
 
 def _value(text):
@@ -322,6 +367,15 @@ def cmd_clip(args):
         start, duration = args.excerpt or (None, None)
         return preview(args.clip, edits, start, duration, args.at, args.source or None)
 
+    if args.action == "board":
+        failed = False
+        for clip in args.clip:
+            data, wrong = answer(board, clip)
+            print(json.dumps(data, ensure_ascii=False) if wrong else data)
+            failed |= wrong
+        if failed:
+            sys.exit(2)
+        return
     data, failed = answer(run)
     print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "show" else 2))
     if failed:
@@ -337,6 +391,8 @@ def add_parser(subparsers):
     actions = parser.add_subparsers(dest="action", required=True)
     shown = actions.add_parser("show", help="Montage du clip en JSON : mots avec leur identifiant, effets et réglages.")
     shown.add_argument("clip", help="Fichier MP4 du clip")
+    sheet = actions.add_parser("board", help="Une image par clip, avec tous ses plans et le cadre dessiné, et son texte. Pour relire beaucoup de clips.")
+    sheet.add_argument("clip", nargs="+", help="Fichiers MP4 des clips")
     lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
                                                for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
@@ -355,7 +411,7 @@ def add_parser(subparsers):
         child.add_argument("--add", action="append", default=[], metavar="JSON", help="Ajoute un effet")
         child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
         child.add_argument("--reframe", action="append", default=[], metavar="'PASSAGE REGLAGES'",
-                           help="Recadre un passage, en secondes du clip ou par des mots : '6-9 move=0.1 zoom=1.3', 'w12-w20 frame=wide', '6-9 frame=auto'")
+                           help="Recadre un passage, par le numéro d'un plan, en secondes ou par des mots : '#7 x=0.66', '6-9 move=0.1 zoom=1.3', 'w12-w20 frame=wide', '6-9 frame=auto'")
         child.add_argument("--start", type=float, help="Nouveau début, en secondes de la vidéo source")
         child.add_argument("--end", type=float, help="Nouvelle fin, en secondes de la vidéo source")
         child.add_argument("--edits", help="Fichier JSON, ou texte JSON, avec une liste de corrections")

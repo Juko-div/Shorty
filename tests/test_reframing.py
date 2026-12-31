@@ -124,7 +124,20 @@ class CommandLine(Refusing):
         self.assertEqual(_passage("w12-w20 frame=split x=0.3 second_x=0.7 shape=4:3"),
                          dict(action="reframe", start={"word": "w12"}, end={"word": "w20"}, frame="split", x=0.3, second_x=0.7, shape="4:3"))
         self.assertEqual(_passage("-3 frame=wide"), dict(action="reframe", end=3, frame="wide"))
+        self.assertEqual(_passage("#7 x=0.66"), dict(action="reframe", shot=7, x=0.66))
         self.refused("invalid_edit", _passage, "6 zoom=2")
+
+    def test_a_number_is_the_one_of_the_clip_given(self):
+        from tools.commands.clip import _numbered
+
+        asked = [edit("reframe", shot=1, frame="wide"), edit("set-word", word="w0", text="New"), edit("reframe", shot=3, x=0.4)]
+        self.assertEqual(_numbered(shots(), asked), [edit("reframe", start=0.0, end=2.0, frame="wide"), asked[1], edit("reframe", start=4.0, end=6.0, x=0.4)])
+        found = correct(shots(), _numbered(shots(), asked), camera=Camera()).montage.nodes[0].shots
+        self.assertEqual([(shot["start"], shot["end"], shot.get("x")) for shot in found], [(0, 2, None), (2, 4, 0.6), (4, 6, 0.4)])
+        for shot in (0, 4, "2", True):
+            self.refused("invalid_edit", _numbered, shots(), [edit("reframe", shot=shot, x=0.5)])
+        self.refused("invalid_edit", _numbered, shots(), [edit("reframe", shot=1, start=0, x=0.5)])
+        self.assertIsNone(_numbered(shots(), None))
 
 
 FOUND = [dict(start=0.0, end=2.0, frame="focus", x=0.4), dict(start=2.0, end=4.0, frame="wide")]
@@ -137,13 +150,14 @@ class WhoFrames(unittest.TestCase):
         return nodes, strategy, asked
 
     def test_each_format_has_its_own_rules(self):
-        for mode, ratio, split, shape in (("full", 9 / 16, True, None), ("smart", 1, True, "1:1"), ("card", 1, True, None)):
-            nodes, strategy, asked = self.framed(mode, duo_mode="split")
+        for mode, ratio, shape in (("full", 9 / 16, None), ("smart", 1, "1:1"), ("card", 1, None)):
+            nodes, strategy, asked = self.framed(mode, duo_mode="speaker")
             with self.subTest(mode=mode):
-                self.assertEqual((strategy, asked.call_args.kwargs), ("people", dict(ratio=ratio, split=split)))
+                self.assertEqual((strategy, asked.call_args.kwargs), ("people", dict(ratio=ratio)))
                 self.assertEqual(nodes[0].shots[0].get("shape"), shape)
                 self.assertEqual([node.type for node in nodes[1:]], ["frame.card"] if mode == "card" else [])
-        self.assertFalse(self.framed("full", duo_mode="speaker")[2].call_args.kwargs["split"])
+        with patch.object(framing, "_full", return_value=("former", "split_adaptive")):  # Only when it is asked for.
+            self.assertEqual(self.framed("full", duo_mode="split")[:2], (["former"], "split_adaptive"))
 
     def test_the_last_shot_stops_with_the_clip(self):
         with patch.dict(FOUND[1], end=4.06):  # The last picture of the source goes past the cut.
@@ -169,6 +183,29 @@ class WhoFrames(unittest.TestCase):
                     self.assertTrue(before.called)
 
 
+    def test_a_campaign_can_ask_for_the_new_framing(self):
+        from tools.campaign import FRAMING_FOCUS_CHOICES
+        from tools.edit_plan import validate_edit_plan
+        from tools.podcast import prepare_podcast
+
+        self.assertIn("people", FRAMING_FOCUS_CHOICES)
+        meta = dict(width=1920, height=1080, duration=60)
+        with (patch("tools.decide.framer.choose", side_effect=lambda *args, **kwargs: [dict(FOUND[0]), dict(start=2.0, end=4.05, frame="focus", x=0.5)]) as asked,
+              patch("tools.podcast.plan_podcast") as before):
+            for mode, ratio in (("full", 9 / 16), ("card", 1)):
+                start, end, plan = prepare_podcast("x.mp4", 10, 14, {}, meta, align=False, framing_focus="people", mode=mode)
+                self.assertEqual(asked.call_args.kwargs["ratio"], ratio)
+        self.assertFalse(before.called)
+        self.assertEqual([shot["x"] for shot in validate_edit_plan(plan, start, end)["intervals"]], [0.4, 0.5])
+
+    def test_an_author_can_close_in(self):
+        from tools.edit_plan import validate_edit_plan
+
+        plan = dict(schema_version="shorty.edit/v1", timebase="clip_relative", source_start=0,
+                    intervals=[dict(start=0, end=2, frame="focus", x=0.4, y=0.3, zoom=1.5, shape="1:1")])
+        self.assertEqual(validate_edit_plan(plan, 0, 2)["intervals"][0], dict(start=0, end=2, frame="focus", x=0.4, y=0.3, zoom=1.5, shape="1:1"))
+
+
 class Lengthened(unittest.TestCase):
     def widen(self, frame, **options):
         clip = Montage("s.mp4", 10.0, 6.0, (frame,), known=(10.0, 16.0))
@@ -190,6 +227,13 @@ class Lengthened(unittest.TestCase):
 
 
 class SourceView(unittest.TestCase):
+    def test_the_board_shows_every_shot_and_parts_the_long_ones(self):
+        from tools.source_view import _spans
+
+        frame = SimpleNamespace(shots=[dict(start=0, end=1.5), dict(start=1.5, end=10)])
+        self.assertEqual(_spans(frame, 10), [(0, 1.5), (1.5, 5.75), (5.75, 10)])
+        self.assertEqual(_spans(SimpleNamespace(), 3), [(0, 3)])
+
     def test_the_frame_is_drawn_on_the_source(self):
         import subprocess
         import tempfile

@@ -1,7 +1,7 @@
 {
  "smart_center": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -26,7 +26,7 @@
  },
  "smart_one_shot": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -51,7 +51,7 @@
  },
  "smart_two_shots": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -79,7 +79,7 @@
  },
  "smart_podcast_near": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -104,7 +104,7 @@
  },
  "smart_podcast_far": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -129,7 +129,7 @@
  },
  "smart_far": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -154,7 +154,7 @@
  },
  "smart_single": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -179,7 +179,7 @@
  },
  "full_center": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -204,7 +204,7 @@
  },
  "full_speaker": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -229,7 +229,7 @@
  },
  "full_one_shot": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -254,7 +254,7 @@
  },
  "full_two_shots": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -282,23 +282,18 @@
  },
  "full_hybrid": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=3[for_solo][for_top][for_bottom]",
+    "[for_solo]crop=202:360:x='if(lt(t,2.0),60,if(lt(t,4.0),60,300))':y=0,scale=1080:1920:flags=bicubic[solo]",
+    "[for_top]crop=282:251:19:39,scale=1080:960:flags=bicubic[top]",
+    "[for_bottom]crop=282:251:329:59,scale=1080:960:flags=bicubic[bottom]",
+    "[top][bottom]vstack=inputs=2[duo]",
+    "[solo][duo]overlay=0:0:enable='between(t,2.000,4.000)'[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -315,18 +310,15 @@
  },
  "full_hybrid_duo": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
-    "[trimmed]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[v_pts]crop=282:251:19:39,scale=1080:960:flags=bicubic[top]",
+    "[v_pts]crop=282:251:329:59,scale=1080:960:flags=bicubic[bottom]",
+    "[top][bottom]vstack=inputs=2[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -343,24 +335,15 @@
  },
  "full_hybrid_two_duos": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=2[shot_source][shot_source_2]",
-    "[shot_source]trim=start=0.000000:end=3.000000[trimmed]",
-    "[trimmed]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=3.000000:end=6.000000[trimmed_2]",
-    "[trimmed_2]split[first_2][second_2]",
-    "[first_2]crop=224:200:10:10,scale=1080:960[above_2]",
-    "[second_2]crop=224:200:240:20,scale=1080:960[below_2]",
-    "[above_2][below_2]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot][shot_2]concat=n=2:v=1:a=0[framed]",
+    "[v_pts]crop=282:251:x='if(lt(t,3.0),19,59)':y='if(lt(t,3.0),39,39)',scale=1080:960:flags=bicubic[top]",
+    "[v_pts]crop=282:251:x='if(lt(t,3.0),329,329)':y='if(lt(t,3.0),59,59)',scale=1080:960:flags=bicubic[bottom]",
+    "[top][bottom]vstack=inputs=2[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -377,18 +360,13 @@
  },
  "full_hybrid_solo": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=2[shot_source][shot_source_2]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=4.000000:end=6.000000[trimmed_2]",
-    "[trimmed_2]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot][shot_2]concat=n=2:v=1:a=0[framed]",
+    "[v_pts]crop=202:360:x='if(lt(t,2.0),60,300)':y=0,scale=1080:1920:flags=bicubic[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -405,15 +383,13 @@
  },
  "full_hybrid_one_solo": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
-    "[trimmed]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[v_pts]crop=202:360:60:0,scale=1080:1920:flags=bicubic[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -430,15 +406,14 @@
  },
  "full_hybrid_nothing": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360",
+   "plans : <inputs>/source.mp4, 1.0, 7.0, 640, 360, mode=full"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
-    "[trimmed]crop=202:360:x='90':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[v_pts]crop=202:360:90:0,scale=1080:1920:flags=bicubic[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -503,7 +478,7 @@
  },
  "card": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -533,7 +508,7 @@
  },
  "card_one_shot": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -563,7 +538,7 @@
  },
  "card_title_two_shots": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -802,7 +777,7 @@
  },
  "narrow": {
   "decisions": [
-   "cadreur : <inputs>/narrow.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/narrow.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -827,23 +802,18 @@
  },
  "narrow_hybrid": {
   "decisions": [
-   "cadreur : <inputs>/narrow.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/narrow.mp4, 1.0, 7.0, 480, 640"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/narrow.mp4 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:640:x='12':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:640:x='12':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=3[for_solo][for_top][for_bottom]",
+    "[for_solo]crop=360:640:x='if(lt(t,2.0),60,if(lt(t,4.0),60,300))':y=0,scale=1080:1920:flags=bicubic[solo]",
+    "[for_top]crop=480:426:0:0,scale=1080:960:flags=bicubic[top]",
+    "[for_bottom]crop=480:426:0:0,scale=1080:960:flags=bicubic[bottom]",
+    "[top][bottom]vstack=inputs=2[duo]",
+    "[solo][duo]overlay=0:0:enable='between(t,2.000,4.000)'[framed]",
     "[framed]ass='<ass c08614b7ca62c217>':fontsdir='<shorty>/assets/fonts'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -860,7 +830,7 @@
  },
  "unknown_mode": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -986,7 +956,7 @@
  },
  "shots_card_auto": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -1037,7 +1007,7 @@
  },
  "shots_broll": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1232,7 +1202,7 @@
  },
  "focus_speaker": {
   "decisions": [
-   "podcast : <inputs>/source.mp4, 1.0, 7.0, {'language': 'en', 'duration': 8.0, 'segments': [{'start': 1.1, 'end': 6.5, 'text': 'Honestly this fucking idea. It made $5000 in one shit week, then 50k more.', 'words': [{'word': 'Honestly', 'start': 1.1, 'end': 1.5}, {'word': 'this', 'start': 1.55, 'end': 1.75}, {'word': 'fucking', 'start': 1.8, 'end': 2.15}, {'word': 'idea.', 'start': 2.2, 'end': 2.6}, {'word': 'It', 'start': 2.75, 'end': 2.9}, {'word': 'made', 'start': 2.95, 'end': 3.2}, {'word': '$5000', 'start': 3.3, 'end': 3.9}, {'word': 'in', 'start': 4.0, 'end': 4.1}, {'word': 'one', 'start': 4.15, 'end': 4.35}, {'word': 'shit', 'start': 4.4, 'end': 4.7}, {'word': 'week,', 'start': 4.75, 'end': 5.1}, {'word': 'then', 'start': 5.3, 'end': 5.5}, {'word': '50k', 'start': 5.6, 'end': 6.0}, {'word': 'more.', 'start': 6.1, 'end': 6.5}]}]}, {'duration': 1.2, 'width': 640, 'height': 360, 'fps': 25.0, 'rotation': 0, 'aspect_ratio': 1.778, 'has_audio': True}, align=False, captions=True, duo_mode=speaker, framing_focus=speaker, preserve_illustrations=False"
+   "podcast : <inputs>/source.mp4, 1.0, 7.0, {'language': 'en', 'duration': 8.0, 'segments': [{'start': 1.1, 'end': 6.5, 'text': 'Honestly this fucking idea. It made $5000 in one shit week, then 50k more.', 'words': [{'word': 'Honestly', 'start': 1.1, 'end': 1.5}, {'word': 'this', 'start': 1.55, 'end': 1.75}, {'word': 'fucking', 'start': 1.8, 'end': 2.15}, {'word': 'idea.', 'start': 2.2, 'end': 2.6}, {'word': 'It', 'start': 2.75, 'end': 2.9}, {'word': 'made', 'start': 2.95, 'end': 3.2}, {'word': '$5000', 'start': 3.3, 'end': 3.9}, {'word': 'in', 'start': 4.0, 'end': 4.1}, {'word': 'one', 'start': 4.15, 'end': 4.35}, {'word': 'shit', 'start': 4.4, 'end': 4.7}, {'word': 'week,', 'start': 4.75, 'end': 5.1}, {'word': 'then', 'start': 5.3, 'end': 5.5}, {'word': '50k', 'start': 5.6, 'end': 6.0}, {'word': 'more.', 'start': 6.1, 'end': 6.5}]}]}, {'duration': 1.2, 'width': 640, 'height': 360, 'fps': 25.0, 'rotation': 0, 'aspect_ratio': 1.778, 'has_audio': True}, align=False, captions=True, duo_mode=speaker, framing_focus=speaker, mode=full, preserve_illustrations=False"
   ],
   "commands": [
    [
@@ -1257,7 +1227,7 @@
  },
  "focus_scene": {
   "decisions": [
-   "podcast : <inputs>/source.mp4, 1.0, 7.0, {}, {'duration': 1.2, 'width': 640, 'height': 360, 'fps': 25.0, 'rotation': 0, 'aspect_ratio': 1.778, 'has_audio': True}, align=False, captions=True, duo_mode=split, framing_focus=scene, preserve_illustrations=True"
+   "podcast : <inputs>/source.mp4, 1.0, 7.0, {}, {'duration': 1.2, 'width': 640, 'height': 360, 'fps': 25.0, 'rotation': 0, 'aspect_ratio': 1.778, 'has_audio': True}, align=False, captions=True, duo_mode=split, framing_focus=scene, mode=full, preserve_illustrations=True"
   ],
   "commands": [
    [
@@ -1290,7 +1260,7 @@
  },
  "colour": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1316,7 +1286,7 @@
  },
  "sharpen_amount": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1342,7 +1312,7 @@
  },
  "title_details": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1368,7 +1338,7 @@
  },
  "title_advercase": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1394,7 +1364,7 @@
  },
  "title_disabled": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1419,7 +1389,7 @@
  },
  "title_blank": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1444,7 +1414,7 @@
  },
  "logo_top_right": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1474,7 +1444,7 @@
  },
  "logo_bottom_right": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1501,7 +1471,7 @@
  },
  "logo_top_left": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1528,7 +1498,7 @@
  },
  "logo_unknown": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1555,7 +1525,7 @@
  },
  "logo_absent": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1580,7 +1550,7 @@
  },
  "end_card_center": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1607,7 +1577,7 @@
  },
  "end_card_top": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1634,7 +1604,7 @@
  },
  "end_card_file": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1661,7 +1631,7 @@
  },
  "pixel": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1691,7 +1661,7 @@
  },
  "pixel_silent": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1716,7 +1686,7 @@
  },
  "flash": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1759,7 +1729,7 @@
  },
  "flash_shots": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1851,7 +1821,7 @@
  },
  "flash_refused": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -1889,7 +1859,7 @@
  },
  "flash_broken": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2468,7 +2438,7 @@
  },
  "editorial": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2503,7 +2473,7 @@
  },
  "editorial_podcast": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.7, 2.7, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.7, 2.7, ratio=1"
   ],
   "commands": [
    [
@@ -2553,7 +2523,7 @@
  "editorial_excluded": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2589,7 +2559,7 @@
  },
  "editorial_plan": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2625,7 +2595,7 @@
  },
  "editorial_plan_kept": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2658,7 +2628,7 @@
  },
  "spatial": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2692,7 +2662,7 @@
  },
  "spatial_plan": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2725,7 +2695,7 @@
  },
  "kinetic": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2761,7 +2731,7 @@
  },
  "kinetic_plan": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 2.2, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 2.2, ratio=1"
   ],
   "commands": [
    [
@@ -2803,7 +2773,7 @@
  "kinetic_excluded": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2836,7 +2806,7 @@
  },
  "motion": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -2871,7 +2841,7 @@
  "motion_card": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=1"
   ],
   "commands": [
    [
@@ -2945,7 +2915,7 @@
  },
  "drawn_no_words": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [],
   "result": "ValueError : Les sous-titres avancés nécessitent une transcription.",
@@ -3063,7 +3033,7 @@
  },
  "kept_base": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3282,7 +3252,7 @@
  },
  "encoder_refused_kinetic": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3327,7 +3297,7 @@
  },
  "encoder_refused_editorial": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3382,7 +3352,7 @@
  },
  "encoder_refused_motion": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3421,7 +3391,7 @@
  },
  "encoding_fails_kinetic": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3452,7 +3422,7 @@
  },
  "encoding_fails_motion": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3479,7 +3449,7 @@
  },
  "encoding_fails": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3502,7 +3472,7 @@
  },
  "encoding_writes_nothing": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3524,7 +3494,7 @@
  },
  "whole_editorial": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.8, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.8, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3561,7 +3531,7 @@
  },
  "whole_kinetic": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 1.8, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.8, ratio=0.5625"
   ],
   "commands": [
    [
@@ -3701,23 +3671,18 @@
  },
  "mixed_02": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <inputs>/logo.png -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:112:10:54,scale=1000:500[above]",
-    "[second]crop=224:112:240:64,scale=1000:500[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=2[shot_source][shot_source_2]",
+    "[shot_source]trim=start=0.000000:end=2.500000[trimmed]",
+    "[trimmed]crop=360:360:x='0':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.500000:end=6.000000[trimmed_2]",
+    "[trimmed_2]crop=360:360:x='if(lt(t,2.5),120,if(lt(t,6.0),(120+(60)*(t-2.500)/3.500),180))':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot][shot_2]concat=n=2:v=1:a=0[framed]",
     "[framed]crop=1000:1000:0:0,scale=1000:1000:flags=bicubic[square]",
     "movie='<shorty>/temp/rounded_mask_1000x1000_r56.png'[corners]",
     "[square][corners]alphamerge[card]",
@@ -3741,7 +3706,7 @@
  "mixed_03": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -3774,7 +3739,7 @@
  },
  "mixed_04": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -3902,7 +3867,7 @@
  },
  "mixed_07": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4010,7 +3975,7 @@
  },
  "mixed_10": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4107,7 +4072,7 @@
  },
  "mixed_13": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -4140,23 +4105,18 @@
  "mixed_14": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "duo : <inputs>/source.mp4, 1.0, 7.0, 640, 360"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=3[for_solo][for_top][for_bottom]",
+    "[for_solo]crop=202:360:x='if(lt(t,2.0),60,if(lt(t,4.0),60,300))':y=0,scale=1080:1920:flags=bicubic[solo]",
+    "[for_top]crop=282:251:19:39,scale=1080:960:flags=bicubic[top]",
+    "[for_bottom]crop=282:251:329:59,scale=1080:960:flags=bicubic[bottom]",
+    "[top][bottom]vstack=inputs=2[duo]",
+    "[solo][duo]overlay=0:0:enable='between(t,2.000,4.000)'[framed]",
     "[framed]exposure=-0.20,hue=s=0.5[graded]",
     "[graded]pixelize=w=96:h=96:enable='gte(t,0.00)*lt(t,0.11)',pixelize=w=72:h=72:enable='gte(t,0.11)*lt(t,0.21)',pixelize=w=52:h=52:enable='gte(t,0.21)*lt(t,0.30)',pixelize=w=36:h=36:enable='gte(t,0.30)*lt(t,0.39)',pixelize=w=24:h=24:enable='gte(t,0.39)*lt(t,0.47)',pixelize=w=16:h=16:enable='gte(t,0.47)*lt(t,0.54)',pixelize=w=10:h=10:enable='gte(t,0.54)*lt(t,0.61)',pixelize=w=6:h=6:enable='gte(t,0.61)*lt(t,0.67)',pixelize=w=4:h=4:enable='gte(t,0.67)*lt(t,0.72)'[opened]",
     "[opened][1:v]overlay=0:0:shortest=1[with_title]",
@@ -4184,7 +4144,7 @@
  },
  "mixed_15": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4408,7 +4368,7 @@
  },
  "mixed_21": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4445,7 +4405,7 @@
  "mixed_22": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4650,7 +4610,7 @@
  "mixed_27": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4839,23 +4799,15 @@
  },
  "mixed_32": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png f57ec35ba835d8e8> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:360:x='76':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:360:x='76':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=360:360:x='140':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
     "[framed]unsharp=5:5:0.80:5:5:0.0[graded]",
     "[graded][1:v]overlay=0:0:shortest=1[with_title]",
     "[with_title]ass='<ass af4926775ced7383>':fontsdir='<shorty>/assets/fonts'[with_captions]",
@@ -4878,7 +4830,7 @@
  },
  "mixed_33": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -4916,7 +4868,7 @@
  },
  "mixed_34": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625"
   ],
   "commands": [
    [
@@ -5202,7 +5154,7 @@
  },
  "mixed_43": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -5354,23 +5306,18 @@
  "mixed_47": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png c43b0668c96e74ab> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:112:10:54,scale=1000:500[above]",
-    "[second]crop=224:112:240:64,scale=1000:500[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=2[shot_source][shot_source_2]",
+    "[shot_source]trim=start=0.000000:end=2.500000[trimmed]",
+    "[trimmed]crop=360:360:x='0':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.500000:end=6.000000[trimmed_2]",
+    "[trimmed_2]crop=360:360:x='if(lt(t,2.5),120,if(lt(t,6.0),(120+(60)*(t-2.500)/3.500),180))':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot][shot_2]concat=n=2:v=1:a=0[framed]",
     "[framed]crop=1000:1000:0:0,scale=1000:1000:flags=bicubic[square]",
     "movie='<shorty>/temp/rounded_mask_1000x1000_r56.png'[corners]",
     "[square][corners]alphamerge[card]",
@@ -5434,7 +5381,7 @@
  },
  "mixed_49": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -5554,23 +5501,18 @@
  "mixed_53": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:112:10:54,scale=1000:500[above]",
-    "[second]crop=224:112:240:64,scale=1000:500[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:360:x='76':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]split=2[shot_source][shot_source_2]",
+    "[shot_source]trim=start=0.000000:end=2.500000[trimmed]",
+    "[trimmed]crop=360:360:x='0':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.500000:end=6.000000[trimmed_2]",
+    "[trimmed_2]crop=360:360:x='if(lt(t,2.5),120,if(lt(t,6.0),(120+(60)*(t-2.500)/3.500),180))':y=(ih-oh)/2,scale=1000:1000,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot][shot_2]concat=n=2:v=1:a=0[framed]",
     "[framed]crop=1000:1000:0:0,scale=1000:1000:flags=bicubic[square]",
     "movie='<shorty>/temp/rounded_mask_1000x1000_r56.png'[corners]",
     "[square][corners]alphamerge[card]",
@@ -5603,7 +5545,7 @@
  },
  "mixed_54": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
@@ -5785,23 +5727,15 @@
  },
  "mixed_59": {
   "decisions": [
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1"
   ],
   "commands": [
    [
     "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
-    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
-    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
-    "[trimmed]crop=360:360:x='76':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
-    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
-    "[trimmed_2]split[first][second]",
-    "[first]crop=224:200:10:10,scale=1080:960[above]",
-    "[second]crop=224:200:240:20,scale=1080:960[below]",
-    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
-    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
-    "[trimmed_3]crop=360:360:x='76':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
-    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=360:360:x='140':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
     "[framed]unsharp=5:5:0.80:5:5:0.0[graded]",
     "[1:v]scale=200:-1[logo]",
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",

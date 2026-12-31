@@ -251,8 +251,8 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
     from tools.podcast import plan_podcast
 
     old, origin = montage.nodes[0], _origin(montage)
-    if choices.get("framer") == "people":
-        found = framing.Camera(montage.source, (width, height), choices["mode"], choices["duo_mode"]).choose(*looked)
+    if "people" in (choices.get("framer"), choices.get("framing_focus")):
+        found = framing.Camera(montage.source, (width, height), choices["mode"]).choose(*looked)
     elif choices.get("framing_focus") == "scene" or width / height <= 0.65:
         if old.base and choices.get("framing_focus") != "scene":  # A vertical source is already shown whole.
             return montage

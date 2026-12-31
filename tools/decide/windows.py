@@ -43,7 +43,7 @@ def _speakers(source, start, end, width, height, several, ratio, former):
         single = reframer.detect_speaker_positions(source, start, end)[0]
         return [(0.0, end - start, ((width / 2 if single is None else single, None),))]
     found = []
-    for shot in framer.choose(source, start, end, ratio=ratio, split=False) if width / height > 0.65 else ():
+    for shot in framer.choose(source, start, end, ratio=ratio) if width / height > 0.65 else ():
         track = shot.get("track") or [[shot["start"], shot.get("x", 0.5)]]
         steps = [(shot["start"], track[0][0], track[0][1], track[0][1]), *((a[0], b[0], a[1], b[1]) for a, b in zip(track, track[1:])),
                  (track[-1][0], shot["end"], track[-1][1], track[-1][1])]

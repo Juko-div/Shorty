@@ -73,6 +73,8 @@ def _clip_tool(description, required, optional):
 def _field_type(action, name):
     if action == "reframe":
         name = name.rstrip("*")
+        if name == "shot":
+            return {"type": "integer"}
         if name in ("start", "end"):
             return {"type": ["number", "object"]}
         if name in ("top", "bottom"):
