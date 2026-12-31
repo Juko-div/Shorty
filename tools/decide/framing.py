@@ -1,5 +1,8 @@
 """Which part of the source is shown. Detectors run here, never during rendering."""
+from typing import NamedTuple
+
 from tools import reframer
+from tools.decide import framer
 from tools.edit_plan import CARD_MODES, CARD_TITLE_MODES
 from tools.engine.capabilities import node
 from tools.engine.windows import WINDOWS
@@ -12,6 +15,57 @@ SQUARE_MODES = {"square", "1:1", "square_blur"} | BARS_MODES
 # Decided without looking at the source: these stay right wherever the cut goes.
 FIXED = {"native_vertical_passthrough", "stream_split", "split_forced", "blur_background", "1:1_black_bars",
          "1:1_blur_background"}
+
+
+class Format(NamedTuple):
+    """What the framer needs to know of a mode: the shape where people stand, and the picture given to « frame.shots »."""
+    ratio: float
+    size: tuple = (1080, 1920)
+    shape: str = "full"
+
+
+SQUARE, CARD = Format(1, shape="1:1"), Format(1, size=(1000, 1000))
+OTHERS = {"split", "stream_split", "blur", "fit"} | SQUARE_MODES | set(WINDOWS)
+
+
+def format_of(mode):
+    """Format of a mode where Shorty chooses who is shown, or None."""
+    mode = mode.lower()
+    if mode in OTHERS:
+        return None
+    return Format(9 / 16) if mode == "full" else CARD if mode in CARD_MODES else SQUARE
+
+
+class Camera:
+    """Looks at the source for a clip: the shots that Shorty chooses, for all of it or for one passage."""
+
+    def __init__(self, source, size, mode, duo_mode="split"):
+        self.source, self.size = source, tuple(size)
+        self.format, self.split = format_of(mode) or Format(9 / 16), duo_mode != "speaker"
+
+    def choose(self, start, end):
+        """Shots from `start`, in seconds of the source. Their times count from there."""
+        if self.size[0] / self.size[1] <= 0.65:  # Already tall: shown whole.
+            return [{"start": 0.0, "end": end - start, "frame": "wide"}]
+        shots = framer.choose(self.source, start, end, ratio=self.format.ratio, split=self.split)
+        if self.format.shape != "full":
+            shots = [{**shot, "shape": self.format.shape} if shot["frame"] == "focus" else shot for shot in shots]
+        return shots
+
+    def frame(self, start, end, fps=None):
+        """The framing of a whole clip. Its shots follow each other up to the end."""
+        shots = self.choose(start, end)
+        shots[-1]["end"] = max(end - start, shots[-1]["end"])
+        return node("frame.shots", shots=shots, source_size=self.size, size=self.format.size, fps=fps or 30)
+
+
+def automatic(source, start, end, width, height, *, mode, fps=None, former=False, **options):
+    """Effects that frame a clip, and the name of what was decided. `former`: as it was before, for campaigns."""
+    if former or format_of(mode) is None or width / max(1, height) <= 0.65:
+        frame, strategy = choose(source, start, end, width, height, mode=mode, former=former, **options)
+        return [frame], strategy
+    frame = Camera(source, (width, height), mode, options.get("duo_mode", "split")).frame(start, end, fps)
+    return [frame, *([card(1000, 0, 0, mode, fps)] if format_of(mode) is CARD else [])], "people"
 
 
 def _centered(size, center, limit):
@@ -39,11 +93,11 @@ def _duo_size(width, height):
     return crop_w, crop_h
 
 
-def choose(source, start, end, width, height, *, mode, is_podcast=False, duo_mode="split", square_bg="blur"):
+def choose(source, start, end, width, height, *, mode, is_podcast=False, duo_mode="split", square_bg="blur", former=False):
     """Look at the source when the mode needs it. Return the framing and the name of what was decided."""
     mode = mode.lower()
     if mode in WINDOWS:
-        return windows.choose(mode, source, start, end, width, height)
+        return windows.choose(mode, source, start, end, width, height, former)
     if width / max(1, height) <= 0.65 and mode in ("smart", "1:1", "full", "passthrough", "native"):
         return node("frame.vertical", ready=(width, height) == (1080, 1920)), "native_vertical_passthrough"
     if mode == "stream_split":
@@ -183,8 +237,8 @@ def planned(edit_plan, source, start, end, width, height, fps, *, mode, has_titl
     size = (1000, 1000) if in_card else (1080, 1920)
     strategy, base = "director_edit_plan", node("frame.fit", size=size)
     if len(shots) < len(edit_plan["intervals"]):
-        automatic, strategy = choose(source, start, end, width, height, mode=mode, **options)
-        base = base if in_card else automatic
+        found, strategy = automatic(source, start, end, width, height, mode=mode, fps=rate, **options)
+        base = base if in_card else found[0]
     elif campaign and all(item["frame"] != "broll" for item in shots):
         base = None  # The shots cover the clip and can simply follow each other.
     nodes = [base]

@@ -6,6 +6,7 @@ from numbers import Real
 from .capabilities import freeze, moments_of, node, place, read, thaw, words_of
 from .errors import EngineError
 from .montage import Montage
+from .reframing import reframe
 from .settings import Prepared, finite, shown
 
 # Fields of each correction. A star marks those that can be left out.
@@ -17,6 +18,17 @@ ACTIONS = {
                    "Change settings of an effect. The others stay."),
     "add-effect": ({"effect": "Object with a type and its settings, as listed by the effects catalogue."},
                    "Add an effect at its usual place in the order."),
+    "reframe": ({"start*": "Seconds of the clip, or {\"word\": \"w12\"}. The start of the clip when absent.",
+                 "end*": "Seconds of the clip, or a word. The end of the clip when absent.",
+                 "frame*": "focus (one person), split (two people), areas (two parts of the source), wide (everything), or auto "
+                           "(what Shorty would choose). Absent: the framing already there, moved or closed in.",
+                 "x*": "Centre in the source, from 0 (left) to 1 (right). See it with preview.",
+                 "second_x*": "Centre of the second person, for split.",
+                 "move*": "Slide the frame that is there: 0.1 goes right by a tenth of the source, -0.1 left.",
+                 "zoom*": "1 to 4. 1 takes the whole height of the source.", "y*": "Centre from top (0) to bottom (1), with a zoom.",
+                 "shape*": "full, 4:5, 1:1, 4:3 or 16:9: shape of the picture during the passage.",
+                 "top*": "For areas: [left, top, width, height] in pixels of the source.", "bottom*": "For areas, like top."},
+                "Change the framing of one passage. The rest of the clip does not change."),
     "remove-effect": ({"effect": "Name given by show."}, "Remove an effect."),
     "move-cut": ({"start*": "Seconds in the source.", "end*": "Seconds in the source."},
                  "Move the start, the end or both. Captions, sounds and framing follow."),
@@ -58,11 +70,11 @@ def add(nodes, new):
     return *nodes[:index], new, *nodes[index:]
 
 
-def correct(montage, edits, widen=None):
-    """Apply corrections in order. `widen(montage, start, end)` analyses what a longer cut adds."""
+def correct(montage, edits, widen=None, camera=None):
+    """Apply corrections in order. `widen(montage, start, end)` analyses what a longer cut adds, `camera` looks at the source."""
     if not isinstance(edits, (list, tuple)) or not edits:
         raise EngineError("invalid_edit", "Expected a list with at least one correction", allowed=list(ACTIONS))
-    work = _Work(montage, widen)
+    work = _Work(montage, widen, camera)
     for number, edit in enumerate(edits, 1):
         try:
             work.apply(edit)
@@ -76,8 +88,8 @@ def correct(montage, edits, widen=None):
 
 
 class _Work:
-    def __init__(self, montage, widen):
-        self.montage, self.widen = montage, widen
+    def __init__(self, montage, widen, camera):
+        self.montage, self.widen, self.camera = montage, widen, camera
         self.touched, self.lost, self.warnings = [], [], []
 
     def apply(self, edit):
@@ -152,6 +164,14 @@ class _Work:
             self.montage = replace(montage, nodes=add(montage.nodes, new))
         self.touched.append(("effect", new))
 
+    def _reframe(self, **edit):
+        old = self.montage.nodes[0]
+        frame, passage, notes = reframe(self.montage, edit, self.camera)
+        self.montage = replace(self.montage, nodes=(frame, *self.montage.nodes[1:]))
+        self.touched = [entry for entry in self.touched if entry[1] is not old]
+        self.touched.append(("passage", passage))
+        self.warnings += notes
+
     def _remove_effect(self, effect):
         old = self._find(effect)
         if old is self.montage.nodes[0]:
@@ -202,6 +222,8 @@ class _Work:
         for kind, what in self.touched:
             if kind == "cut":
                 times += [0.0, montage.duration]
+            elif kind == "passage":
+                times += [what[0] + (what[1] - what[0]) * part for part in (0.1, 0.5, 0.9)]
             elif kind == "word":
                 word = clock.word(what)
                 times += [(word["start"] + word["end"]) / 2 - montage.start] if word else []

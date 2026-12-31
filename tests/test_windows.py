@@ -20,9 +20,9 @@ from tools.layout_specs import resolve_format_id
 
 class Windows(unittest.TestCase):
     def choose(self, name, width=1920, height=1080, shots=(), segments=()):
-        with (patch.object(windows.reframer, "detect_camera_cuts_and_crops", return_value=list(shots)),
-              patch.object(windows.reframer, "analyze_hybrid_segments", return_value=list(segments)),
-              patch.object(windows.reframer, "detect_speaker_positions", return_value=(None, None, None))):
+        framed = [dict(start=start, end=end, frame="focus", x=x / width) for start, end, x in shots]
+        with (patch.object(windows.framer, "choose", return_value=framed),
+              patch.object(windows.reframer, "analyze_hybrid_segments", return_value=list(segments))):
             return framing.choose("x.mp4", 0, 4, width, height, mode=name)[0]
 
     def test_every_window_stays_in_the_source_without_deforming_it(self):
@@ -79,7 +79,7 @@ class Windows(unittest.TestCase):
         clip = montage()
         clip = replace(clip, nodes=(clip.nodes[0], moment, *clip.nodes[1:]))
         with (patch("tools.ffmpeg.get_video_metadata", return_value={"width": 1920, "height": 1080, "duration": 600}),
-              patch.object(windows.reframer, "detect_camera_cuts_and_crops", return_value=[(0, 9, 300)])):
+              patch.object(windows.framer, "choose", return_value=[dict(start=0, end=9, frame="focus", x=0.3)])):
             done = windows.complete(clip)
         self.assertTrue(done.nodes[1].positions)
         self.assertIs(done.nodes[0], clip.nodes[0])

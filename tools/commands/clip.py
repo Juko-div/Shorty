@@ -8,6 +8,7 @@ import sys
 import time
 import traceback
 from contextlib import redirect_stdout
+from functools import cached_property
 from pathlib import Path
 from uuid import uuid4
 
@@ -50,8 +51,11 @@ def _readable(effect):
     return settings
 
 
-def preview(clip, edits=None, start=None, duration=None, at=None):
-    """Images aux moments touchés par les corrections, ou court extrait avec le son. Ne crée aucune version."""
+def preview(clip, edits=None, start=None, duration=None, at=None, source=None):
+    """Images aux moments touchés par les corrections, ou court extrait avec le son. Ne crée aucune version.
+
+    « source » met à côté l'image d'origine avec le cadre dessiné. C'est le cas d'office pour un « reframe ».
+    """
     from tools.render import preview as draw
 
     montage, choices = load_montage(clip)
@@ -76,10 +80,16 @@ def preview(clip, edits=None, start=None, duration=None, at=None):
         if len(moments) > MOST_PICTURES:
             step = (len(moments) - 1) / (MOST_PICTURES - 1)
             moments = tuple(moments[round(index * step)] for index in range(MOST_PICTURES))
+    if source is None:
+        source = any(isinstance(item, dict) and item.get("action") == "reframe" for item in edits or ())
     folder = DEFAULT_TEMP_DIR / "clip_previews" / uuid4().hex[:12]
     folder.mkdir(parents=True)
     try:
         files = draw(montage, folder, moments, excerpt)
+        if source and not excerpt:
+            from tools import source_view
+
+            files = source_view.draw(montage, files, moments)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -111,6 +121,28 @@ def edit(clip, edits):
             "seconds": round(time.perf_counter() - began, 1)}
 
 
+class _Camera:
+    """The source, opened only for a correction that asks for it."""
+
+    def __init__(self, montage, choices):
+        self.montage, self.choices = montage, choices
+
+    @cached_property
+    def _camera(self):
+        from tools.decide.framing import Camera
+        from tools.ffmpeg import get_video_metadata
+
+        size = get_video_metadata(self.montage.source)
+        return Camera(self.montage.source, (size["width"], size["height"]), self.choices["mode"], self.choices["duo_mode"])
+
+    @property
+    def size(self):
+        return self._camera.size
+
+    def choose(self, start, end):
+        return self._camera.choose(start, end)
+
+
 def _corrected(montage, choices, edits):
     kept = [choices]
 
@@ -118,7 +150,7 @@ def _corrected(montage, choices, edits):
         wider, kept[0], warnings = widen(before, start, end, kept[0])
         return wider, warnings
 
-    result = correct(montage, edits, longer)
+    result = correct(montage, edits, longer, _Camera(montage, choices))
     return replace(result, montage=complete(result.montage)), kept[0]
 
 
@@ -235,15 +267,34 @@ def _asked(args):
     for item in args.set:
         name, value = _pair(item, "--set", "audio.bleep.sound=sine")
         effect, _, setting = name.rpartition(".")
-        try:
-            value = json.loads(value)
-        except ValueError:
-            pass  # Un texte simple.
-        edits.append({"action": "set-effect", "effect": effect, "settings": {setting: value}})
+        edits.append({"action": "set-effect", "effect": effect, "settings": {setting: _value(value)}})
     edits += [{"action": "add-effect", "effect": _json(item, "--add")} for item in args.add]
     edits += [{"action": "remove-effect", "effect": item} for item in args.remove]
     cut = {key: value for key, value in (("start", args.start), ("end", args.end)) if value is not None}
-    return edits + ([{"action": "move-cut", **cut}] if cut else [])
+    return edits + [_passage(item) for item in args.reframe] + ([{"action": "move-cut", **cut}] if cut else [])
+
+
+def _passage(text):
+    """« 6-9 move=0.1 zoom=1.3 », ou « w12-w20 frame=split x=0.3 second_x=0.7 »."""
+    first, *settings = text.split()
+    start, dash, end = first.partition("-")
+    if not dash:
+        raise EngineError("invalid_edit", "--reframe attend un passage puis des réglages, comme « 6-9 move=0.1 » ou « w12-w20 frame=wide »")
+    edit = {"action": "reframe"}
+    for name, value in (("start", start), ("end", end)):
+        if value:
+            edit[name] = {"word": value} if value.startswith("w") else _value(value)
+    for item in settings:
+        name, value = _pair(item, "--reframe", "zoom=1.3")
+        edit[name] = _value(value)
+    return edit
+
+
+def _value(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text  # Un texte simple.
 
 
 def _pair(text, option, example):
@@ -269,7 +320,7 @@ def cmd_clip(args):
         if args.action == "edit":
             return edit(args.clip, edits)
         start, duration = args.excerpt or (None, None)
-        return preview(args.clip, edits, start, duration, args.at)
+        return preview(args.clip, edits, start, duration, args.at, args.source or None)
 
     data, failed = answer(run)
     print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "show" else 2))
@@ -289,7 +340,7 @@ def add_parser(subparsers):
     lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
                                                for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
-            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, coupe.\n"
+            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, recadrages, coupe.\n"
             '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
             '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --add \'{"type": "image.color", "look": "warm"}\'\n'
             '  --add \'{"type": "audio.sfx", "sound": "cha_ching", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
@@ -303,11 +354,14 @@ def add_parser(subparsers):
         child.add_argument("--set", action="append", default=[], metavar="EFFET.REGLAGE=VALEUR", help="Change un réglage. Valeur en JSON ou texte simple")
         child.add_argument("--add", action="append", default=[], metavar="JSON", help="Ajoute un effet")
         child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
+        child.add_argument("--reframe", action="append", default=[], metavar="'PASSAGE REGLAGES'",
+                           help="Recadre un passage, en secondes du clip ou par des mots : '6-9 move=0.1 zoom=1.3', 'w12-w20 frame=wide', '6-9 frame=auto'")
         child.add_argument("--start", type=float, help="Nouveau début, en secondes de la vidéo source")
         child.add_argument("--end", type=float, help="Nouvelle fin, en secondes de la vidéo source")
         child.add_argument("--edits", help="Fichier JSON, ou texte JSON, avec une liste de corrections")
         if name == "preview":
             child.add_argument("--at", nargs="+", type=float, metavar="INSTANT", help="Instants des images, en secondes du clip")
+            child.add_argument("--source", action="store_true", help="Met à côté l'image d'origine, le cadre dessiné et des repères de 0 à 1")
             child.add_argument("--excerpt", nargs=2, type=float, metavar=("DEBUT", "DUREE"),
                                help="Extrait vidéo avec le son, en secondes du clip, au lieu des images")
     parser.set_defaults(func=cmd_clip)

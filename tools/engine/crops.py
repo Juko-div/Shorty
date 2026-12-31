@@ -11,6 +11,16 @@ def _position(shot):
     return f"({x}+({target - x})*({since})/{end - start:.3f})"
 
 
+def position_at(value, time):
+    """Where a crop stands at a moment. `value` is a number, or shots."""
+    if not isinstance(value, tuple):
+        return value
+    shot = next((shot for shot in value if time < shot[1]), value[-1])
+    if len(shot) == 3 or shot[1] - shot[0] <= 1e-3:
+        return shot[2]
+    return shot[2] + (shot[3] - shot[2]) * min(1.0, max(0.0, (time - shot[0]) / (shot[1] - shot[0])))
+
+
 def moving(shots):
     """Position over time. Each shot lasts until its end, the last one until the end of the clip."""
     expression = _position(shots[-1])

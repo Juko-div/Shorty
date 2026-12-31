@@ -146,6 +146,7 @@ def cutter_args(plan, output):
         hook_title=plan.hook_title, transcript_path=plan.transcript, output_path=output,
         is_podcast=plan.preparation.podcast, source_caption_policy=plan.preparation.source_caption_policy,
         preserve_illustrations=plan.preparation.preserve_illustrations,
+        former_framing=True,  # Until the user has approved the new framing on campaigns too.
         snap_boundaries=False, editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
         **plan.options,
     )

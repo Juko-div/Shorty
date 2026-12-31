@@ -41,10 +41,10 @@ def burn_source(style, video, output, plan, start, duration, *, reframe=True):
     """Caption a source directly, without a montage."""
     framing, duration = None, _length(plan, duration)
     if reframe:
-        from tools.decide.framing import choose
+        from tools.decide.framing import automatic
 
         size = get_video_metadata(video)
-        framing, strategy = choose(video, start, start + duration, size["width"], size["height"],
+        framing, strategy = automatic(video, start, start + duration, size["width"], size["height"],
                                    mode=style.layout_mode, duo_mode="speaker")
         print(f"[Shorty] Cadrage : {strategy}", flush=True)
     burn(style, video, output, plan, start=start, duration=duration, framing=framing)
@@ -83,8 +83,8 @@ def burn(style, video, output, plan, *, start=0.0, duration=None, words=None, hi
 
 def _overlay_graph(style, video, framing):
     graph = Graph(video)
-    if framing:
-        framing.compile(graph)
+    for effect in framing or ():
+        effect.compile(graph)
     under, (width, height) = graph.source(), (style.width, style.height)
     drawn = graph.input("-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height * 2 if style.difference else height}",
                         "-r", style.fps, "-i", "pipe:0")

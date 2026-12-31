@@ -374,6 +374,27 @@ class Trace:
         return fake
 
 
+def _framer(options, found):
+    """Stands for the framer: the people announced by the case, written as the shots it would return."""
+    def fake(source, start, end, *, ratio, split):
+        found.decision("cadreur", None)(source, start, end, ratio=ratio, split=split)
+        shots, length = [], end - start
+        if split and options.get("_hybrid"):
+            for item in options["_hybrid"]:
+                shot = {"start": item["st"], "end": item["et"], "frame": "focus", "x": 0.4}
+                if item["type"] == "duo":
+                    shot = {**shot, "frame": "areas", "top": [10, 10, 225, 200], "bottom": [240, 20, 225, 200]}
+                    del shot["x"]
+                shots.append(shot)
+        for left, right, x, *after in () if shots else options.get("_shots") or [(0.0, length, 219)]:
+            shot = {"start": left, "end": right, "frame": "focus", "x": (x + 101) / 640}
+            shots.append({**shot, "track": [[left, shot["x"]], [right, (after[0] + 101) / 640]]} if after else shot)
+        shots = [shot for shot in shots if shot["start"] < length]
+        shots[-1]["end"] = length
+        return shots
+    return fake
+
+
 def _resolved(value, inputs):
     if isinstance(value, dict):
         return {key: _resolved(item, inputs) for key, item in value.items()}
@@ -453,6 +474,7 @@ def trace(case, inputs):
             patch("tools.reframer.detect_camera_cuts_and_crops", found.decision("plans", options.get("_shots") or [])),
             patch("tools.reframer.detect_speaker_positions",
                   found.decision("visages", options.get("_speakers", (None, None, None)))),
+            patch("tools.decide.framer.choose", _framer(options, found)),
             patch("tools.reframer.analyze_hybrid_segments", found.decision("duo", options.get("_hybrid"))),
             patch("tools.subtitles_detector.detect_caption_intervals",
                   found.decision("sous-titres source", tuple(options.get("_source_captions", ())))),

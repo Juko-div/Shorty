@@ -3,12 +3,14 @@ from pathlib import Path
 
 from . import Effect, capability
 from .frame_duo import AREA
-from ..crops import moving
+from ..crops import moving, position_at
 from ..settings import Choice, Fields, File, Kind, Number, PassageTime, Several
 
 STILLS = (".png", ".jpg", ".jpeg", ".webp")
 NEEDS = {"wide": (), "typography": (), "focus": ("x",), "split": ("x", "second_x"), "panels": ("x", "seam"),
          "areas": ("top", "bottom"), "broll": ("media",)}
+SHAPES = {"full": None, "4:5": 5 / 4, "1:1": 1, "4:3": 3 / 4, "16:9": 9 / 16}  # Height of the picture for a width of 1.
+CLOSEST = 4  # Largest zoom: the picture of a 1080p source is already very soft.
 
 
 class Track(Kind):
@@ -28,6 +30,9 @@ class Track(Kind):
 SHOT = Fields(
     {"start": PassageTime(), "end": PassageTime(), "frame": Choice(*NEEDS)},
     {"x": Number(0, 1, help="Centre of the person, for focus, split and panels."),
+     "y": Number(0, 1, help="Centre from top to bottom, for focus. It only matters with a zoom."),
+     "zoom": Number(1, CLOSEST, help="For focus: 1 takes the whole height of the source, 2 half of it."),
+     "shape": Choice(*SHAPES, help="For focus: shape of the picture, on black when it is not « full »."),
      "second_x": Number(0, 1, help="Centre of the second person, for split."),
      "seam": Number(0.2, 0.8, help="Limit between the person and the graphic, for panels."),
      "top": AREA,
@@ -43,6 +48,7 @@ class Shots:
 
     wide shows the whole source, focus one person, split two people, panels a person and a graphic, areas two
     parts of the source chosen by the author, broll another media, typography a plain background for captions.
+    The correction « reframe » changes one passage of them, whatever the framing of the clip.
     With a `base` framing, the shots are laid over it. Without one they follow each other and cover the whole passage.
     """
     shots: Several(SHOT, least=1)
@@ -117,7 +123,15 @@ class Shots:
         return f"{source}scale={self.size[0]}:{self.size[1]},drawbox=color=0x191922:t=fill"
 
     def _focus(self, graph, shot, source):
-        return source + self._around(shot["x"], self.size[1], shot.get("track", ()), shot["end"])
+        width, height = self.size
+        tall = self._tall(shot)
+        bars = f",pad={width}:{height}:0:{(height - tall) // 2}" if tall < height else ""
+        return source + self._around(shot["x"], tall, shot.get("track", ()), shot["end"], shot.get("zoom", 1), shot.get("y")) + bars
+
+    def _tall(self, shot):
+        """Height of the picture of a « focus » in the clip."""
+        shape = SHAPES[shot.get("shape", "full")]
+        return self.size[1] if shape is None else min(self.size[1], int(self.size[0] * shape) // 2 * 2)
 
     def _split(self, graph, shot, source):
         half = self.size[1] // 2
@@ -135,29 +149,61 @@ class Shots:
         width, half = self.size[0], self.size[1] // 2
 
         def filled(area):
-            x, y, wide, high = area
-            crop_w = max(2, int(min(wide, high * width / half)) // 2 * 2)
-            crop_h = max(2, int(min(high, wide * half / width)) // 2 * 2)
-            return f"crop={crop_w}:{crop_h}:{x + (wide - crop_w) // 2}:{y + (high - crop_h) // 2},scale={width}:{half}"
+            x, y, crop_w, crop_h = self._filled(area)
+            return f"crop={crop_w}:{crop_h}:{x}:{y},scale={width}:{half}"
 
         return self._stacked(graph, source, filled(shot["top"]), filled(shot["bottom"]))
 
-    def _around(self, center, height, track=(), end=0):
+    def _filled(self, area):
+        """What is kept of an area: left edge, top edge, width and height in the source."""
+        width, half = self.size[0], self.size[1] // 2
+        x, y, wide, high = area
+        crop_w = max(2, int(min(wide, high * width / half)) // 2 * 2)
+        crop_h = max(2, int(min(high, wide * half / width)) // 2 * 2)
+        return x + (wide - crop_w) // 2, y + (high - crop_h) // 2, crop_w, crop_h
+
+    def _taken(self, height, zoom=1):
+        """Width and height taken in the source to fill the width of the clip."""
+        width, (source_w, source_h) = self.size[0], self.source_size
+        return (int(min(source_w, source_h * width / height) / zoom) // 2 * 2,
+                int(min(source_h, source_w * height / width) / zoom) // 2 * 2)
+
+    def shown(self, shot, time):
+        """Parts of the source that a shot shows at a moment: left edge, top edge, width and height. None for all of it."""
+        (source_w, source_h), kind = self.source_size, shot["frame"]
+        if kind == "areas":
+            return [self._filled(shot[name]) for name in NEEDS["areas"]]
+
+        def around(center, height, zoom=1, middle=None):
+            crop_w, crop_h = self._taken(height, zoom)
+            top = (source_h - crop_h) / 2 if middle is None else max(0, min(source_h - crop_h, source_h * middle - crop_h / 2))
+            return max(0, min(source_w - crop_w, source_w * center - crop_w / 2)), top, crop_w, crop_h
+
+        if kind == "split":
+            return [around(shot[name], self.size[1] // 2) for name in ("x", "second_x")]
+        if kind == "focus":
+            track = shot.get("track") or ((0, shot["x"]),)
+            steps = tuple((a[0], b[0], a[1], b[1]) for a, b in zip(track, track[1:]))
+            center = position_at(steps, max(time, track[0][0])) if steps else track[0][1]
+            return [around(center, self._tall(shot), shot.get("zoom", 1), shot.get("y"))]
+        return None
+
+    def _around(self, center, height, track=(), end=0, zoom=1, middle=None):
         """Fill the width with the part of the source centred on a position between 0 and 1."""
         width, (source_w, source_h) = self.size[0], self.source_size
-        crop_w = int(min(source_w, source_h * width / height)) // 2 * 2
-        crop_h = int(min(source_h, source_w * height / width)) // 2 * 2
+        crop_w, crop_h = self._taken(height, zoom)
 
         def left(x):
             return int(max(0, min(source_w - crop_w, source_w * x - crop_w / 2))) // 2 * 2
 
+        top = "(ih-oh)/2" if middle is None else int(max(0, min(source_h - crop_h, source_h * middle - crop_h / 2))) // 2 * 2
         x = left(center)
         if track:
             first, last = track[0], track[-1]
             x = moving([(0, first[0], left(first[1])),
                         *((a[0], b[0], left(a[1]), left(b[1])) for a, b in zip(track, track[1:])),
                         (last[0], max(end, last[0]), left(last[1]))])
-        return f"crop={crop_w}:{crop_h}:x='{x}':y=(ih-oh)/2,scale={width}:{height}"
+        return f"crop={crop_w}:{crop_h}:x='{x}':y={top},scale={width}:{height}"
 
     def _panels(self, graph, shot, source):
         """The person above, and what stands on the other side of the seam below."""

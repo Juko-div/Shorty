@@ -57,11 +57,13 @@ def _clip_tool(description, required, optional):
         "duration": {"type": "number", "exclusiveMinimum": 0, "description": "Length of the excerpt in seconds."},
         "at": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0},
                "description": "Moments of the pictures, in seconds of the clip. Chosen from the corrections without it."},
+        "source": {"type": "boolean", "description": "Put the source beside each picture, with the frame drawn on it, the faces, and marks from "
+                   "0 to 1. Done without asking when a reframe is among the corrections."},
         "edits": {"type": "array", "minItems": 1, "description": "Corrections, applied in order.", "items": {"oneOf": [{
             "type": "object", "description": text, "additionalProperties": False,
             "required": ["action", *(name for name in fields if not name.endswith("*"))],
             "properties": {"action": {"const": action}, **{
-                name.rstrip("*"): {"type": _field_type(action, name), "description": what} for name, what in fields.items()}},
+                name.rstrip("*"): {**_field_type(action, name), "description": what} for name, what in fields.items()}},
         } for action, (fields, text) in CORRECTIONS.items()]}},
     }
     return description, {"type": "object", "properties": {key: kinds[key] for key in (*required, *optional)},
@@ -69,9 +71,16 @@ def _clip_tool(description, required, optional):
 
 
 def _field_type(action, name):
+    if action == "reframe":
+        name = name.rstrip("*")
+        if name in ("start", "end"):
+            return {"type": ["number", "object"]}
+        if name in ("top", "bottom"):
+            return {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}
+        return {"type": "string"} if name in ("frame", "shape") else {"type": "number"}
     if action == "move-cut":
-        return "number"
-    return "object" if name == "settings" or (action, name) == ("add-effect", "effect") else "string"
+        return {"type": "number"}
+    return {"type": "object" if name == "settings" or (action, name) == ("add-effect", "effect") else "string"}
 
 
 CLIP_TOOLS = {
@@ -80,7 +89,7 @@ CLIP_TOOLS = {
         "in the source, and versions already corrected.", ["clip"], []),
     "clip-preview": _clip_tool(
         "See a clip, with or without corrections, before rendering: pictures where the corrections show, or an excerpt "
-        "with sound when start or duration is given. Creates no version.", ["clip"], ["edits", "at", "start", "duration"]),
+        "with sound when start or duration is given. Creates no version.", ["clip"], ["edits", "at", "start", "duration", "source"]),
     "clip-edit": _clip_tool(
         "Correct a rendered clip without analysing it again. Renders a new version beside it and never changes the "
         "old one. Errors have a stable code.", ["clip", "edits"], []),

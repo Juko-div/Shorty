@@ -11,7 +11,9 @@ from tools.engine.errors import EngineError
 from tools.ffmpeg import get_video_metadata
 from tools.manifest import get_cached_file_digest
 
+SHOWN = ("start", "end", "frame", "x", "second_x", "seam", "track", "y", "zoom", "shape", "top", "bottom")
 SHORTEST = 1.0  # Seconds that the detectors need.
+WHOLE = ("frame.stream", "frame.blur", "frame.vertical", "frame.window")  # Decided once for the whole source.
 WRITTEN = ("panels", "typography")  # Shots that show larger captions.
 
 
@@ -136,11 +138,13 @@ def _framed(montage, piece, choices, transcript, size, warnings):
     """Frame the added piece, then put it beside the framing that was already chosen."""
     old, width, height = montage.nodes[0], size["width"], size["height"]
     looked, origin = _long_enough(piece, size["duration"]), _origin(montage)
+    if old.type == "frame.shots" and old.base and (old.base.type in WHOLE or choices.get("framer") == "people"):  # It holds wherever the cut goes.
+        return montage
     if old.type == "frame.shots":
         return _more_shots(montage, piece, looked, choices, transcript, width, height)
     new, strategy = framing.choose(montage.source, *looked, width, height, mode=choices["mode"],
                                    is_podcast=choices["is_podcast"], duo_mode=choices["duo_mode"],
-                                   square_bg=choices["square_bg"])
+                                   square_bg=choices["square_bg"], former=choices.get("framer") != "people")
     if strategy in framing.FIXED:
         return montage
     before = _Region(montage.known[0] - origin, montage.known[1] - origin)
@@ -247,7 +251,9 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
     from tools.podcast import plan_podcast
 
     old, origin = montage.nodes[0], _origin(montage)
-    if choices.get("framing_focus") == "scene" or width / height <= 0.65:
+    if choices.get("framer") == "people":
+        found = framing.Camera(montage.source, (width, height), choices["mode"], choices["duo_mode"]).choose(*looked)
+    elif choices.get("framing_focus") == "scene" or width / height <= 0.65:
         if old.base and choices.get("framing_focus") != "scene":  # A vertical source is already shown whole.
             return montage
         found = [{"start": 0.0, "end": looked[1] - looked[0], "frame": "wide"}]
@@ -259,7 +265,7 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
                              framing_focus=choices.get("framing_focus"), duo_mode=choices["duo_mode"])["intervals"]
     shift, shots = looked[0] - origin, []
     for item in found:
-        shot = {key: value for key, value in item.items() if key in ("start", "end", "frame", "x", "second_x", "seam", "track")}
+        shot = {key: value for key, value in item.items() if key in SHOWN}
         left, right = max(piece[0] - origin, item["start"] + shift), min(piece[1] - origin, item["end"] + shift)
         if left < right:
             if "track" in shot:

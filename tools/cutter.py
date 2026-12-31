@@ -68,6 +68,7 @@ def cut_and_reframe(
     color: Optional[dict] = None,
     windows: Optional[list] = None,
     caption_choices: Optional[dict] = None,
+    former_framing: bool = False,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -157,13 +158,12 @@ def cut_and_reframe(
             words = tuple(word for word in words if word["start"] <= end_time)
     try:
         # Cadrage
-        options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg)
+        options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg, former=former_framing)
         if edit_plan:
             nodes, strategy = framing.planned(edit_plan, v_path, start_time, end_time, width, height, meta.get("fps"),
                                               mode=mode, has_title=bool(enable_title and hook_title), **options)
         else:
-            base, strategy = framing.choose(v_path, start_time, end_time, width, height, mode=mode, **options)
-            nodes = [base]
+            nodes, strategy = framing.automatic(v_path, start_time, end_time, width, height, mode=mode, fps=meta.get("fps"), **options)
         print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
         # Habillage
@@ -221,6 +221,7 @@ def cut_and_reframe(
         save_montage(final_output, montage, {
             "mode": mode, "is_podcast": is_podcast, "duo_mode": duo_mode, "square_bg": square_bg,
             "framing_focus": framing_focus, "preserve_illustrations": preserve_illustrations,
+            "framer": None if former_framing or edit_plan else "people",
             "source_captions": bool(scanned), "bleep": bleep, "bleep_sound": bleep_sound, "money_sfx": money_sfx,
             **({"transcript": file_identity(transcript_path),
                 "heard": [start_time - MARGIN, end_time if longer else end_time + MARGIN]} if listened else {})})
