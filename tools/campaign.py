@@ -74,6 +74,10 @@ def load_campaign_profile(campaign_identifier: str) -> Optional[Dict[str, Any]]:
         raise ValueError(f"Profil de campagne invalide : {c_path}")
     if data.get("framing_focus", "auto") not in FRAMING_FOCUS_CHOICES:
         raise ValueError(f"{c_path}: framing_focus attend auto ou scene")
+    from tools.engine import caption_styles
+
+    if data.get("sub_template") and data["sub_template"] not in (*caption_styles.names(), "none"):
+        raise ValueError(f"{c_path}: aucun style de sous-titres ne s'appelle « {data['sub_template']} ». Styles : {', '.join(caption_styles.names())}, none")
     data["_file_path"] = str(c_path.resolve())
     return data
 

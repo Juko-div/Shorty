@@ -117,7 +117,7 @@ def _pictures(montage):
         text = f"{graph.picture_text};{graph.video}fps={rate:.4f}:round=up,scale={WIDTH}:{height}:flags=area,format=rgb24[look]"
         done = subprocess.run(
             [get_ffmpeg_exe(), "-v", "error", "-nostdin", "-ss", f"{montage.start:.3f}", "-t", f"{montage.duration:.3f}", *graph.inputs,
-             "-filter_complex_threads", "2", "-filter_complex", text, "-map", "[look]", "-f", "rawvideo", "-"],
+             "-filter_complex_threads", "2", "-filter_complex", text, "-map", "[look]", "-t", f"{montage.duration:.3f}", "-f", "rawvideo", "-"],  # The black behind a card never ends.
             capture_output=True, timeout=300)
     if done.returncode:
         raise EngineError("ffmpeg_failed", f"The framed picture cannot be read: {done.stderr.decode(errors='replace')[-400:]}")

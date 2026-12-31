@@ -38,6 +38,9 @@ Avant de changer un profil, relire son brief : une règle de style imposée par 
 
 - Un ancien nom donné à l'outil est refusé, avec la liste des styles gardés.
 - Un clip déjà livré avec un ancien style reste intact, mais `clip edit` ne peut plus le corriger. Il faut le rendre à nouveau.
+- Un profil de campagne avec un ancien nom est refusé dès son chargement, avant tout téléchargement.
+- Un ancien plan qui contient `editorial_plan` est refusé, avec la consigne de retirer ce champ. Six plans de `campaigns/curation/` sont concernés.
+- Sans transcription, `editorial`, `kinetic`, `motion` et `spatial` donnent un clip sans sous-titres, comme les autres styles. Ils étaient refusés avant.
 - Les plans larges `panels` et `typography` montrent le style du clip, au lieu de leur ancien texte plus grand.
 
 ## Tests
@@ -55,9 +58,9 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 
 - [x] `inversion` tient dans un fichier et passe les tests des styles.
 - [x] Une vidéo montre les 13 styles sur le même passage.
-- [ ] Les 13 styles rendus après le retrait donnent les mêmes images que cette vidéo.
-- [ ] Aucun ancien nom ne reste dans le code, l'aide, l'application, les profils ou les consignes des agents.
-- [ ] Chaque profil de campagne se charge, avec un style gardé.
+- [x] Les 13 styles rendus après le retrait donnent les mêmes images que cette vidéo.
+- [x] Aucun ancien nom ne reste dans le code, l'aide, l'application, les profils ou les consignes des agents.
+- [x] Chaque profil de campagne se charge, avec un style gardé.
 - [ ] `scripts/check.py full` réussit, et une relecture par un agent sans contexte.
 
 ## Résultats
@@ -65,3 +68,10 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 - `inversion` : commit `[C24] feat`. Contrôle rapide réussi, 525 tests. Modules de rendu non lancés.
 - Vidéo : `output/essai_tous_les_styles/tous_les_styles.mp4`, 13 fois le même passage de 7,4 s de Blind Dating.
 - Limite vue : sur un fond de luminosité moyenne, comme une chemise à carreaux, l'inversion se lit mal.
+- Retrait : commit `[C24] refactor: only the current caption styles remain`, environ 7 200 lignes de moins. Contrôle rapide réussi, 519 tests. Le compte de tests baisse de 10, sur 15 convenus.
+- Images : les 13 styles rendus à nouveau sur le même passage, 177 images chacun, comparés en 270 × 480 : écart 0.
+- `editorial` plantait quand aucun des trois premiers mots n'était un mot fort. Corrigé, avec un test.
+- Commandes FFmpeg : sur 171 combinaisons, le cadrage, les titres et la couleur ne changent pas. Seuls changent les sous-titres et les sons calés sur eux. Référence enregistrée.
+- Relecture par un agent sans contexte : profil refusé trop tard et quatre textes dépassés, corrigés.
+- Format `card` : la lecture d'image qui place les sous-titres ne finissait jamais, et le rendu échouait après cinq minutes. Le défaut existait avant pour les styles actuels, et l'ancien `simple` l'évitait. Corrigé, avec un test.
+- Images de référence : planches ancien et nouveau dans `output/references_chantier_24/`, à accepter par l'utilisateur avant remplacement.

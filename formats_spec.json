@@ -45,11 +45,11 @@
       ]
     },
     "subtitles": {
-      "description": "Couche de sous-titres dynamiques ASS (karaok\u00e9, clean bold, difference)",
+      "description": "Couche de sous-titres dynamiques ASS (styles de tools/caption_styles)",
       "invariants": [
         "Ne JAMAIS incrust\u00e9 de sous-titres si des sous-titres sont d\u00e9j\u00e0 pr\u00e9sents dans les pixels (d\u00e9tection Shorty Vision / --no-subs)",
         "Positionnement vertical adapt\u00e9 au format pour \u00e9viter toute superposition avec la zone active du visage ou l'UI r\u00e9seau social",
-        "En mode 'difference', conversion imp\u00e9rative en format colorim\u00e9trique GBRP avant blending"
+        "Quand un style inverse l'image, conversion imp\u00e9rative en format colorim\u00e9trique GBRP avant blending"
       ]
     },
     "watermark": {

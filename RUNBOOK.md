@@ -230,7 +230,7 @@ Une fois les extraits choisis, l'agent qui lance le montage regarde la vidéo et
 
 Utiliser `--sub-template spatial` dans un rendu ou un lot, ou `"sub_template": "spatial"` dans un profil. Shorty utilise la transcription synchronisée et analyse le plan après recadrage. Chaque petit groupe reste ancré pendant que ses mots apparaissent. Le texte blanc en SF Pro est associé à une seconde ligne crème en Instrument Serif italique.
 
-Le moteur examine plusieurs images pour éviter les visages et privilégier une zone libre au-dessus ou sur les côtés. Le bas reste disponible en plan serré. Vérifier les gestes rapides, les changements de plan, les logos et les textes déjà présents. Les modèles locaux nécessaires sont `models/selfie_segmentation.onnx` et `models/face_detection_yunet_2023mar.onnx`.
+Le moteur examine plusieurs images pour éviter les visages et privilégier une zone libre au-dessus ou sur les côtés. Le bas reste disponible en plan serré. Vérifier les gestes rapides, les changements de plan, les logos et les textes déjà présents. Le modèle local nécessaire est `models/face_detection_yunet_2023mar.onnx`.
 
 #### Ouvertures et sons facultatifs en clipping
 

@@ -176,6 +176,27 @@ class CaptionStyles(unittest.TestCase):
                 with self.subTest(old=old), self.assertRaisesRegex(ValueError, "cinema, duo, editorial"):
                     chosen(old)
 
+    def test_a_campaign_with_an_old_style_is_refused_before_any_work(self):
+        from tools.campaign import load_campaign_profile
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "profile.json")
+            for style in ("duo", "none"):
+                file.write_text(json.dumps({"name": "Essai", "sub_template": style}), encoding="utf-8")
+                self.assertEqual(load_campaign_profile(str(file))["sub_template"], style)
+            file.write_text(json.dumps({"name": "Essai", "sub_template": "simple"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cinema, duo, editorial"):
+                load_campaign_profile(str(file))
+
+    def test_the_pictures_of_a_card_end_with_the_clip(self):
+        from tools.decide.picture import _pictures
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder, "source.mp4")
+            run_ffmpeg(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=1", "-c:v", "libx264", "-preset", "ultrafast", str(source)])
+            pictures, _ = _pictures(Montage(str(source), 0.0, 1.0, (node("frame.card", crop_size=180), node("captions.animated", style="duo", layout="card"))))
+        self.assertEqual(len(pictures), 2)
+
     def test_spatial_starts_again_after_a_silence(self):
         from tools.caption_styles._spatial import scenes
 
