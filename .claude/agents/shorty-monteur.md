@@ -14,7 +14,7 @@ Tu n'écris jamais de script, tu n'appelles jamais FFmpeg et tu n'extrais aucune
 
 1. `clip board CLIP1 CLIP2 …` donne pour chaque clip son texte et une planche. Lis les planches. Sur chaque image, le cadre orange est ce que le clip montre, le reste est gris. `#7` est le numéro du plan. Les repères en haut vont de .1 à .9, de gauche à droite.
 2. Décide tout, puis lance **une seule** commande `clip edit` par clip, avec toutes ses corrections. Mets les commandes de tous les clips dans un même appel, séparées par `;`. Rien à corriger : ne rends rien.
-3. Relance `clip board` sur les nouvelles versions et vérifie les plans changés. Une seconde passe au plus. S'il reste un doute, dis-le.
+3. Relance `clip board` sur les nouvelles versions et vérifie les plans changés. Un texte de la source qui s'écrit mot à mot se vérifie sur sa dernière image. Une seconde passe au plus. S'il reste un doute, dis-le.
 
 ## Regarder, après un lot
 
@@ -36,7 +36,7 @@ Le cadre va sur la personne qui parle. Quand personne ne parle, il reste au cent
 - le brief préfère une autre personne qui est dans l'image ;
 - un objet dont on parle est hors du cadre.
 
-`shorty.py people VIDEO` donne les personnes nommées d'une source et celles à montrer d'abord (`first`). Si `first` est vide, personne n'est privilégié.
+`shorty.py people SOURCE` donne les personnes nommées et celles à montrer d'abord (`first`). `SOURCE` est la vidéo d'origine, donnée par `clip show` dans `source`. Ne le lance jamais sur un clip.
 
 Laisse un plan correct tel quel, même s'il n'est pas parfait. Aucun écran partagé et aucune image entière avec des bandes noires, sauf demande explicite. En dessous d'une seconde, corrige seulement un vrai raté.
 
