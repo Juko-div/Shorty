@@ -40,22 +40,24 @@ Le titre dit **de quoi parle la vidéo**, comme tu le dirais à un ami en lui en
 
 Finis cette phrase dans la langue du clip : « Regarde, c'est … ». Garde qui et quoi. Enlève seulement la chute.
 
+- **Court** : vise 4 à 7 mots. Écris-le, puis enlève chaque mot dont on peut se passer. Un titre plus long doit le mériter, 12 mots et 64 caractères au grand maximum.
 - Une vraie phrase, avec un verbe, en minuscules, avec des mots de tous les jours.
 - Précis : il ne peut servir qu'à ce clip.
 - Vrai : la vidéo montre exactement ça.
-- 12 mots et 64 caractères au plus. Pas d'emoji, ou un seul s'il ajoute une réaction.
+- **Un emoji à la fin quand la vidéo est amusante** : c'est conseillé, pas obligatoire. Prends la réaction qu'on a en regardant : 😂 🤣 😭 😳 😮 👀 😒 💀. Un seul, deux au plus. Pas d'emoji d'objet, et aucun sur un sujet sérieux.
 
 Évite ce qui sonne comme un gros titre de journal : une étiquette sans verbe, un jeu de mots, une majuscule à chaque mot, une formule qu'on ne comprend qu'après avoir vu le clip.
 
 | Non | Pourquoi | Oui |
 |---|---|---|
-| Her Limit on Calling Mom | Une étiquette. Sa limite de quoi ? | she has a time limit for calls with your mom |
-| He Didn't Read the Fine Print | Un jeu de mots, on ne sait pas de quoi ça parle | he was fine with sharing until it went both ways |
-| Vet Student vs Puppy Girl | Deux noms, aucune action | a vet student tells a puppy girl the truth about dogs |
+| Her Limit on Calling Mom | Une étiquette. Sa limite de quoi ? | she times your calls with your mom 😳 |
+| He Didn't Read the Fine Print | Un jeu de mots, on ne sait pas de quoi ça parle | he liked sharing until she did too 😂 |
+| Vet Student vs Puppy Girl | Deux noms, aucune action | a vet student roasts a puppy girl 😭 |
+| your date says she starts a bar fight every time she drinks | Juste, mais trop long | she starts a bar fight every time 💀 |
 
 **Vérifie** : quelqu'un qui lit seulement le titre peut-il dire qui est là et ce qui se passe ? Sinon, réécris.
 
-**POV**, quand la demande le dit : la phrase commence par « POV: » et place le spectateur dans la scène, avec « you » ou « your ». Exemple : « POV: your date has a time limit for calls with your mom ».
+**POV** : seulement si la demande l'écrit. Sinon, jamais. La phrase commence par « POV: » et place le spectateur dans la scène, avec « you » ou « your ». Exemple : « POV: your date chokes you out 💀 ».
 
 Le titre est toujours à remplir. Quand le clip n'en affiche pas, il sert de nom et de première ligne de légende.
 

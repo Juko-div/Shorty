@@ -52,8 +52,8 @@ Les vidéos d'exemple, liens de bio et pages de concours éclairent le brief, ce
 
 Sans demande : sous-titres `duo` sur une ombre douce, et **pas de titre**. `sub_template` change le style. `title_style` ajoute un titre :
 
-- `hook` : une phrase affichée avec les sous-titres.
-- `pov` : une phrase « POV: … » seule pendant 5 s, puis les sous-titres. `title_duration` change la durée.
+- `hook` : une phrase courte affichée avec les sous-titres.
+- `pov` : une phrase « POV: … » seule pendant 5 s, puis les sous-titres. Seulement quand l'utilisateur ou le brief le demande. `title_duration` change la durée.
 
 Un ancien profil qui parle déjà de titre garde le sien.
 

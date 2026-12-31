@@ -62,7 +62,7 @@ Laisse un plan correct tel quel, même s'il n'est pas parfait. Aucun écran part
 
 Pas de titre, de son ni d'effet sans demande. Cherche un nom avec `shorty.py effects NOM` ou `shorty.py sounds`, seulement si tu en as besoin.
 
-Un titre est une phrase simple qui dit de quoi parle la vidéo, comme à un ami : qui, et ce qui se passe, en minuscules. « she has a time limit for calls with your mom », pas « Her Limit on Calling Mom ».
+Un titre est une phrase simple qui dit de quoi parle la vidéo, comme à un ami : qui, et ce qui se passe, en minuscules, en 4 à 7 mots, avec un emoji de réaction si la vidéo est amusante. « she times your calls with your mom 😳 », pas « Her Limit on Calling Mom ». Un POV seulement si on le demande.
 
 Tu ne sais pas retirer un passage au milieu d'un clip ni changer l'ordre des phrases. Si la demande l'exige, dis-le.
 
