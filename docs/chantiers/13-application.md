@@ -26,7 +26,7 @@ Vérifié sur ce PC le 24 décembre 2026.
 |---|---|---|
 | **Tauri (proposé)** | Reprend la maquette et GSAP. Utilise le WebView2 de Windows, donc une petite application | Un peu de Rust pour la fenêtre et les processus |
 | Electron | Tout en JavaScript | Embarque un navigateur entier, lourd avec 8 Go de RAM |
-| GPUI, piste de la [vision Studio](../STUDIO.md) | Le plus léger | Pas de GSAP. Toute l'interface serait à réécrire |
+| GPUI, piste de la [vision Studio](../archives/STUDIO.md) | Le plus léger | Pas de GSAP. Toute l'interface serait à réécrire |
 
 **L'IA** : l'application lance la commande `claude` déjà installée, avec le compte de l'utilisateur, et affiche ses étapes. Aucune clé à saisir dans l'application. Codex pourra venir ensuite par le même point d'entrée. Les conditions d'usage du compte sont à vérifier avant de distribuer l'application à d'autres personnes.
 

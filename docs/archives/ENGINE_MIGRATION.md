@@ -1,8 +1,8 @@
 # Journal de migration du moteur
 
-> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
+> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](../chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
 
-> Journal clos le 22 décembre 2026. La suite est dans les [fiches de chantier](ROADMAP.md).
+> Journal clos le 22 décembre 2026. La suite est dans les [fiches de chantier](../ROADMAP.md).
 
 ## 0 · Référence
 
@@ -121,7 +121,7 @@ Garder le MP4 parent et son manifeste séparés de la destination. Le moteur vé
 
 ## Étape 4 du plan validé · Reprise sous batch
 
-Commande du [banc local](../scripts/bench_resume.py) depuis la racine du dépôt : `./.venv/Scripts/python.exe -B scripts/bench_resume.py VIDEO_LOCALE TRANSCRIPT_JSON3`. Deux vidéos locales, trois clips de trois secondes par vidéo, neuf contrôles réussis pour chacune.
+Commande du [banc local](../../scripts/bench_resume.py) depuis la racine du dépôt : `./.venv/Scripts/python.exe -B scripts/bench_resume.py VIDEO_LOCALE TRANSCRIPT_JSON3`. Deux vidéos locales, trois clips de trois secondes par vidéo, neuf contrôles réussis pour chacune.
 
 | Phase | Clips encodés | Témoin 1 | Témoin 2 |
 |---|---|---:|---:|

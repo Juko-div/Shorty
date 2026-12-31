@@ -71,7 +71,7 @@ class EditorialPolicyTests(unittest.TestCase):
             request = json.loads(Path(result["request_path"]).read_text(encoding="utf-8"))
             self.assertEqual(request["campaign"]["editorial_preferences"], preferences)
             self.assertEqual((request["min_duration"], request["max_duration"]), (12, 65))
-            for name in ("curation_view_path", "curator_prompt_path"):
+            for name in ("curator_prompt_path",):
                 with self.subTest(document=name):
                     handoff = Path(result[name]).read_text(encoding="utf-8")
                     for preference in preferences.values():

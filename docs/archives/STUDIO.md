@@ -1,8 +1,8 @@
 # Shorty Studio · Vision produit et contraintes d’architecture
 
-[Tableau de bord](README.md) · [Feuille de route](ROADMAP.md) · [Architecture moteur](ARCHITECTURE_CIBLE_SHORTY.md)
+[Tableau de bord](../README.md) · [Feuille de route](../ROADMAP.md) · [Architecture moteur](ARCHITECTURE_CIBLE_SHORTY.md)
 
-**Statut** — Vision à long terme, hors du programme actif. Priorité à la [feuille de route](ROADMAP.md). Les interfaces et performances ci-dessous restent à prototyper. Le Studio natif est distinct des outils web locaux déjà présents.
+**Statut** — Vision à long terme, hors du programme actif. Priorité à la [feuille de route](../ROADMAP.md). Les interfaces et performances ci-dessous restent à prototyper. Le Studio natif est distinct des outils web locaux déjà présents.
 
 ## Scénario de référence
 

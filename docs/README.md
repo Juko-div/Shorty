@@ -6,13 +6,13 @@
 
 | Je veux… | Ouvrir |
 |---|---|
-| Savoir quoi faire ensuite et comment vérifier que c’est fini | [Feuille de route](ROADMAP.md) · [Idées mises de côté](PLUS_TARD.md) |
-| Comprendre l’expérience Chat, Éditeur et Galerie | [Vision Studio et décisions techniques](STUDIO.md) |
-| Comprendre le diagnostic et l’architecture visée | [Audit et proposition](PROPOSITION_REARCHITECTURE.md) · [Première étude](ARCHITECTURE_CIBLE_SHORTY.md) |
-| Voir les essais et mesures jusqu’au 22 décembre 2026 | [Journal de migration](ENGINE_MIGRATION.md), clos |
-| Produire et reprendre une campagne | [Runbook](../RUNBOOK.md) · [Contrats de campagne](ARCHITECTURE.md) |
+| Produire des clips | [Runbook](../RUNBOOK.md) |
+| Cadrer autrement, habiller, publier | [Cadrer](CADRER.md) · [Habiller](../.agents/skills/shorty-habillage/SKILL.md) · [Publier](PUBLIER.md) |
+| Changer ce que font les agents | [Curateur](../.claude/agents/shortform-curator.md) · [Monteur](../.claude/agents/shorty-monteur.md) · [Publication](agents/shorty-publisher.md) · [Sous-titres écrits à la main](agents/shorty-editorial-director.md) |
+| Savoir quoi faire ensuite | [À régler](A_REGLER.md) · [Feuille de route](ROADMAP.md) · [Plus tard](PLUS_TARD.md) |
+| Lire les formats de fichiers | [Architecture](ARCHITECTURE.md) |
 | Installer ou dépanner | [README](../README.md) · [Dépannage](../TROUBLESHOOTING.md) |
-| Comprendre les choix de départ | [Audit initial](AUDIT_INGENIERIE_SHORTY.md) |
+| Relire les anciennes études | [archives/](archives/), à ne pas suivre |
 
 ## Contrôler le dépôt
 

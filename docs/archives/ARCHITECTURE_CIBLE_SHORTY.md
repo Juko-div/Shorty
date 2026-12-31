@@ -1,8 +1,8 @@
 # Shorty · Architecture de référence du moteur audiovisuel programmable
 
-> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
+> Document historique. Shorty 3 a été retiré le 23 décembre 2026, voir le [chantier 7](../chantiers/07-moteur-unique.md). Son code reste dans l’historique Git.
 
-> Première étude, conservée comme référence. Le plan suivi est celui de la [feuille de route](ROADMAP.md).
+> Première étude, conservée comme référence. Le plan suivi est celui de la [feuille de route](../ROADMAP.md).
 
 **Décision proposée · version 0.1 · étude avant implémentation**  
 Périmètre du dépôt actif autour de `9559323`, y compris le travail local non suivi. Complément de [l’audit initial](AUDIT_INGENIERIE_SHORTY.md). Les noms d’API et de fichiers futurs sont des propositions. Les liens vers le code documentent l’existant.
@@ -227,7 +227,7 @@ for n, (a, b) in enumerate([(120, 150), (180, 203)], start=1):
 
 ### Une observation ne vaut pas une décision
 
-[Les tours de parole et indices visuels](../tools/source_timeline.py), le plan de podcast (retiré au chantier 23), [les intervalles de cadrage](../tools/edit_plan.py#L22) et les transcriptions actuelles fournissent les premières données. Conserver leur sémantique via des lecteurs. Éviter une nouvelle analyse lorsque les données correspondent déjà à la bonne source et au bon repère.
+[Les tours de parole et indices visuels](../../tools/source_timeline.py), le plan de podcast (retiré au chantier 23), [les intervalles de cadrage](../../tools/edit_plan.py#L22) et les transcriptions actuelles fournissent les premières données. Conserver leur sémantique via des lecteurs. Éviter une nouvelle analyse lorsque les données correspondent déjà à la bonne source et au bon repère.
 
 | Niveau | Exemple | Réutilisation |
 |---|---|---|
@@ -398,7 +398,7 @@ Un effet dépendant d’une segmentation ajoute un port d’observation consomm�
 | 0 · Référence | Inventorier les fichiers non suivis nécessaires, dont Shorty 3. Figer des fixtures portables et le protocole de mesure. Relever les versions effectives | Un nouveau poste peut reproduire les tests indispensables. Aucun média client requis pour la CI |
 | 1 · Lecture | Extraire la projection temporelle de [shorty3.py, le lecteur v1 et la validation pure. Écrire des tests différentiels de fenêtres | Mêmes éléments, mots, phases et durées sur les trois projets locaux. v1 demeure intact |
 | 2 · Premier parcours vertical | Centraliser la transaction de titre, le diff, la revue et le lancement. Adapter CLI et MCP. Utiliser le rendu v1 via adaptation tant que la représentation est compatible | Modifier t1, obtenir cinq secondes de revue, restaurer et rejouer. Revenir aux commandes v1 si non pris en charge |
-| 3 · Premier clip de campagne | Extraire de [cmd_batch](../tools/cli.py#L306) la résolution effective et la préparation. Convertir une coupe simple puis un duo. Préserver plan de curation, contraintes et manifeste historiques | Comparer les plans en parallèle sans double rendu systématique. Piloter par capacité et conserver le chemin [cutter](../tools/cutter.py#L82) pour les styles absents |
+| 3 · Premier clip de campagne | Extraire de [cmd_batch](../../tools/cli.py#L306) la résolution effective et la préparation. Convertir une coupe simple puis un duo. Préserver plan de curation, contraintes et manifeste historiques | Comparer les plans en parallèle sans double rendu systématique. Piloter par capacité et conserver le chemin [cutter](../../tools/cutter.py#L82) pour les styles absents |
 | 4 · Réutilisation | Brancher transcript, observations, QA et reçus. Réparer les échecs de manifeste et fiabiliser le choix CPU avant toute comparaison | Une reprise valide sans encodage, un changement de légende sans calcul vidéo, un fichier altéré détecté |
 | 5 · Coût du rendu | Expérimenter séparément cache visuel du pilote, retards à l’échantillon, fusion Editorial, puis concurrence | Comparaison A/B par option. Désactiver chaque optimisation sans changer le document |
 | 6 · Extension | Porter les autres styles, les variantes de campagne et Story selon leur fréquence réelle | Retirer une branche historique seulement après parité, restauration testée et absence de dépendants actifs |

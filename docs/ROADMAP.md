@@ -30,7 +30,7 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 22 | [Du volume et de la qualité : Shorty voit et monte, l'agent choisit](chantiers/22-montage-sans-bricolage.md) | Dix clips d'une vidéo, validés, sans script à côté | À faire |
 | 23 | [Finir le montage : un seul parcours, un code propre](chantiers/23-finir-le-montage.md) | Les cinq clips du test refaits sans les défauts notés | En cours |
 
-Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
+Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](archives/CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 
 Chantier 13 : fiche validée le 24 décembre 2026. Fait en partie sur la branche `c13-application`, réunie au moteur le 26 décembre 2026 à la demande de l'utilisateur. Sa place dans l'ordre reste à décider.
 
@@ -51,7 +51,7 @@ Chantier 23 : mis sur `main` le 31 décembre 2026 à la demande de l'utilisateur
 ## Où trouver le reste
 
 - **Ce qui reste à faire maintenant** : [À régler, un point à la fois](A_REGLER.md).
-- **Pourquoi ce plan** : [audit et architecture visée](PROPOSITION_REARCHITECTURE.md). En cas d'écart sur l'ordre, cette page fait foi.
+- **Pourquoi ce plan** : [audit et architecture visée](archives/PROPOSITION_REARCHITECTURE.md). En cas d'écart sur l'ordre, cette page fait foi.
 - **Comment on travaille** : section « Travailler sur le moteur » de [AGENTS.md](../AGENTS.md).
 - **Idées mises de côté** : [Plus tard](PLUS_TARD.md).
 - **Modèle de fiche** : [chantiers/MODELE.md](chantiers/MODELE.md).

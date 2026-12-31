@@ -1,6 +1,6 @@
 # Shorty · Contre-audit et proposition de réarchitecture
 
-> **Référence pour le diagnostic et l’architecture.** L’ordre des travaux est celui de la [feuille de route](ROADMAP.md), qui remplace la section 5. Shorty 3 a été retiré au [chantier 7](chantiers/07-moteur-unique.md) au lieu d’être fusionné.
+> **Référence pour le diagnostic et l’architecture.** L’ordre des travaux est celui de la [feuille de route](../ROADMAP.md), qui remplace la section 5. Shorty 3 a été retiré au [chantier 7](../chantiers/07-moteur-unique.md) au lieu d’être fusionné.
 
 22 décembre 2026, sur `refactor/shorty-engine` à `2ba65df`, modifications locales comprises. Proposition à valider, aucun code du moteur modifié.
 

@@ -1,6 +1,6 @@
 # Sous-agent shorty-editorial-director
 
-Composer les captions des clips déjà approuvés. Le [runbook](../../RUNBOOK.md) définit quand déléguer. Le prompt généré par prepare-captions fournit le style, les mots horodatés et le chemin prévu pour chaque plan.
+Composer les captions des clips déjà approuvés. Le [runbook](../../RUNBOOK.md) dit quand déléguer. Le prompt généré par prepare-captions fournit le style, les mots horodatés et le chemin prévu pour chaque plan.
 
 ## Composition
 

@@ -151,11 +151,9 @@ class Title(unittest.TestCase):
         self.assertEqual(hidden(end=5, alone=True), ((0.0, 5.0), (8.0, 9.0)))
         self.assertEqual((hidden(end=5), hidden(alone=True)), (((8.0, 9.0),),) * 2)
 
-    def test_a_pov_is_a_sentence(self):
-        from tools.curation import title_limits
-
-        self.assertEqual(title.format_title_casing("Pov: your date would rather watch"), "POV: your date would rather watch")
-        self.assertEqual((title_limits("POV: hello"), title_limits("Hello")), ((64, 12), (42, 6)))
+    def test_a_title_is_a_sentence_kept_as_it_was_written(self):
+        self.assertEqual(title.written(" Pov: your date  would rather watch"), "POV: your date would rather watch")
+        self.assertEqual(title.written("she’s got a time limit"), "she's got a time limit")
 
     def test_it_leaves_the_faces(self):
         self.assertEqual(picture.clear_of([()]), 0.125)

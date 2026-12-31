@@ -3,7 +3,7 @@ Guardrail de validation et diagnostics pour les Agents IA.
 
 Garantit qu'aucun agent IA ne produit de plan non conforme :
 - Détection des mots tronqués (avec timestamps exacts et suggestion de correction)
-- Respect strict des limites de titres (2-6 mots, max 42 caractères)
+- Respect strict des limites de titres (2 à 12 mots, 64 caractères)
 - Validation des pauses et chutes narratives (payoff local, pas de conjonction pendante)
 - Sortie structurée JSON machine-readable pour auto-correction immédiate par l'IA.
 """
@@ -13,8 +13,8 @@ import math
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
 
-from tools.boundary import load_all_words
-from tools.curation import file_digest, title_counts, title_limits
+from tools.boundary import load_all_words, words_inside
+from tools.curation import file_digest, title_counts, TITLE_LETTERS, TITLE_WORDS
 
 # Mots de liaison ou conjonctions interdites en fin de clip (signe de réponse tronquée)
 DANGLING_END_WORDS = {
@@ -23,13 +23,8 @@ DANGLING_END_WORDS = {
 }
 
 # Mots faibles en ouverture à froid (0-1s) : nuisent à l'accroche et suggèrent une coupe en cours de phrase
-WEAK_COLD_OPEN_WORDS = {
-    "and", "but", "so", "because", "or", "um", "uh", "erm", "well", "yeah", "yep",
-    "et", "mais", "donc", "car", "parce", "euh", "ben", "bah", "enfin", "bref", "ouais"
-}
-
+VAGUE_TITLE_STARTS = ("clip ", "part ", "partie ", "extrait ", "video ", "short ")  # Une étiquette, pas un titre.
 VAGUE_TITLE_PATTERNS = (
-    "clip ", "part ", "partie ", "extrait ", "video ", "short ",
     "the secret to success", "how to be successful", "how to succeed",
     "le secret du succès", "le secret du succes", "comment réussir", "comment reussir",
     "should i stay or should i go", "must watch", "must see",
@@ -37,7 +32,6 @@ VAGUE_TITLE_PATTERNS = (
 )
 
 TRANSCRIPT_REVIEW_CODES = {
-    "WEAK_COLD_OPEN_WARNING",
     "DEAD_AIR_WARNING",
     "LOW_SPEECH_DENSITY_WARNING",
 }
@@ -57,6 +51,14 @@ def _diagnose_extras(clip, clip_index, words, folder):
         return []
     return [{"clip_index": clip_index, "code": f"INVALID_{field.upper()}", "field": field, "message": message}
             for field, message in problems(clip, float(clip["start"]), float(clip["end"]), words, folder)]
+
+
+def edges(words, start, end, count=8):
+    """First and last words of a passage, to see where it is cut without reading it again."""
+    if not all(isinstance(limit, (int, float)) for limit in (start, end)):
+        return {}
+    said = [str(word["word"]).strip() for word in words_inside(words, start, end)]
+    return {"opens": " ".join(said[:count]), "closes": " ".join(said[-count:])}
 
 
 def diagnose_clip(
@@ -87,23 +89,23 @@ def diagnose_clip(
 
     # 2. Contrôle du titre d'accroche (hook_title)
     title = str(clip.get("hook_title", "")).strip()
-    (word_count, emoji_count), (letters, most) = title_counts(title), title_limits(title)
-    if len(title) > letters:
+    word_count, emoji_count = title_counts(title)
+    if len(title) > TITLE_LETTERS:
         diagnostics.append({
             "clip_index": clip_index,
             "code": "TITLE_TOO_LONG_CHARS",
             "field": "hook_title",
             "value": title,
-            "message": f"Le titre dépasse {letters} caractères ({len(title)} car.). Il risque de masquer la vidéo ou d'être tronqué.",
-            "suggestion": f"Raccourcir à une accroche de 2 à {most} mots hors emojis."
+            "message": f"Le titre dépasse {TITLE_LETTERS} caractères ({len(title)} car.). Il risque de masquer la vidéo ou d'être tronqué.",
+            "suggestion": f"Raccourcir à une phrase de 2 à {TITLE_WORDS} mots hors emojis."
         })
-    if not (2 <= word_count <= most):
+    if not (2 <= word_count <= TITLE_WORDS):
         diagnostics.append({
             "clip_index": clip_index,
             "code": "TITLE_WORD_COUNT_INVALID",
             "field": "hook_title",
             "value": title,
-            "message": f"Le titre doit compter entre 2 et {most} mots hors emojis ({word_count} mots détectés)."
+            "message": f"Le titre doit compter entre 2 et {TITLE_WORDS} mots hors emojis ({word_count} mots détectés)."
         })
     if emoji_count > 2:
         diagnostics.append({
@@ -177,8 +179,7 @@ def diagnose_clip(
 
     # 4. Intégrité acoustique : détection chirurgicale des mots coupés
     if words:
-        # Trouver les mots chevauchants
-        included_words = [w for w in words if w["start"] < end and w["end"] > start]
+        included_words = words_inside(words, start, end)
         if not included_words and clip.get("visual_only") is not True:
             diagnostics.append({
                 "clip_index": clip_index,
@@ -220,7 +221,7 @@ def diagnose_clip(
             else:
                 # Vérification de mot pendant (conjonction de coupure suspecte)
                 clean_last = str(last_w.get("word", "")).strip().strip(".,!?:;\"'—-").lower()
-                if clean_last in DANGLING_END_WORDS:
+                if clean_last in DANGLING_END_WORDS and not str(last_w["word"]).rstrip("\"'” ").endswith((".", "!", "?")):
                     diagnostics.append({
                         "clip_index": clip_index,
                         "code": "SUSPICIOUS_DANGLING_ENDING",
@@ -232,17 +233,6 @@ def diagnose_clip(
 
             # Contrôles qualité éditoriale (uniquement sur clips réalistes >= 4 mots)
             if len(included_words) >= 4:
-                clean_first = str(first_w.get("word", "")).strip().strip(".,!?:;\"'—-").lower()
-                if clean_first in WEAK_COLD_OPEN_WORDS:
-                    diagnostics.append({
-                        "clip_index": clip_index,
-                        "code": "WEAK_COLD_OPEN_WARNING",
-                        "field": "start",
-                        "value": start,
-                        "opening_word": clean_first,
-                        "message": f"Mot de liaison en ouverture ('{clean_first}'). Vérifiez si l'action ou la phrase pose un enjeu immédiatement.",
-                    })
-
                 # Intervalle sans mots transcrits (>= 3.5s)
                 max_gap = 0.0
                 for w_i in range(len(included_words) - 1):
@@ -270,22 +260,16 @@ def diagnose_clip(
                             "message": f"Densité vocale faible ({wps:.2f} mots/s sur {clip_dur:.1f}s). Vérifiez la progression à l'image et à l'écoute.",
                         })
 
-            # Contrôles Kallaway sur le titre (spécificité & longueur Triple-Lock <= 2 lignes)
             norm_title = " ".join(str(clip.get("hook_title", "")).strip().lower().split())
-            title_words = [w for w in norm_title.split(" ") if w]
-            if norm_title and (
-                len(norm_title) > 46
-                or len(title_words) > 7
-                or any(pat in norm_title for pat in VAGUE_TITLE_PATTERNS)
-            ):
+            if norm_title.startswith(VAGUE_TITLE_STARTS) or any(pat in norm_title for pat in VAGUE_TITLE_PATTERNS):
                 diagnostics.append({
                     "clip_index": clip_index,
                     "code": "VAGUE_TITLE_WARNING",
                     "field": "hook_title",
                     "value": clip.get("hook_title"),
                     "message": (
-                        f"Titre '{clip.get('hook_title')}' trop long ou trop vague (règle Kallaway : "
-                        "2 à 6 mots spécifiques, <= 42 car., 2 lignes max, zéro cliché)."
+                        f"Titre '{clip.get('hook_title')}' trop vague : il pourrait servir à n’importe quel clip. "
+                        "Dire qui est là et ce qui se passe."
                     ),
                 })
 
@@ -509,11 +493,11 @@ def validate_curated_plan_strict(
         diagnostics.extend(clip_diags)
         clips_summary.append({
             "index": idx,
-            "start": clip.get("start"),
-            "end": clip.get("end"),
+            "start": clip.get("start"), "end": clip.get("end"),
             "duration": round(float(clip.get("end", 0)) - float(clip.get("start", 0)), 2) if isinstance(clip.get("start"), (int, float)) and isinstance(clip.get("end"), (int, float)) else 0,
             "title": clip.get("hook_title"),
-            "valid": len(clip_errors) == 0
+            "valid": len(clip_errors) == 0,
+            **edges(words, clip.get("start"), clip.get("end")),
         })
 
     # Détection de chevauchements entre extraits et titres en doublon

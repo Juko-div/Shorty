@@ -103,7 +103,7 @@ def _prepare_agent_curation(args, video_path, transcript_data):
     plan_dest = destination / "plan.json"
     campaign_flag = f" --campaign {args.campaign}" if getattr(args, "campaign", None) else ""
     next_steps = [
-        f"1. Déléguer au sous-agent `shortform-curator` en lui fournissant `{curator_prompt_path}` et `{curation_view_path}` (plus `transcript.json` pour les bornes exactes).",
+        f"1. Donner à l’agent `shortform-curator` le chemin `{curator_prompt_path}`, rien d’autre.",
         f"2. Écrire le plan retourné par le sous-agent dans `{plan_dest}`.",
         f"3. Valider : `python shorty.py curate-check {plan_dest} --video \"{video_path}\"{campaign_flag} --fix`",
         f"4. Rendre : `python shorty.py batch \"{video_path}\" --clips {plan_dest}{campaign_flag}`",
@@ -350,11 +350,14 @@ def cmd_curate_check(args):
         maximum=max_dur or float("inf"),
     )
     print(f"✅ Plan valide : {len(clips)} clips approuvés (transcript: {transcript}).")
+    for clip in report["clips_summary"]:
+        print(f"   {clip['index'] + 1}. {clip['start']:g}-{clip['end']:g} ({clip['duration']:g} s) « {clip.get('opens', '')} … » → « … {clip.get('closes', '')} »")
     warnings = [d for d in report.get("diagnostics", []) if d.get("severity") == "warning"]
     if warnings:
         print(f"⚠️ {len(warnings)} recommandation(s) éditoriale(s) non bloquante(s) :")
         for w in warnings:
-            print(f"   [{w.get('code')}] {w.get('message')}")
+            where = f"Clip {w['clip_index'] + 1} : " if isinstance(w.get("clip_index"), int) else ""
+            print(f"   {where}{w.get('message')} [{w.get('code')}]")
 
 
 def cmd_prepare_captions(args):
@@ -516,7 +519,7 @@ def cmd_curate(args):
         "min_duration": args.min_duration,
         "max_duration": args.max_duration,
         "next_steps": [
-            f"1. Déléguer la sélection des clips au sous-agent `shortform-curator` avec `{curator_prompt_path}` et `{curation_view_path}`.",
+            f"1. Donner à l’agent `shortform-curator` le chemin `{curator_prompt_path}`, rien d’autre.",
             f"2. Sauvegarder le plan JSON certifié dans `{plan_dest}`.",
             f"3. Reprendre et rendre : `python shorty.py curate \"{video_path}\" --plan {plan_dest}{campaign_flag} --fix --render` (ou `curate-check --fix` puis `batch`).",
         ],

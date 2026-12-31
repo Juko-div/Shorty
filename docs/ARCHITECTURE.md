@@ -7,7 +7,7 @@ Le [runbook](../RUNBOOK.md) décrit le workflow. Ce document décrit les fichier
 | Décision | Couche qui en est responsable | Contrat avec l’étape suivante |
 |---|---|---|
 | Sources autorisées, quota, durées imposées | Profil et préparation de campagne | `request.json` fige les contraintes du lot |
-| Préférences par format | `tools/editorial_policy.py` | Le prompt et la vue présentent le même repère au curateur |
+| Préférences par format | `tools/editorial_policy.py` | Le prompt donne le repère au curateur |
 | Choix des passages | Curateur | `plan.json` contient les bornes et les observations qui motivent les coupes |
 | Acceptation du plan | Validation | Les erreurs techniques bloquent. Les alertes orientent la relecture |
 | Cadrage, texte, audio | Rendu | MP4 et manifeste décrivent la sortie réelle |
@@ -21,11 +21,11 @@ Pour ajouter un format éditorial, ajoute son repère au catalogue puis vérifie
 
 ```text
 campaigns/curation/<stem>/
-  curator_prompt.md   # Prompt clé-en-main prêt à injecter au sous-agent shortform-curator
-  curation_view.md    # Vue complète chapitrée (~3 min/chapitre) avec marqueurs ⚡ ❓ 🔢 [pause]
+  curator_prompt.md   # La demande : brief, nombre, fichiers, format du plan
+  curation_view.md    # Toute la transcription, une ligne par réplique : début-fin voix: texte [sons]
   transcript.json     # Transcript COMPLET, horodaté mot-à-mot
   request.json        # Contraintes machine + delegation_required=true + delegate_to
-  instructions.md     # Consignes de reprise et commandes exactes
+  instructions.md     # Copie des consignes du curateur, pour un outil sans agents Claude
   plan.json           # Livrable certifié du sous-agent shortform-curator
   captions_handoff/   # Généré par `prepare-captions` pour shorty-editorial-director :
     director_prompt.md  # Prompt clé-en-main + référence à styles/<style>.json
@@ -49,13 +49,13 @@ campaigns/curation/<stem>/
   "transcript_sha256": "<SHA-256 du fichier transcript.json exact>",
   "reviewer": {
     "role": "shortform-curator",
-    "name": "shortform-curator-subagent"
+    "name": "shortform-curator"
   },
   "clips": [
     {
       "start": 120.1,
       "end": 143.8,
-      "hook_title": "Le vrai coût du choix",
+      "hook_title": "il refuse de choisir et ça lui coûte cher",
       "selection_method": "semantic_subagent",
       "title_reason": "Nomme le paradoxe développé dès les 2 premières secondes.",
       "local_idea": "Un choix apparemment gratuit a un coût concret.",
@@ -74,7 +74,7 @@ campaigns/curation/<stem>/
 `validate_curated_plan_strict()` réalise deux niveaux de contrôle :
 1. **Erreurs bloquantes** (`valid=False`) : schéma, `source_path`, `transcript_sha256`, bornes inversées/hors durée vidéo, durées hors bornes campagne, chevauchement de clips, mot coupé au début ou à la fin (`START_WORD_TRUNCATED`, `END_WORD_TRUNCATED`), `requires_external_context=true`, `cuts_required_response=true`, plan éditorial manquant si requis.
 2. **Alertes non bloquantes**, sur les clips de 4 mots ou plus. Elles signalent un passage à revoir, sans note :
-   - `WEAK_COLD_OPEN_WARNING` : démarrage sur un mot de liaison faible (`and`, `but`, `so`, `et`, `mais`, `donc`, `euh`…).
+   - `SUSPICIOUS_DANGLING_ENDING` : fin sur un mot de liaison, sans ponctuation.
    - `DEAD_AIR_WARNING` : silence interne `>= 3.5s`.
    - `LOW_SPEECH_DENSITY_WARNING` : densité vocale `< 1.1 mot/s` sur un clip `>= 10s`.
    - `DUPLICATE_TITLE_WARNING` : titres identiques dans le même plan.

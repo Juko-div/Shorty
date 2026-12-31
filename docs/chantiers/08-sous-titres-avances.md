@@ -16,7 +16,7 @@ Mesuré le 23 décembre 2026 sur un extrait de 3 s de la campagne Caylus, un ess
 - Pas de lueur, de dégradé ni de texte derrière la personne.
 - La hauteur vient du style. Le texte peut couvrir un visage ou se perdre sur un fond clair.
 - Un aperçu prend 3 à 6 s avec un style simple, 14 à 31 s avec un avancé.
-- Un nouveau style avancé touche environ dix endroits du code. Voir la [critique](../CRITIQUE_DECEMBRE_2026.md).
+- Un nouveau style avancé touche environ dix endroits du code. Voir la [critique](../archives/CRITIQUE_DECEMBRE_2026.md).
 
 ## Périmètre
 

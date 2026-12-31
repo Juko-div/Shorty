@@ -86,7 +86,7 @@ def format_campaign_caption(
     Formate la légende TikTok/Reels selon les règles exactes du brief Whop.
     Alterne les lignes de redirection pour éviter les posts dupliqués.
     """
-    hook_line = custom_caption_hook or hook_title.upper()
+    hook_line = custom_caption_hook or hook_title
     lines = campaign_data.get("caption_lines", [])
     selected_line = random.choice(lines) if lines else "Watch the full episode on YouTube"
 

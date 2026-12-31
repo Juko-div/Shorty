@@ -152,68 +152,12 @@ def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> Ima
     return ImageFont.load_default()
 
 
-def format_title_casing(text: str) -> str:
-    """
-    Formate un titre en casse éditoriale moderne (Title Case soigné)
-    au lieu de forcer du 100% TOUT-MAJUSCULE.
-    Préserve les acronymes, montants et chiffres ($4.5M, $100M, 9-to-5, CEO, WWE, GPA, etc.).
-    """
-    if not text:
-        return ""
-
-    if text.upper().startswith("POV"):  # Une phrase, pas un titre : elle garde la casse de l'auteur.
-        return "POV" + text[3:].replace("’", "'").replace("‘", "'")
-
-    # Normalisation des apostrophes et guillemets typographiques pour un rendu homogène
-    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
-
-    LOWERCASE_WORDS = {
-        "a", "an", "the", "and", "but", "or", "for", "nor", "on", "at", "to",
-        "from", "by", "with", "in", "of", "off", "as", "via",
-        # Français
-        "le", "la", "les", "un", "une", "des", "du", "de", "d", "l",
-        "et", "ou", "mais", "donc", "pour", "avec", "dans", "sur", "par", "en"
-    }
-
-    ACRONYMS = {
-        "WWE", "CEO", "AI", "IA", "USA", "UK", "USD", "LLC", "ATM", "GPA",
-        "TV", "FBI", "CIA", "UFC", "NBA", "NFL", "NHL", "FIFA", "YT", "IG"
-    }
-
-    tokens = text.split()
-    formatted = []
-
-    for i, token in enumerate(tokens):
-        # Préserver les émojis intacts sans altération de casse
-        if is_emoji(token):
-            formatted.append(token)
-            continue
-
-        # Vérifier si c'est un montant ou un format chiffré spécial ($100M, 40K, 9-to-5, etc.)
-        if re.search(r"(\$|\b\d+[mkb]?\b|\b\d+,\d+\b)", token, re.IGNORECASE):
-            formatted.append(token.upper())
-            continue
-
-        pure_word = re.sub(r"[^\w]", "", token).upper()
-        if pure_word in ACRONYMS:
-            formatted.append(token.upper())
-            continue
-
-        token_lower = token.lower()
-        clean_lower = re.sub(r"[^\w]", "", token_lower)
-
-        if i == 0 or i == len(tokens) - 1:
-            formatted.append(token.capitalize())
-        elif clean_lower in LOWERCASE_WORDS:
-            formatted.append(token.lower())
-        else:
-            if "-" in token:
-                parts = token.split("-")
-                formatted.append("-".join(p.capitalize() if p.lower() not in LOWERCASE_WORDS else p.lower() for p in parts))
-            else:
-                formatted.append(token.capitalize())
-
-    return " ".join(formatted)
+def written(text: str) -> str:
+    """Le titre tel que son auteur l'a écrit, avec des guillemets droits. Demandé par l'utilisateur : pas de majuscule à chaque mot."""
+    text = " ".join(text.split())
+    for curly, straight in (("’", "'"), ("‘", "'"), ("“", '"'), ("”", '"')):
+        text = text.replace(curly, straight)
+    return "POV" + text[3:] if text.upper().startswith("POV") else text
 
 
 def create_title_overlay(
@@ -234,7 +178,7 @@ def create_title_overlay(
     """
     Génère un calque transparent 1080x1920 avec le titre d'accroche et un badge d'invités optionnel.
     - Police : Inter-Bold officielle (format Instagram / TikTok)
-    - Casse : Title Case éditorial moderne (ou majuscules)
+    - Casse : celle de l'auteur (ou majuscules)
     - Espacement : standard naturel (letter_spacing = 0)
     - Coloration spécifique des mots-clés / sujet principal (jaune éclatant par défaut)
     - Rendu multi-passes sans superposition destructrice de contours
@@ -251,7 +195,7 @@ def create_title_overlay(
     if uppercase:
         clean_text = title_text.strip().upper()
     else:
-        clean_text = format_title_casing(title_text.strip())
+        clean_text = written(title_text)
 
     words = clean_text.split()
     if not words:

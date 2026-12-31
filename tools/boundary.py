@@ -20,6 +20,11 @@ def clean_word(word: str) -> str:
     """Nettoie la ponctuation d'un mot pour vérification lexicale."""
     return "".join(c for c in word.lower() if c.isalnum() or c == "'")
 
+def words_inside(words, start, end):
+    """Words of a passage: those whose middle is in it. One that a limit only brushes belongs to its neighbour, as in clip_boundaries."""
+    return [word for word in words if start <= (word["start"] + word["end"]) / 2 <= end]
+
+
 def load_all_words(transcript_data_or_path: str | Path | Dict[str, Any]) -> List[Dict[str, Any]]:
     """Extrait la liste ordonnée et indexée de tous les mots horodatés d'une vidéo."""
     if isinstance(transcript_data_or_path, (str, Path)):

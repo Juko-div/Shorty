@@ -41,7 +41,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | **Deux campagnes sur le même compte** | La remise en file d'un post raté et les heures proposées ne regardent que la campagne du post. À traiter avant de programmer deux campagnes à la fois sur un compte. Vu au chantier 20 |
 | Discussion d'un clip ouvert depuis une campagne | La demande part dans la dernière discussion, parfois celle d'une autre campagne. Vu au chantier 20 |
 | Fraîcheur du contrôle « déjà sortie ? » | Schedchie répète sa réponse pendant 5 minutes : une vidéo apparue entre-temps pourrait être manquée avant une remise en file. Supposé, pas reproduit. Vu au chantier 20 |
-| Studio natif | Voir la [vision Studio](STUDIO.md) |
+| Studio natif | Voir la [vision Studio](archives/STUDIO.md) |
 | Schedchie sans son fichier Node | Si `cli.js` est introuvable, `tools/schedchie.py` lance le fichier `.cmd`, qui interprète `&` et `%` dans un texte de post. Sans effet sur ce PC, où `cli.js` est présent. Correction : refuser au lieu de lancer le `.cmd`. Relecture de sécurité du 30 décembre 2026 |
 | Téléchargement incomplet annoncé réussi | Quand la connexion coupe, yt-dlp saute les morceaux manquants et `tools/downloader` annonce « success ». Vu le 30 décembre 2026 : 9 minutes reçues sur 45. Correction : arrêt si un morceau manque, et durée reçue comparée à la durée annoncée |
 | Retouche « auto » d'un passage, ou clip rallongé : décalage possible d'une image | Le passage est relu depuis un autre instant que le clip. Calculé, pas encore vu à l'image. Juste sur le clip mesuré le 31 décembre 2026 |

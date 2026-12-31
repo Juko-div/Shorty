@@ -2,7 +2,7 @@
 
 Validée par l'utilisateur le : à remplir avant de commencer.
 
-Demandé par l'utilisateur le 28 décembre 2026. Reprend, en plus simple, l'éditeur de la [vision Studio](../STUDIO.md).
+Demandé par l'utilisateur le 28 décembre 2026. Reprend, en plus simple, l'éditeur de la [vision Studio](../archives/STUDIO.md).
 
 ## But
 

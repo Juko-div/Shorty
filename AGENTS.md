@@ -37,10 +37,15 @@ Sur une nouvelle copie du dépôt, activer le contrôle avec `git config core.ho
 
 ## Produire une campagne
 
-Lire le parcours par défaut et la section « Identifier la source et le brief » du [runbook](RUNBOOK.md). Pour une campagne, utiliser campaign run du lancement à la livraison. Consulter les sections détaillées selon le résultat retourné, et les journaux si un blocage le nécessite.
+Suivre le [runbook](RUNBOOK.md), du brief à la remise, avec `campaign run`. Chacun fait sa part :
 
-Une source peut être un fichier joint, une vidéo déposée dans le dépôt, un dossier, un lien média ou un brief Drive. Vérifier le contenu de `input/` et `experiments/inputs/` avec `shorty.py list --json` lorsqu’une source locale est plausible. Lire les briefs fournis avec le connecteur adapté et suivre les liens qui désignent réellement les sources. Reporter les règles vérifiées dans le profil de campagne local. Demander une précision seulement si les outils disponibles laissent une ambiguïté réelle ou un accès bloqué.
+| Qui | Fait | Reçoit |
+|---|---|---|
+| [`shortform-curator`](.claude/agents/shortform-curator.md) | Lit la transcription, choisit les passages, écrit les titres | Le chemin de `curator_prompt.md`, rien d’autre |
+| Shorty | Transcrit, cadre, sous-titre, rend, contrôle | Le plan |
+| [`shorty-monteur`](.claude/agents/shorty-monteur.md) | Regarde les images, corrige, écarte | Les clips, la demande mot pour mot, les règles du brief |
+| [`shorty-publisher`](docs/agents/shorty-publisher.md) | Prépare un calendrier de posts, voir [Publier](docs/PUBLIER.md) | La demande mot pour mot |
 
-Pour la production, reprendre un plan approuvé compatible ou déléguer le choix des extraits et des titres à `shortform-curator`. Shorty gère la cascade de transcription, puis exécute le cadrage et le rendu localement. Le runbook précise quand préparer une composition de sous-titres, comment reprendre un lot et comment décider qu’il est prêt à remettre.
+Lancer ces agents sous leur nom, pas un agent général : il charge à lui seul des dizaines de milliers de tokens avant de commencer. Aucun post ne part sans l’accord de l’utilisateur sur le calendrier complet.
 
-Pour une demande de publication, transmettre la demande mot pour mot à `shorty-publisher`, selon l’étape 8 du runbook. Aucun post ne part sans l’accord de l’utilisateur sur le calendrier complet.
+Une consigne s’écrit à un seul endroit, chez celui qui s’en sert. Quand un réglage change dans le code, corriger la fiche qui en parle dans le même commit.
