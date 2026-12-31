@@ -174,6 +174,20 @@ class Cuts(unittest.TestCase):
     def test_each_shot_of_the_camera_can_be_changed_alone(self):
         self.assertEqual(len(Framer(footage((2, [face(960)]), (2, [face(950)]))).shots()), 2)
 
+    def test_the_frame_changes_with_the_camera_wherever_the_clip_starts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "cut.mp4")
+            subprocess.run([get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=640x360:r=25:d=2", "-f", "lavfi", "-i",
+                            "color=c=blue:s=640x360:r=25:d=2", "-filter_complex", "[0][1]concat=n=2", "-c:v", "libx264", str(path)],
+                           check=True, stdin=subprocess.DEVNULL)
+            for part in (0, 0.2, 0.45, 0.6, 0.9):  # The clip starts between two pictures of the source.
+                start = 0.8 + part / 25
+                shots = Framer(Footage.read(path, start, start + 2)).shots()
+                with self.subTest(part=part):
+                    self.assertEqual(len(shots), 2)
+                    first = (50 - np.ceil(start * 25 - 1e-6)) / 25  # First blue picture, on the clock of the clip.
+                    self.assertTrue(first - 0.04 < shots[1]["start"] <= first, (shots[1]["start"], first))
+
     def test_the_first_picture_of_a_shot_is_never_left_to_the_one_before(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "cut.mp4")

@@ -145,9 +145,12 @@ def _divided(picture):
 
 
 def _pictures(source, start, duration, fps, tall):
-    """Every picture of the passage, small. Two threads: another clip can be rendering."""
+    """Every picture of the passage, small. The clock starts at the first one, as in the clip: see `source` in engine/graph.py.
+
+    Two threads: another clip can be rendering.
+    """
     command = [get_ffmpeg_exe(), "-v", "error", "-nostdin", "-threads", "2", "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(source),
-               "-an", "-vf", f"fps={fps:.6f},scale={WIDTH}:{tall}:flags=bilinear,setsar=1", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
+               "-an", "-vf", f"setpts=PTS-STARTPTS,fps={fps:.6f},scale={WIDTH}:{tall}:flags=bilinear,setsar=1", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
     size = WIDTH * tall * 3
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size)
     try:

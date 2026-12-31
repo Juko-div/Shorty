@@ -1,7 +1,7 @@
 """Prepare an approved passage: its exact limits, then the shots of its framing."""
 from tools.decide.framing import Camera, steady
 
-VERSION = 8  # Raise it when the same passage would be framed another way: finished clips are then made again.
+VERSION = 9  # Raise it when the same passage would be framed another way: finished clips are then made again.
 
 
 def limits(path, start, end, transcript, metadata, *, align, min_duration=0, max_duration=float("inf")):

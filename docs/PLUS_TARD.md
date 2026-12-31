@@ -44,6 +44,13 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Studio natif | Voir la [vision Studio](STUDIO.md) |
 | Schedchie sans son fichier Node | Si `cli.js` est introuvable, `tools/schedchie.py` lance le fichier `.cmd`, qui interprète `&` et `%` dans un texte de post. Sans effet sur ce PC, où `cli.js` est présent. Correction : refuser au lieu de lancer le `.cmd`. Relecture de sécurité du 30 décembre 2026 |
 | Téléchargement incomplet annoncé réussi | Quand la connexion coupe, yt-dlp saute les morceaux manquants et `tools/downloader` annonce « success ». Vu le 30 décembre 2026 : 9 minutes reçues sur 45. Correction : arrêt si un morceau manque, et durée reçue comparée à la durée annoncée |
+| Retouche « auto » d'un passage, ou clip rallongé : décalage possible d'une image | Le passage est relu depuis un autre instant que le clip. Calculé, pas encore vu à l'image. Juste sur le clip mesuré le 31 décembre 2026 |
+| `render` ne pose pas les bornes comme une campagne | `snap_short_boundaries` dans `cutter.py`, `passage.prepare` ailleurs. Relevé par la critique du 31 décembre 2026, qui a vu une fin à 198,06 s au lieu de 196,30 |
+| Échec d'ElevenLabs peu visible | Le repli vers un autre service n'est dit que dans le journal, et le délai est de 120 s. Critique du 31 décembre 2026, à reproduire |
+| Le contrôle qualité ne cherche ni visage coupé, ni éclair, ni texte coupé | Critique du 31 décembre 2026. L'éclair d'une image est passé à travers |
+| Reprendre un ancien lot peut refaire des clips validés | Le code de transcription compte dans l'empreinte du rendu. Critique du 31 décembre 2026, à reproduire |
+| `clip board` absent du serveur MCP | Un agent doit donner un numéro de plan qu'il ne peut pas voir. Vérifié dans `mcp_server.py` |
+| Droits de l'assistant de l'application : filtre de `publish` sur le texte exact | Supposé par la critique du 31 décembre 2026, à tester avant de conclure |
 
 ## Questions ouvertes
 
