@@ -118,7 +118,7 @@ class Listener:
                 known[rank] = self.open[which]
                 taken.add(which)
         for rank, (index, face) in enumerate(zip(large, places)):
-            near = known.get(rank) or {"face": face, "number": number, "first": None, "crops": [], "looks": {}}
+            near = known.get(rank) or {"face": face, "number": number, "first": None, "crops": [], "looks": {}, "views": []}
             for tick, seen, grey in self.waiting:
                 if near["number"] < seen <= number or seen == number and not near["crops"]:
                     part = (seen - near["number"]) / max(1, number - near["number"])
@@ -129,6 +129,13 @@ class Listener:
             opened.append(near)
         self.done += [track for which, track in enumerate(self.open) if which not in taken]
         self.open, self.waiting = opened, []
+
+    def views(self, number, every):
+        """Followed faces that were not looked at closely for a while: (place in the list of faces, where to keep the view)."""
+        for track in self.open:
+            if track["number"] == number and number >= track.get("viewed", -every) + every:
+                track["viewed"] = number
+                yield track["looks"][number], track["views"]
 
     def _close(self):
         self.done += self.open

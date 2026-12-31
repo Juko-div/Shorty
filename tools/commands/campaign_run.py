@@ -12,6 +12,7 @@ from filelock import FileLock
 
 from tools.campaign import campaign_sources, get_campaign_path, load_campaign_profile
 from tools.campaign_rules import campaign_rules, write_checklist
+from tools.decide import people
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
 from tools.subtitles import missing_font
@@ -101,6 +102,16 @@ def _advance(job, folder, profile, target, persist):
         "view": str(pack / "curation_view.md"), "request": str(pack / "request.json"),
         "plan": str(plan), "rules": campaign_rules(profile),
     }
+    wanted = profile.get("people_first") or []
+    if wanted:  # A step of its own, only for the campaigns that name people.
+        _set_stage(job, "people", persist)
+        unknown = people.missing(video, wanted)
+        curation_request["people"] = {"board": people.load(video)["board"], "first": wanted, "to_name": unknown}
+        if unknown and plan.is_file():
+            return {**curation_request, "status": "people_requested",
+                    "todo": f"Regarder la planche, puis : shorty.py people \"{video}\" --name NUMERO=NOM. Reprendre ensuite le lot."}
+        if not unknown:
+            people.tell(video, first=wanted)
     if not plan.is_file():
         return curation_request
 
@@ -295,7 +306,7 @@ def run_campaign(args):
     ready = sum(result.get("ready", 0) for result in results)
     statuses = {result["status"] for result in results}
     status = ("failed" if statuses & {"failed", "qa_failed"} else
-              "awaiting_decisions" if "curation_requested" in statuses else
+              "awaiting_decisions" if statuses & {"curation_requested", "people_requested"} else
               "completed" if ready >= state["target"] else "incomplete")
     exports = [path for result in results for path in result.get("exports", [])]
     print(json.dumps({"status": status, "ready": ready, "target": state["target"],

@@ -2,6 +2,7 @@
 
 The frame goes to the one who speaks. While nobody speaks, it stands in the middle of the source. It leaves the middle only
 when nobody is there, or when somebody closer to the camera is on a side. Then it goes to them. With nobody on the sides either, it stays in the middle.
+Those who come first for the author win over anybody else, even silent: see « people ». When none is there, nothing changes.
 The picture is parted between two people only when that is asked for.
 """
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from tools.decide.footage import Footage, person
+from tools.decide.people import DOUBT, gallery
 from tools.decide.speaking import SURE
 
 HALF, HEAD = 1.125, 0.42  # Shape of half a tall clip, and where the face stands in it from the top.
@@ -22,6 +24,8 @@ class Rules:
     close: float = 0.85      # Height of a face in the middle, compared with that subject, from which the frame stays too.
     held: float = 0.8        # Part of the shot when the middle must hold such a person.
     speaking: float = 2.0    # Added to the worth of the one who speaks: more than any difference of size.
+    first: float = 5.0       # Added to the worth of somebody who comes first: more than all the rest together.
+    visible: float = 0.45    # Height, compared with a close face of the shot, under which coming first does not count.
     profile: float = 0.45    # Weight of a face seen from the side, compared with one that looks ahead.
     changing: float = 6.0    # Cost of going from one person to another in the same shot.
     loyal: float = 2.5       # How much more it costs to go to somebody silent: the last one who spoke keeps the frame.
@@ -74,7 +78,7 @@ class Framer:
         people, middle = self.footage.people(first, last), self.footage.width / 2
         if len(people) < 4 or people[0].face.height > self.rules.tiny * self.footage.height:
             return None
-        if any(_speaks(one.face) for one in people):  # Whoever speaks is followed, however far.
+        if any(_speaks(one.face) or one.face.first > DOUBT for one in people):  # Whoever speaks is followed, however far.
             return None
         nearest = min(people, key=lambda one: abs(one.face.x - middle))
         if abs(nearest.face.x - middle) < self.width * 0.3:
@@ -92,6 +96,8 @@ class Framer:
             subject = person(part).face
 
             def matters(face):
+                if subject.first > DOUBT >= face.first:
+                    return False
                 if _speaks(subject) > 0.3:  # Somebody who listens in the middle does not keep the frame there.
                     return abs(face.x - subject.x) < 0.1 * self.footage.width
                 return self._worth(face) >= self.rules.enough * self._worth(subject) or face.height >= self.rules.close * subject.height
@@ -192,7 +198,13 @@ class Framer:
     def _worth(self, face, usual=None):
         """Close to the camera, looking at it, whole, and speaking. `usual` is the height that counts as close in this shot."""
         size = min(face.height / (usual or 0.2 * self.footage.height), 1.5)
-        return size * (0.1 if face.edge < 0.1 else 0.3 if face.edge < 0.3 else 1) * ((self.rules.profile if face.eyes < 0.2 else 1) + self.rules.speaking * _speaks(face))
+        return size * _whole(face) * ((self.rules.profile if face.eyes < 0.2 else 1) + self.rules.speaking * _speaks(face))
+
+    def _ranked(self, face, usual):
+        """The same, where those who come first win unless they are tiny. Between them, nothing changes.
+        Somebody who speaks and cannot be named is not set aside for a silent one: it is often one of them, seen from the side."""
+        known = 1.0 if face.first > DOUBT and face.height >= self.rules.visible * usual else _speaks(face) if face.first == DOUBT else 0.0
+        return self._worth(face, usual) + self.rules.first * _whole(face) * known
 
     def _subjects(self, first, last):
         """The best series of faces (Viterbi), parted each time it goes to somebody else."""
@@ -209,16 +221,16 @@ class Framer:
             return abs(after.x - before.x - turned) < near and 0.7 < after.height / before.height < 1.43
 
         turns = {}
-        scores, origins = [self._worth(face, usual) for face in footage.faces[looked[0]]], []
+        scores, origins = [self._ranked(face, usual) for face in footage.faces[looked[0]]], []
         for before, number in zip(looked, looked[1:]):
             row, origin, turned = [], [], _turned(footage.faces[before], footage.faces[number], footage.width)
             turns[number] = turned
             for face in footage.faces[number]:
-                leaving = rules.changing * (1 if _speaks(face) else rules.loyal)
+                leaving = rules.changing * (1 if _speaks(face) or face.first > DOUBT else rules.loyal)
                 costs = [score - (0 if same(other, face, number - before, turned) else leaving)
                          for score, other in zip(scores, footage.faces[before])]
                 best = int(np.argmax(costs))
-                row.append(costs[best] + self._worth(face, usual) * min(4, (number - before) / step))
+                row.append(costs[best] + self._ranked(face, usual) * min(4, (number - before) / step))
                 origin.append(best)
             scores = row
             origins.append(origin)
@@ -252,6 +264,11 @@ def _turned(before, after, width):
     return found
 
 
+def _whole(face):
+    """Little for a face that the edge of the picture cuts."""
+    return 0.1 if face.edge < 0.1 else 0.3 if face.edge < 0.3 else 1
+
+
 def _speaks(face):
     """From 0, silent or not sure, to 1."""
     return min(1.0, face.voice / 3) if face.voice > SURE * 0.7 else 0.0
@@ -278,4 +295,4 @@ def _simple(numbers, path, near=2.0):
 
 def choose(source, start, end, *, ratio=9 / 16, split=False):
     """Shots of a passage of the source, in seconds from its start."""
-    return Framer(Footage.read(source, start, end), ratio, split).shots()
+    return Framer(Footage.read(source, start, end, gallery(source)), ratio, split).shots()

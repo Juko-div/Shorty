@@ -105,5 +105,11 @@ Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisa
 
 - Même lot Blind Dating, même plan, sans retouche, `output/blind_dating_test_2`. Regardé en images : les erreurs 1, 2, 3, 6 et 9 ne se voient plus, 10 corrigée sur l'extrait Nixxi. Erreur 4 couverte par un test, clip Lacy pas refait. Erreur 5 : le titre évite les visages, pas le chat d'un live.
 - Montage des cinq clips : 4 min 42, contre 5 min 53 au premier essai.
-- Restent : personnes interdites (7), temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
+- Personnes à montrer d'abord (7), demandé le 31 décembre 2026 : étape facultative, `shorty.py people` et `people_first` dans le profil. Choix de l'utilisateur : préférer certains visages, pas en interdire.
+  - Essai à part sur les cinq extraits, 87 plans, 277 visages : 252 nommés, environ 8 confusions entre personnes comptées à l'œil, presque toutes entre deux visages collés ou de profil. Sur trois vidéos de Lacy tenues à la main, chaque groupe regardé montre une seule personne.
+  - Lot `output/blind_dating_test_3`, même plan : 5 plans changent. L'interdite quitte le cadre sur 4 (clip 1 à 25,9 et 26,4 s, clip 2 à 15,6 s, clip 5 à 21,9 s).
+  - Défaut restant : clip 2 à 31 s, Clarus parle de profil sans être reconnue, le cadre montre Benny.
+  - Écart avec la règle dite à l'utilisateur : un visage non reconnu qui parle peut garder le cadre devant une personne privilégiée muette. C'est souvent l'une d'elles, de profil.
+  - Lecture de l'épisode de 45 min : 2 min 32, une fois par vidéo.
+- Restent : temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
 - Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.

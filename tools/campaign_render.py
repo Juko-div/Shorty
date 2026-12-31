@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from tools import clip_fx
+from tools.decide.people import fingerprint
 from tools.edit_plan import PODCAST_MODES
 from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine.render_plan import Preparation, RenderPlan
@@ -55,7 +56,7 @@ class CampaignBatch:
             source_caption_policy=policy, podcast=self.podcast,
             preview_legacy=flags.get("preview_legacy", False),
             micro_snap=bool(flags.get("micro_snap")), visual_only=clip.get("visual_only") is True,
-            min_duration=profile.get("min_duration"), max_duration=profile.get("max_duration"),
+            people=fingerprint(self.video), min_duration=profile.get("min_duration"), max_duration=profile.get("max_duration"),
         )
         options = {k: layout[k] for k in (
             "mode", "duo_mode", "framing_focus", "enable_title", "watermark_path",

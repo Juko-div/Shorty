@@ -33,6 +33,7 @@ from tools.layout_specs import get_all_formats
 LOCAL_MODELS = {
     "face_detection_yunet_2023mar.onnx": "trouver les visages",
     "speaking_lr_asd.onnx": "savoir qui parle",
+    "face_recognition_sface_2021dec.onnx": "montrer d'abord certaines personnes (facultatif)",
     "selfie_segmentation.onnx": "séparer la personne du fond",
     "modnet.onnx": "contours fins de l'intro flash",
     "podcast/segmentation.onnx": "séparer les voix d'une transcription locale",

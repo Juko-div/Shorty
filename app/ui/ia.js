@@ -3,7 +3,7 @@
 window.NOMS_IA = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
 /* Une commande de Shorty dite en mots simples. */
-const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check(\s|$)/, T('Checks the calendar')], [/^publish send(\s|$)/, T('Schedules the posts of this calendar')], [/^publish links(\s|$)/, T('Reads the links of the posts')]];
+const GESTES = [[/^campaign run/, T('Makes the clips')], [/^campaign/, T('Reads the campaign')], [/^clip show/, T('Looks at the clip')], [/^clip preview/, T('Prepares a preview')], [/^clip edit/, T('Fixes the clip')], [/^people/, T('Finds the people of the video')], [/^list/, T('Looks for the videos')], [/^download/, T('Downloads the video')], [/^(auto|transcribe|analyze)/, T('Transcribes the video')], [/^(render|batch)/, T('Makes the clips')], [/^curat|^prepare-captions/, T('Prepares the choice of moments')], [/^qa/, T('Checks the clips')], [/^inspect/, T('Looks at the pictures')], [/^captions/, T('Writes the caption')], [/^(templates|formats|effects|sounds)/, T('Looks through the styles')], [/^clean/, T('Cleans temporary files')], [/^publish check(\s|$)/, T('Checks the calendar')], [/^publish send(\s|$)/, T('Schedules the posts of this calendar')], [/^publish links(\s|$)/, T('Reads the links of the posts')]];
 const nomFichier = f => String(f || '').split(/[\\/]/).pop();
 /* Retire l'enveloppe du shell que Codex met autour d'une commande. Seulement un shell de Windows, donné par son chemin entier, et rien avant ni après :
    ce qui reste sert à décider et à demander l'accord, il ne doit rien cacher. */
@@ -19,7 +19,7 @@ const suiteShorty = c => {
 const chezShorty = dossier => !!plat(dossier) && plat(dossier) === plat(SHORTY.maison);
 window.direCommande = (c, dossier = SHORTY.maison) => { const s = chezShorty(dossier) && suiteShorty(c); return s ? (GESTES.find(([r]) => r.test(s)) || [, T('Uses Shorty')])[1] : T('Runs a command'); };
 /* Les commandes de Shorty lancées sans demander. Le premier mot doit être écrit tel quel : « clean », qui supprime des fichiers, « publish », qui sert à publier, « rewards », qui ouvre le compte Content Rewards, et tout mot absent d'ici se demandent. */
-const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list podcast-studio prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
+const PERMISES = 'analyze auto batch bleep campaign captions clip compact curate curate-check curate-fix curation-frames detect-subs download effects formats info inspect list people prepare-captions qa render render-editorial sounds templates transcribe'.split(' ');
 window.commandeShorty = (c, dossier) => {
   const s = suiteShorty(c); return !!s && PERMISES.includes(s.split(/\s/)[0]) && chezShorty(dossier);
 };

@@ -38,6 +38,7 @@ class Preparation:
     visual_only: bool
     min_duration: Optional[float]
     max_duration: Optional[float]
+    people: Optional[str] = None     # Who comes first, see tools/decide/people.py.
     face_framing_version: int = 7
 
 

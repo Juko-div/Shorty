@@ -35,3 +35,4 @@ plans
 # Sons gardés sur ce PC : leur licence est liée à un abonnement
 /assets/audio/local/
 /assets/audio/sounds.local.json
+/models/face_recognition_sface_2021dec.onnx

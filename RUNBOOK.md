@@ -109,6 +109,22 @@ Les règles du profil (`rules`, durées, mentions, hashtags) arrivent à deux en
 
 Renseigne uniquement les clés de l’exemple qui s’appliquent à la campagne avec un texte non vide. Le prompt du curateur et la vue éditoriale reprennent ces préférences. `duration_hint` remplace le repère général lié au genre. Les bornes obligatoires viennent de `min_duration`, `max_duration`, des options CLI et de la durée source.
 
+### Personnes à montrer d’abord
+
+Étape facultative, pour un brief qui ne veut voir que certaines personnes. Sans elle, le cadre suit celui qui parle, quel qu’il soit.
+
+Mets leurs noms dans le profil : `"people_first": ["Mads", "Benny"]`. Au premier lancement, `campaign run` lit la vidéo une fois et donne dans `people.board` une planche numérotée des visages. Regarde-la, puis nomme chacun. Une même personne peut avoir plusieurs numéros, de face et de profil.
+
+~~~powershell
+& ./.venv/Scripts/python.exe shorty.py people VIDEO --name 12=Mads --name 1=Benny --name 8=Benny
+~~~
+
+Si des noms manquent quand le plan est prêt, le lot s’arrête sur `people_requested`. Hors campagne, `shorty.py people VIDEO` fait la planche et `--first Mads,Benny` choisit. Tous les montages de cette vidéo en tiennent compte, `--first ''` arrête.
+
+Une personne privilégiée passe avant une autre, même si l’autre parle. Entre privilégiées, celle qui parle l’emporte. Trop petite au fond, elle ne prend pas le cadre. Si seule une autre personne est à l’image, elle reste montrée. Un visage que Shorty ne reconnaît pas, de profil ou flou, garde le cadre s’il parle et qu’aucune personne privilégiée ne parle : c’est souvent l’une d’elles.
+
+Le modèle est [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), sous [licence Apache 2.0](models/face_recognition_sface.LICENSE.txt), dans `models/face_recognition_sface_2021dec.onnx` (SHA256 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79). Tout reste sur l’ordinateur, dans `campaigns/.people/`.
+
 ### Acquérir une vidéo à partir d’une URL
 
 ~~~powershell
@@ -332,6 +348,7 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 | Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
 | Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, `sounds`, [styles/](styles/) et `formats_spec.json` |
+| Montrer d’abord certaines personnes | `shorty.py people VIDEO` |
 | Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
 | Contrôler un plan de publication | `shorty.py publish check` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |

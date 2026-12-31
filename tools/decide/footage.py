@@ -5,6 +5,7 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
+from tools.decide.people import signature
 from tools.decide.speaking import Listener
 from tools.ffmpeg import get_ffmpeg_exe, get_video_metadata
 from tools.reading import face_detector
@@ -23,6 +24,7 @@ class Face(NamedTuple):
     height: float
     eyes: float   # Distance between the eyes, in widths of the face. Small when the head is turned.
     edge: float   # Distance to the nearest side of the picture, in widths of the face.
+    first: float = 0.0  # 1 when the author wants to show them first, 0.5 when nobody can tell who it is, see « people ».
     voice: float = 0.0  # Whether they speak: above 1 for sure, see « speaking ». 0 when nobody else is there.
 
 
@@ -52,7 +54,7 @@ class Footage:
         self.count = len(changes)
 
     @classmethod
-    def read(cls, source, start, end):
+    def read(cls, source, start, end, gallery=None):
         meta = get_video_metadata(source)
         width, height, fps = meta["width"], meta["height"], float(meta.get("fps") or 30)
         tall, scale = round(WIDTH * height / width / 2) * 2, width / WIDTH
@@ -70,11 +72,18 @@ class Footage:
                         if row[0] > -4 and row[0] + row[2] < WIDTH + 4 and row[3] > 14]
                 faces[number] = [_face(row, scale) for row in rows]
                 listener.look(number, tall, [(row[0] + row[2] / 2, row[1] + row[3] / 2, max(row[2:4]) / 2) for row in rows])
+                if gallery:
+                    for index, views in listener.views(number, round(fps / 2)):
+                        views.append(signature(picture, rows[index])[0])
                 divided[number] = _divided(picture)
         if not changes:
             raise RuntimeError(f"Aucune image lisible entre {start:.2f} et {end:.2f} s : {source}")
         for (number, index), voice in listener.speaking(source, start, end - start).items():
             faces[number][index] = faces[number][index]._replace(voice=voice)
+        for track in listener.done if gallery else ():
+            rank = gallery.rank(track["views"])
+            for number, index in track["looks"].items():
+                faces[number][index] = faces[number][index]._replace(first=rank)
         return cls(width, height, fps, changes, faces, divided)
 
     def looked(self, first, last):
