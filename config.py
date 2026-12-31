@@ -28,6 +28,7 @@ DEFAULT_PREVIEWS_DIR = Path("experiments/previews")
 # Polices par défaut
 FONTS_DIR = Path(__file__).parent / "assets" / "fonts"
 DEFAULT_TITLE_FONT = FONTS_DIR / "Advercase-Bold.otf"
+DEFAULT_CAPTIONS = "duo"  # Choisi par l'utilisateur le 31 décembre 2026 : deux mots à la fois, sur une grande ombre douce.
 BELGIANO_FONT = FONTS_DIR / "BelgianoSerif-Regular.ttf"
 MELODRAME_FONT = FONTS_DIR / "RelationshipOfMelodrame.ttf"
 

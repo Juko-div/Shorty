@@ -121,5 +121,6 @@ Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisa
   - Coupe de la source dans les quatre premières images d'un clip : elle était ignorée, donc mal cadrée. Vu au début du clip 4 de `blind_dating_test_5`, corrigé, couvert par un test.
 - Titre choisi par l'utilisateur le 31 décembre 2026 : Advercase, plus grand, lettres serrées, jaune beurre, sans bordure. Sous-titres `duo` sur une grande ombre douce, préférée à une boîte sur le clip 3 de `blind_dating_test_6`. Se change par clip avec `captions.animated.background` : `none`, `box` ou `shadow`.
 - Titres facultatifs, demandé par l'utilisateur le 31 décembre 2026 : aucun par défaut, `title_style` `hook` ou `pov` sur demande. Les cinq clips de `blind_dating_test_6` refaits en `pov` par `clip edit`, en 2 min environ. Le passage par `campaign run` est couvert par des tests, pas encore par un lot.
+- Réglage par défaut, demandé par l'utilisateur : sous-titres `duo` et pas de titre, pour toute commande et toute campagne qui ne dit rien. Avant, une campagne neuve recevait `karaoke`. Vérifié sur un rendu sans réglage.
 - Restent : temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
 - Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.

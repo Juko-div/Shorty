@@ -10,6 +10,7 @@ import random
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
+from config import DEFAULT_CAPTIONS
 from tools.edit_plan import CARD_TITLE_MODES
 
 CAMPAIGNS_DIR = Path("campaigns")
@@ -150,11 +151,10 @@ def apply_campaign_and_layout_defaults(
     from tools.layout_specs import validate_and_sanitize_layout_options
 
     explicit_duo = getattr(args, "duo_mode", None)
+    args.sub_template = getattr(args, "sub_template", None) or (campaign_data or {}).get("sub_template") or DEFAULT_CAPTIONS
     if campaign_data:
         if not is_json:
             print(f"\n📢 [Shorty Campaign] Profil appliqué : {campaign_data.get('name', getattr(args, 'campaign', ''))}")
-        if "sub_template" in campaign_data and getattr(args, "sub_template", "karaoke") in (None, "karaoke"):
-            args.sub_template = campaign_data["sub_template"]
         if getattr(args, "duo_mode", None) is None and "duo_mode" in campaign_data:
             args.duo_mode = campaign_data["duo_mode"]
         if campaign_data.get("bleep"):

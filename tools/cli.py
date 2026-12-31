@@ -23,6 +23,7 @@ if sys.platform == "win32":
 
 from config import (
     VERSION,
+    DEFAULT_CAPTIONS,
     SUBTITLE_TEMPLATES,
     DEFAULT_INPUT_DIR,
     DEFAULT_OUTPUT_DIR,
@@ -769,7 +770,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de recadrage visuel")
     p_auto.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan pour le format carré 1:1")
     p_auto.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
-    p_auto.add_argument("--sub-template", default="karaoke", choices=SUB_TEMPLATES, help="Style de sous-titres")
+    p_auto.add_argument("--sub-template", choices=SUB_TEMPLATES, default=None, help=f"Style de sous-titres. Celui de la campagne, sinon {DEFAULT_CAPTIONS}")
     p_auto.add_argument("--encoder", default="auto", choices=["auto", "qsv", "nvenc", "cpu"], help="Encodeur vidéo")
     p_auto.add_argument("--workers", "-w", type=int, default=1, help="Nombre de rendus exécutés en simultané")
     p_auto.add_argument("--skip-existing", action="store_true", help="Ignore les fichiers déjà rendus avec manifeste conforme")
@@ -812,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
     p_render.add_argument("--transcript", default=None, help="Chemin du JSON de transcription")
     p_render.add_argument("--output", "-o", default=None, help="Nom ou chemin personnalisé de sortie")
-    p_render.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres")
+    p_render.add_argument("--sub-template", choices=SUB_TEMPLATES, default=None, help=f"Style de sous-titres. Celui de la campagne, sinon {DEFAULT_CAPTIONS}")
     p_render.add_argument("--encoder", default="auto", choices=["auto", "qsv", "nvenc", "cpu"], help="Encodeur vidéo")
     p_render.add_argument("--index", "-i", type=int, default=1, help="Numéro d'index du short")
     p_render.add_argument("--no-snap", action="store_true", help="Désactive le snapping acoustique")
@@ -853,7 +854,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage")
     p_batch.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
     p_batch.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
-    p_batch.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres")
+    p_batch.add_argument("--sub-template", choices=SUB_TEMPLATES, default=None, help=f"Style de sous-titres. Celui de la campagne, sinon {DEFAULT_CAPTIONS}")
     p_batch.add_argument("--encoder", default="auto", choices=["auto", "qsv", "nvenc", "cpu"], help="Encodeur vidéo")
     p_batch.add_argument("--skip-existing", action="store_true", help="Ignore les fichiers déjà rendus avec manifeste conforme")
     p_batch.add_argument("--preview-legacy", action="store_true", help="Permet le rendu d'anciens plans heuristiques vers experiments/previews/")
@@ -1053,7 +1054,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage si --render (None = défaut campagne)")
     p_curate.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré si --render")
     p_curate.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
-    p_curate.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres si --render")
+    p_curate.add_argument("--sub-template", choices=SUB_TEMPLATES, default=None, help=f"Style de sous-titres si --render. Celui de la campagne, sinon {DEFAULT_CAPTIONS}")
     p_curate.add_argument("--no-subs", action="store_true", help="Désactive les sous-titres si --render")
     p_curate.add_argument("--force-subs", action="store_true", help="Force les sous-titres si --render")
     p_curate.add_argument("--source-captions", choices=("preserve", "complement"), help="Conserver les sous-titres source ou compléter les passages manquants")

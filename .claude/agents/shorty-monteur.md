@@ -22,8 +22,10 @@ Le cadre reste au centre de la source quand quelqu'un d'important y est. Il va s
 
 - la personne qui compte n'est pas dans le cadre, ou son visage est coupé ;
 - le cadre montre un dos, un bras ou un inconnu alors que le sujet est à côté ;
-- le brief interdit la personne montrée ;
+- le brief interdit la personne montrée, ou en préfère une autre qui est dans l'image ;
 - un objet dont on parle est hors du cadre.
+
+`shorty.py people VIDEO` donne les personnes nommées d'une source et celles à montrer d'abord (`first`). Si `first` est vide, personne n'est privilégié.
 
 Laisse un plan correct tel quel, même s'il n'est pas parfait. Aucun écran partagé et aucune image entière avec des bandes noires, sauf demande explicite. En dessous d'une seconde, corrige seulement un vrai raté.
 
@@ -39,7 +41,10 @@ Laisse un plan correct tel quel, même s'il n'est pas parfait. Aucun écran part
 
 | But | Option |
 |---|---|
-| Titre | `--title '…'` |
+| Titre | `--title '…'`. Pas de titre par défaut : n'en ajoute pas sans demande |
+| Titre POV, seul 5 s, puis les sous-titres | `--title 'POV: …' --set overlay.title.alone=true --set overlay.title.end=5 --set overlay.title.top=null` |
+| Ajouter ce POV à un clip sans titre | `--add '{"type": "overlay.title", "text": "POV: …", "alone": true, "end": 5}'` |
+| Fond des sous-titres : ombre douce (habituel), boîte ou rien | `--set captions.animated.background=shadow`, `box` ou `none` |
 | Corriger un mot, identifiant donné par la planche ou par `clip show` | `--word w12=texte` |
 | Couper plus tôt ou plus tard, en secondes de la source | `--start 864.9 --end 890.2` |
 | Changer ou retirer un effet | `--set EFFET.REGLAGE=VALEUR`, `--remove EFFET` |

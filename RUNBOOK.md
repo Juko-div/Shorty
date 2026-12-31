@@ -109,9 +109,12 @@ Les règles du profil (`rules`, durées, mentions, hashtags) arrivent à deux en
 
 Renseigne uniquement les clés de l’exemple qui s’appliquent à la campagne avec un texte non vide. Le prompt du curateur et la vue éditoriale reprennent ces préférences. `duration_hint` remplace le repère général lié au genre. Les bornes obligatoires viennent de `min_duration`, `max_duration`, des options CLI et de la durée source.
 
-### Titre à l’écran
+### Sous-titres et titre par défaut
 
-Pas de titre par défaut. Pour une campagne qui en veut, mets `title_style` dans le profil, ou `--title-style` dans la commande :
+Sans demande, un clip a des sous-titres `duo` : deux mots à la fois, blancs, sur une grande ombre douce, et **pas de titre**. Une campagne change de style avec `sub_template`, une commande avec `--sub-template`.
+
+
+Pour une campagne qui veut un titre, mets `title_style` dans le profil, ou `--title-style` dans la commande :
 
 - `none` : pas de titre.
 - `hook` : un titre court affiché avec les sous-titres.

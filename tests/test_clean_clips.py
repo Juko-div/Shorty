@@ -123,6 +123,22 @@ class Title(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolved({"title_style": "big"})
 
+    def test_captions_are_the_ones_chosen_by_the_user_unless_somebody_asks(self):
+        from argparse import Namespace
+
+        from tools.batch import BatchRequest
+        from tools.campaign import apply_campaign_and_layout_defaults
+        from tools.cli import build_parser
+
+        def style(args, campaign=None):
+            apply_campaign_and_layout_defaults(args, campaign, is_json=True)
+            return args.sub_template
+
+        self.assertEqual((style(BatchRequest("v", "c")), style(BatchRequest("v", "c"), {"id": "new"}), style(Namespace())), ("duo",) * 3)
+        self.assertEqual(style(build_parser().parse_args(["render", "v", "--start", "0", "--end", "1"])), "duo")
+        self.assertEqual(style(BatchRequest("v", "c"), {"sub_template": "kinetic"}), "kinetic")
+        self.assertEqual(style(BatchRequest("v", "c", sub_template="karaoke"), {"sub_template": "kinetic"}), "karaoke")
+
     def test_captions_wait_for_a_title_that_is_alone(self):
         from tools.clip_files import _waiting
         from tools.engine.capabilities import node

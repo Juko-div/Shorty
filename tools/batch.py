@@ -37,7 +37,7 @@ class BatchRequest:
     duo_mode: Optional[str] = None
     square_bg: str = "blur"
     podcast: bool = False
-    sub_template: str = "karaoke"
+    sub_template: Optional[str] = None
     no_subs: bool = False
     force_subs: bool = False
     source_captions: Optional[str] = None
