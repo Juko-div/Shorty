@@ -1,7 +1,7 @@
 """Prepare an approved passage: its exact limits, then the shots of its framing."""
-from tools.decide.framing import Camera
+from tools.decide.framing import Camera, steady
 
-VERSION = 7  # Raise it when the same passage would be framed another way: finished clips are then made again.
+VERSION = 8  # Raise it when the same passage would be framed another way: finished clips are then made again.
 
 
 def limits(path, start, end, transcript, metadata, *, align, min_duration=0, max_duration=float("inf")):
@@ -27,7 +27,7 @@ def prepare(path, start, end, transcript, metadata, *, mode="full", duo_mode="sp
     elif focus == "scene":
         shots = [{"start": 0, "end": length, "frame": "wide"}]
     else:
-        shots = camera.choose(start, end)
+        shots = steady(camera.choose(start, end))
     turns = [{"speaker": turn["speaker"], "start": max(0.0, turn["start"] - start), "end": min(length, turn["end"] - start)}
              for turn in (transcript.get("speaker_analysis") or {}).get("turns", ()) if turn["end"] > start and turn["start"] < end]
     return start, end, {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": start, "intervals": shots,

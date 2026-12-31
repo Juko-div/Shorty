@@ -4,7 +4,7 @@
 
 **[Tableau de bord du projet](docs/README.md)** · [Prochain chantier](docs/ROADMAP.md) · [Vision du Studio](docs/STUDIO.md)
 
-Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement. La présence d’une clé d’API seule ne déclenche pas de transcription cloud.
+Shorty transforme une vidéo en clips courts pour une campagne. Un sous-agent sélectionne les passages et écrit les titres. Shorty transcrit, cadre et encode localement. La transcription passe par ElevenLabs dès que sa clé est là : le son est envoyé à ce service. `SHORTY_LOCAL_STT=1` garde tout sur l’ordinateur.
 
 ## Démarrer sous Windows
 

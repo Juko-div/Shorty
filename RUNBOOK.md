@@ -130,7 +130,7 @@ Le modèle est [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/fac
 ~~~powershell
 $shortyPython = '.\.venv\Scripts\python.exe'
 $shortyUrl = 'https://www.youtube.com/watch?v=ID'
-$shortyDownload = & $shortyPython shorty.py download $shortyUrl --quality 720 --json
+$shortyDownload = & $shortyPython shorty.py download $shortyUrl --json
 if ($LASTEXITCODE -ne 0) { throw ($shortyDownload -join "`n") }
 $shortySource = ($shortyDownload | ConvertFrom-Json).video_path
 ~~~
@@ -155,7 +155,7 @@ $shortyPlan = $shortyPack.plan_destination
 
 - La réponse donne `request_path`, `curator_prompt_path`, `curation_view_path`, `transcript_path` et `plan_destination`. `curation_requested` signifie que le pack est prêt pour le curateur. La vidéo finale vient après `batch`.
 - Le champ `genre` du profil choisit le format éditorial. Utilise `trailer` pour une bande-annonce, `comedy` pour de l’humour et `auto` pour une source mixte. Sans repère de campagne, le podcast vise environ 20 s et les autres formats ont un repère souple de 15 à 60 s. Seules les bornes demandées par le brief ou la commande limitent les coupes dans la durée disponible. Le champ `default_mode` règle séparément le cadrage.
-- Par défaut, Shorty transcrit sur la chronologie source avec Whisper local. Le modèle doit être en cache. La cascade historique vers Scribe, Groq puis JSON3 peut occasionner des frais et nécessite un choix explicite via SHORTY_ALLOW_CLOUD=1. Pour la production locale sans dépense, laisser cette option désactivée. SHORTY_LOCAL_STT=1 force le traitement local. Groq est sauté si l’audio compressé dépasse 25 Mo. La vue de curation affiche les repères sonores de Scribe quand ils sont disponibles. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
+- Dès que la clé ElevenLabs est là, Shorty envoie le son à ElevenLabs (Scribe), ce qui consomme des crédits. En cas d’échec, il essaie Groq si sa clé est là, puis la piste JSON3 de YouTube, puis Whisper local, dont le modèle doit être en cache. SHORTY_LOCAL_STT=1 ou SHORTY_ALLOW_CLOUD=0 garde tout sur l’ordinateur, sans dépense. Groq est sauté si l’audio compressé dépasse 25 Mo. La vue de curation affiche les repères sonores de Scribe quand ils sont disponibles. Utilise `--prompt` pour les noms ou termes rares et `--lang` si la langue est connue. `--use-yt-subs` est un choix explicite pour réutiliser une piste JSON3 adaptée. Le cache local dans `temp/` évite de refaire l’ASR sur la même source avec les mêmes réglages.
 - Si un plan approuvé existe déjà pour cette source et ces contraintes, valide-le et saute directement au rendu ou à la reprise du clip demandé. Conserve le plan et son transcript ensemble. Utilise `curate VIDEO --transcript TRANSCRIPT` pour préparer un pack à partir d’une transcription locale choisie. `auto VIDEO` prépare également un pack.
 
 ### 2. Déléguer la sélection éditoriale

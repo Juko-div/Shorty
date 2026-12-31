@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from pathlib import Path
 
@@ -39,7 +40,9 @@ SHOT = Fields(
      "bottom": AREA,
      "track": Track("Moves of the person, for focus: [time, centre] points in order."),
      "media": File("Picture or video, for broll."),
-     "motion": Choice("none", "pan_left", "pan_right", help="For broll.")})
+     "motion": Choice("none", "pan_left", "pan_right", help="For broll."),
+     "picture_start": PassageTime(help="First picture taken. Before it, that picture stands still while the sound goes on."),
+     "picture_end": PassageTime(help="Where the pictures taken stop. After it, the last one stands still.")})
 
 
 @capability("frame.shots")
@@ -96,12 +99,12 @@ class Shots:
         for index, shot in enumerate(self.shots):
             start, end, branch = shot["start"], shot["end"], sources.get(index)
             if not self.base:
-                trimmed = graph.label("trimmed")
-                graph.add(f"{branch}trim=start={start:.6f}:end={end:.6f}{trimmed}")
+                trimmed, (first, last, still) = graph.label("trimmed"), self._taken_between(shot)
+                graph.add(f"{branch}trim=start={first:.6f}:end={last:.6f}{trimmed}")
                 branch = trimmed
             result = graph.label("shot")
             composed = getattr(self, "_" + shot["frame"])(graph, shot, branch)
-            clock = "" if self.base else ",format=yuv420p,setpts=PTS-STARTPTS"
+            clock = "" if self.base else f",format=yuv420p,setpts=PTS-STARTPTS{still}"
             graph.add(f"{composed},setsar=1{clock}{result}")
             results.append(result)
             if self.base:
@@ -110,6 +113,19 @@ class Shots:
                 under = graph.video
         if not self.base:
             graph.picture(f"{''.join(results)}concat=n={len(results)}:v=1:a=0", "framed")
+
+    def _taken_between(self, shot):
+        """Pictures taken for a shot, and what keeps the first and the last one still until the shot is full."""
+        start, end = shot["start"], shot["end"]
+        first, last = max(start, shot.get("picture_start", start)), min(end, shot.get("picture_end", end))
+        if last - first < 2 / self.fps:
+            return start, end, ""
+
+        def pictures(left, right):
+            return math.ceil(right * self.fps - 1e-6) - math.ceil(left * self.fps - 1e-6)
+
+        before, after = pictures(start, first), pictures(last, end)
+        return first, last, f",tpad=start={before}:start_mode=clone:stop={after}:stop_mode=clone" if before or after else ""
 
     def _wide(self, graph, shot, source):
         return source + self._fit(self.size[1])

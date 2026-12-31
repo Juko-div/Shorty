@@ -30,7 +30,7 @@ def _acquire(source, folder):
         from tools.downloader import download_youtube_video
 
         folder.mkdir(parents=True, exist_ok=True)
-        video = Path(download_youtube_video(source, folder, max_height=720))
+        video = Path(download_youtube_video(source, folder))
     else:
         from tools.cli import resolve_video_path
 

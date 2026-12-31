@@ -271,7 +271,15 @@ def cmd_batch(args):
     report = render_batch(request)
     if request.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
+        if report.get("render_errors"):
+            sys.exit(1)
         return
+    if report.get("render_errors"):
+        print(f"\n⚠️ {report['total_rendered']} Shorts faits, {len(report['render_errors'])} en échec dans {report['output_directory']}/")
+        for number, error in report["render_errors"].items():
+            print(f"  Clip {number} : {error['type']} {' '.join(error['details'])}")
+        print(f"📝 Publication des clips faits : {report['posts_markdown']}")
+        sys.exit(1)
     print(f"\n🎉 Lot de {report['total_rendered']} Shorts traité avec succès dans {report['output_directory']}/ !")
     print(f"📝 Fichier Markdown unique de publication généré : {report['posts_markdown']}")
 

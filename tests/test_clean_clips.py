@@ -6,6 +6,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image
 
 from tools import manifest, subtitles, title
@@ -102,6 +103,84 @@ class SourceText(unittest.TestCase):
         _, top, _, height = seen(closed, 2)[0]
         self.assertLess(top, 3)
         self.assertTrue(500 < top + height < 618)
+
+
+    def test_a_face_stays_whole_when_the_frame_closes_in(self):
+        from tools.decide import source_text
+        from tools.engine.capabilities import node
+
+        picture, size = np.zeros((1080, 1920, 3), np.uint8), (1920, 1080)
+        still = dict(start=0, end=2, frame="focus", x=0.5)
+        moving = {**still, "track": [[0, 0.5], [2, 0.5]]}
+        # Whole in the frame of 607 pixels, cut once it takes 478 of them: the frame moves, unless it follows somebody or the text covers the face.
+        for shot, face, place in ((still, (640, 200, 790, 400), 871.5 / 1920), (still, (900, 200, 1050, 400), 0.5), (moving, (640, 200, 790, 400), None),
+                                  (still, (900, 700, 1100, 900), None), (still, (680, 200, 1240, 700), None), (still, None, 0.5)):
+            frame = node("frame.shots", source_size=size, shots=[shot])
+            with self.subTest(face=face, moving="track" in shot), patch.object(source_text, "_picture", return_value=picture), \
+                    patch.object(source_text, "_subject", return_value=face), patch.object(source_text, "_top", return_value=0.799), \
+                    patch.object(source_text, "get_video_metadata", return_value={"width": 1920, "height": 1080}):
+                closed, left = source_text.keep_out(frame, "v.mp4", 0.0, ((0.5, 1.5),))
+                if place is None:
+                    self.assertEqual((closed.shots, left), (frame.shots, ((0.5, 1.5),)))
+                    continue
+                self.assertEqual(left, ())
+                self.assertAlmostEqual(closed.shots[0]["x"], place, delta=0.002)
+                if face:
+                    (edge, _, wide, _), = closed.shown(closed.shots[0], 1)
+                    self.assertTrue(edge <= face[0] and face[2] <= edge + wide)
+
+
+class Ends(unittest.TestCase):
+    def test_a_flash_of_another_camera_leaves_the_ends(self):
+        from tools.decide.framing import steady
+
+        shots = [dict(start=a, end=b, frame="focus", x=0.5) for a, b in ((0, 0.19), (0.19, 2), (2, 2.2), (2.2, 4), (4, 4.13))]
+        first, short, last = steady(shots)
+        self.assertEqual((first["start"], first["picture_start"], first["end"]), (0, 0.19, 2))
+        self.assertEqual((last["start"], last["picture_end"], last["end"]), (2.2, 4, 4.13))
+        self.assertEqual((short, len(shots), steady(shots[1:4]), steady(shots[:1])), (shots[2], 5, shots[1:4], shots[:1]))
+
+    def test_the_picture_stands_still_and_the_clip_keeps_its_length(self):
+        import subprocess
+
+        import cv2
+
+        from tools.cutter import cut_and_reframe
+        from tools.ffmpeg import get_ffmpeg_exe
+
+        with tempfile.TemporaryDirectory() as folder:
+            source, clip = Path(folder, "s.mp4"), Path(folder, "c.mp4")
+            colours = [("red", 1.2), ("blue", 1.6), ("red", 1.2)]
+            subprocess.run([get_ffmpeg_exe(), "-v", "error", "-y", *(part for name, length in colours for part in ("-f", "lavfi", "-i", f"color=c={name}:s=640x360:r=25:d={length}")),
+                            "-f", "lavfi", "-i", "sine=d=4", "-filter_complex", "[0][1][2]concat=n=3[v]", "-map", "[v]", "-map", "3:a", "-pix_fmt", "yuv420p", str(source)],
+                           check=True, stdin=subprocess.DEVNULL)
+            shots = [dict(start=0, end=1.9, frame="focus", x=0.5, picture_start=0.2, picture_end=1.8)]
+            plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": 1.0, "intervals": shots, "montage_version": 8}
+            cut_and_reframe(str(source), 1.0, 2.9, output_path=str(clip), mode="full", enable_subtitles=False, enable_title=False,
+                            snap_boundaries=False, encoder="cpu", edit_plan=plan)
+            reader, colours = cv2.VideoCapture(str(clip)), []
+            while (read := reader.read())[0]:
+                colours.append(read[1][960, 540])
+            reader.release()
+        self.assertAlmostEqual(len(colours), 1.9 * 25, delta=1)
+        self.assertTrue(all(blue > 150 and red < 80 for blue, _, red in colours))
+
+
+class Limits(unittest.TestCase):
+    def test_only_a_plan_written_by_hand_is_limited(self):
+        import json
+
+        from tools.edit_plan import MOST_SHOTS, load_edit_plan, validate_edit_plan
+
+        count = MOST_SHOTS + 32
+        plan = {"schema_version": "shorty.edit/v1", "timebase": "clip_relative", "source_start": 0.0,
+                "intervals": [dict(start=index, end=index + 1, frame="wide") for index in range(count)]}
+        self.assertEqual(len(validate_edit_plan(plan, 0.0, count)["intervals"]), count)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "plan.json")
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, str(MOST_SHOTS)):
+                load_edit_plan(path, 0.0, count)
 
 
 class Reuse(unittest.TestCase):

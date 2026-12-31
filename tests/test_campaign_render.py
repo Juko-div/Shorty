@@ -81,6 +81,37 @@ class CampaignRenderTests(unittest.TestCase):
                 self.assertEqual({name: getattr(request, name) for name in names - internal}, {name: parsed[name] for name in names - internal})
                 self.assertEqual(set(parsed) - names - {"command", "func", "no_gemini"}, set())
 
+    def test_a_clip_that_fails_for_any_reason_leaves_the_others(self):
+        import subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from tools import batch as batches
+
+        failures = {2: subprocess.TimeoutExpired("ffmpeg", 60), 3: KeyError("x"), 4: ValueError("no")}
+
+        def cut(**options):
+            if options["start_time"] in failures:
+                raise failures[options["start_time"]]
+            Path(options["output_path"]).write_bytes(b"clip")
+
+        for workers in (1, 2):
+            with self.subTest(workers=workers), TemporaryDirectory() as directory:
+                root = Path(directory)
+                source, plan, transcript = root / "video.mp4", root / "approved.json", root / "transcript.json"
+                source.write_bytes(b"source")
+                plan.write_text("{}", encoding="utf8")
+                transcript.write_text("{}", encoding="utf8")
+                request = batches.BatchRequest(str(source), str(plan), out_dir=str(root / "clips"), prefix="case", no_title=True, no_subs=True, encoder="cpu", workers=workers)
+                clips = [dict(start=number, end=number + 1, caption="caption", hook_title="Title") for number in (1, 2, 3, 4, 5)]
+                with patch.object(batches, "get_video_metadata", return_value=None), patch.object(batches, "check_and_clean_on_video_switch"), \
+                        patch("tools.curation.load_curated_plan", return_value=(clips, transcript)), patch("tools.manifest.render_library_digest", return_value="library"), \
+                        patch.object(batches, "cut_and_reframe", cut), patch("tools.manifest.write_export_manifest"):
+                    report = batches.render_batch(request)
+                self.assertEqual((report["status"], report["total_rendered"], sorted(report["render_errors"])), ("incomplete", 2, [2, 3, 4]))
+                self.assertEqual(report["render_errors"][2]["type"], "TimeoutExpired")
+                self.assertEqual(Path(report["posts_markdown"]).read_text(encoding="utf-8").count("**Fichier vidéo**"), 2)
+
     def test_campaign_never_publishes_after_manifest_failure(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

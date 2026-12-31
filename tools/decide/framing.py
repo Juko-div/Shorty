@@ -17,6 +17,9 @@ FIXED = {"native_vertical_passthrough", "stream_split", "split_forced", "blur_ba
          "1:1_blur_background"}
 
 
+FLASH = 0.3  # Seconds. Under it, a shot at the end of a clip looks like a mistake.
+
+
 class Format(NamedTuple):
     """What the framer needs to know of a mode: the shape where people stand, and the picture given to « frame.shots »."""
     ratio: float
@@ -60,6 +63,21 @@ class Camera:
         return shots
 
 
+def steady(shots):
+    """Shots of a whole clip without the flash of another camera at its ends: words, and not cuts, decide where a clip stops.
+
+    The sound stays whole. The picture of the shot beside stands still for that moment.
+    """
+    shots = [dict(shot) for shot in shots]
+    if len(shots) > 1 and shots[0]["end"] - shots[0]["start"] < FLASH:
+        flash = shots.pop(0)
+        shots[0].update(start=flash["start"], picture_start=flash["end"])
+    if len(shots) > 1 and shots[-1]["end"] - shots[-1]["start"] < FLASH:
+        flash = shots.pop()
+        shots[-1].update(end=flash["end"], picture_end=flash["start"])
+    return shots
+
+
 def automatic(source, start, end, width, height, *, mode, fps=None, duo_mode="speaker", square_bg="blur"):
     """Effects that frame a clip, and the name of what was decided."""
     mode = mode.lower()
@@ -78,7 +96,7 @@ def automatic(source, start, end, width, height, *, mode, fps=None, duo_mode="sp
         bars = mode in BARS_MODES or square_bg in ("black", "blackbars")
         return [node("frame.square", bars=bars)], "1:1_black_bars" if bars else "1:1_blur_background"
     found = Camera(source, (width, height), mode, duo_mode)
-    frame = node("frame.shots", shots=found.choose(start, end), source_size=(width, height), size=found.format.size, fps=fps or 30)
+    frame = node("frame.shots", shots=steady(found.choose(start, end)), source_size=(width, height), size=found.format.size, fps=fps or 30)
     return [frame, *([card(1000, 0, 0, mode, fps)] if found.format is CARD else [])], "people"
 
 

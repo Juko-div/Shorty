@@ -111,5 +111,11 @@ Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisa
   - Défaut restant : clip 2 à 31 s, Clarus parle de profil sans être reconnue, le cadre montre Benny.
   - Écart avec la règle dite à l'utilisateur : un visage non reconnu qui parle peut garder le cadre devant une personne privilégiée muette. C'est souvent l'une d'elles, de profil.
   - Lecture de l'épisode de 45 min : 2 min 32, une fois par vidéo.
+- Critique indépendante transmise le 31 décembre 2026, étapes 1 et 2 corrigées :
+  - La limite de 48 plans ne vaut plus que pour un plan écrit à la main. 80 plans sur 20 s de l'épisode : 824 Mo pour FFmpeg, contre 593 Mo avec 12.
+  - Un clip qui échoue, quelle que soit l'erreur, n'arrête plus le lot. `batch` écrit `POSTS.md` pour les clips faits et rend le code 1.
+  - Téléchargement en 1080p pour une campagne, au lieu de 720p.
+  - Plan d'une autre caméra de moins de 0,3 s au début ou à la fin : l'image du plan voisin est tenue et le son reste entier. Déplacer la borne aurait coupé un mot dans les trois cas mesurés.
+  - Zoom qui écarte le texte de la source : le cadre se déplace pour garder le visage entier, sinon le texte reste.
 - Restent : temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
 - Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.

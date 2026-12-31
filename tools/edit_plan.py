@@ -8,7 +8,7 @@ CARD_TITLE_MODES = {"crop_card_title", "card_title", "crop_card_header", "card_h
                     "card_with_title", "rounded_card_title"}
 CARD_MODES = CARD_TITLE_MODES | {"card", "rounded", "rounded_corners", "crop_card_1to1",
                                 "card_1to1", "rounded_card_1to1"}
-MOST_SHOTS = 48
+MOST_SHOTS = 48  # In a plan written by hand. Those that Shorty computes follow the cuts of the source, however many.
 PODCAST_MODES = CARD_MODES | {"full", "smart", "split"}
 
 
@@ -16,6 +16,8 @@ def load_edit_plan(path, start, end, video=None):
     """Read a plan. With the video, also refuse an area that leaves its picture."""
     path = Path(path)
     plan = validate_edit_plan(json.loads(path.read_text(encoding="utf-8")), start, end, path.parent)
+    if len(plan["intervals"]) > MOST_SHOTS:
+        raise ValueError(f"Le montage doit contenir de 1 à {MOST_SHOTS} intervalles")
     if video and Path(video).is_file() and any(item["frame"] == "areas" for item in plan["intervals"]):
         from tools.ffmpeg import get_video_metadata
 
@@ -49,8 +51,8 @@ def validate_edit_plan(plan, start, end, media_root=None):
     if not math.isclose(float(plan["source_start"]), start, rel_tol=0, abs_tol=0.001):
         raise ValueError("Le plan de montage correspond à une autre coupe")
     intervals = plan.get("intervals")
-    if not isinstance(intervals, list) or not 1 <= len(intervals) <= MOST_SHOTS:
-        raise ValueError(f"Le montage doit contenir de 1 à {MOST_SHOTS} intervalles")
+    if not isinstance(intervals, list) or not intervals:
+        raise ValueError("Le montage doit contenir au moins un intervalle")
     output = []
     last = 0.0
     for item in intervals:
@@ -98,6 +100,7 @@ def validate_edit_plan(plan, start, end, media_root=None):
             entry.update(media=str(media.resolve()), motion=motion)
         elif frame not in ("auto", "wide", "typography"):
             raise ValueError(f"Composition de montage inconnue : {frame}")
+        entry.update({name: float(item[name]) for name in ("picture_start", "picture_end") if item.get(name) is not None})
         last = right
         output.append(entry)
     if not math.isclose(last, end - start, rel_tol=0, abs_tol=0.001):

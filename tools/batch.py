@@ -179,29 +179,36 @@ class _Batch:
         title = (self.campaign.get("name") if self.campaign else clean_topic_name(self.stem)) or self.stem
         if self.request.campaign_run:
             return self._run_campaign(title)
+        errors = {}
+
+        def attempt(task):
+            return self._attempt(task, errors)
         if self.workers > 1:
             print(f"\n⚡ Rendu multi-threads actif : {self.workers} workers simultanés.")
             with concurrent.futures.ThreadPoolExecutor(max_workers=self.workers) as executor:
-                records = sorted(executor.map(self._render, self.tasks), key=lambda item: item["index"])
+                records = list(executor.map(attempt, self.tasks))
         else:
-            records = [self._render(task) for task in self.tasks]
-        return self._publish(title, records)
+            records = [attempt(task) for task in self.tasks]
+        records = sorted((record for record in records if record), key=lambda item: item["index"])
+        report = self._publish(title, records)
+        return {**report, "status": "incomplete", "total_rendered": len(records), "render_errors": errors} if errors else report
+
+    def _attempt(self, task, errors):
+        """A clip that fails, whatever the reason, never stops the others."""
+        try:
+            return self._render(task)
+        except Exception as error:
+            details = [line.strip() for line in str(error).splitlines() if line.strip()]
+            errors[task[0]] = {"type": type(error).__name__, "details": details[-4:]}
+            self._say(f"[Shorty Batch] Clip {task[0]:03d} en échec. Le reste du lot continue.", traceback.format_exc())
+            return None
 
     def _run_campaign(self, title):
-        """A failed clip does not stop the others. The campaign publishes its clips after its own checks."""
+        """The campaign publishes its clips after its own checks."""
         write_batch_publication(self.folder, title, self.stem, self.request.mode, self.request.sub_template, [])
-        records, errors = [], {}
-        for task in self.tasks:
-            if task[0] in self.request.duration_blocked:
-                continue
-            try:
-                records.append(self._render(task))
-            except (RuntimeError, OSError, ValueError) as error:
-                details = [line.strip() for line in str(error).splitlines() if line.strip()]
-                errors[task[0]] = {"type": type(error).__name__, "details": details[-4:]}
-                print(f"[Shorty Batch] Clip {task[0]:03d} en échec. Le reste du lot continue.")
-                traceback.print_exc()
-        return {"render_errors": errors, "records": records, "title": title}
+        errors = {}
+        records = [self._attempt(task, errors) for task in self.tasks if task[0] not in self.request.duration_blocked]
+        return {"render_errors": errors, "records": [record for record in records if record], "title": title}
 
     def _destination(self, number, clip):
         """Name and file of a clip."""
