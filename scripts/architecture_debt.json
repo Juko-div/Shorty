@@ -6,15 +6,13 @@
     "tools/ffmpeg.py"
   ],
   "long_functions": {
-    "tools/cli.py:build_parser": 384,
-    "tools/editorial_subtitles.py:get_frame_elements": 441,
-    "tools/editorial_subtitles.py:plan_from_words_deterministic": 266,
-    "tools/subtitles.py:generate_subtitles_ass": 485,
+    "tools/cli.py:build_parser": 360,
     "tools/title.py:create_title_overlay": 318
   },
-  "tests": 561,
+  "tests": 551,
   "tests_removed_with_agreement": {
     "docs/chantiers/07-moteur-unique.md": 83,
-    "docs/chantiers/12-contenu-et-retention.md": 3
+    "docs/chantiers/12-contenu-et-retention.md": 3,
+    "docs/chantiers/24-menage-sous-titres.md": 10
   }
 }

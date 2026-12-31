@@ -48,7 +48,7 @@ def fixture(root):
                                 text=" ".join(segment["text"] for segment in segments)))
     write_json(profile, dict(id="test-campaign-resume", name="TEST Shorty Campaign",
                              genre="auto", default_mode="crop_card_title", framing_focus="scene",
-                             sub_template="simple", min_duration=1.5, max_duration=2.5,
+                             sub_template="duo", min_duration=1.5, max_duration=2.5,
                              caption_lines=["TEST publication locale"]))
     return source, transcript, profile
 

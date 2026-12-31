@@ -5,7 +5,7 @@ wider or narrower, and going back gives exactly the first clip.
 """
 import json
 from dataclasses import dataclass, fields, replace
-from typing import Any, NamedTuple, Optional
+from typing import NamedTuple, Optional
 
 from .capabilities import freeze, place, read, thaw, words_of
 from .errors import EngineError
@@ -13,6 +13,7 @@ from .graph import SOURCE_AUDIO_FILTER, Graph
 from .settings import WORD, Clock, Flag, Kind, Number, Text, finite
 
 _TOLERANCE = 1e-6
+RETIRED = ("captions.written", "captions.drawn")  # Effects of older clips.
 
 
 class Recut(NamedTuple):
@@ -26,9 +27,8 @@ class Montage:
     start: float
     duration: float
     nodes: tuple                     # Framing first, then the effects in the order they are applied.
-    captions: Optional[Any] = None   # Captions drawn picture by picture, in a second encoding.
     encoder: str = "auto"
-    fps: Optional[float] = None      # Rate of the source, used to draw captions.
+    fps: Optional[float] = None      # Rate of the source.
     output_fps: Optional[float] = None  # Rate of the clip, when it must be imposed.
     planned: bool = False            # Shots chosen one by one need more memory: fewer threads.
     words: tuple = ()                # Words heard in the passage and around it, timed in the source.
@@ -48,10 +48,6 @@ class Montage:
                 raise EngineError("invalid_montage", f"words: {error}") from None
         if len({word["id"] for word in self.words}) < len(self.words):
             raise EngineError("invalid_montage", "words: an id is used twice")
-        if any(item.type == "captions.drawn" for item in self.nodes):
-            raise EngineError("invalid_montage", "« captions.drawn » goes in `captions`, not in `nodes`")
-        if self.captions and self.captions.type != "captions.drawn":
-            raise EngineError("invalid_montage", f"« {self.captions.type} » goes in `nodes`, not in `captions`")
         self._placed()  # Refuse now a time that names an unknown word.
 
     @property
@@ -64,13 +60,11 @@ class Montage:
 
     def _placed(self):
         clock = self.clock
-        nodes = tuple(filter(None, (place(item, clock) for item in self.nodes)))
-        return nodes, self.captions and place(self.captions, clock)
+        return tuple(filter(None, (place(item, clock) for item in self.nodes)))
 
     def placed(self):
         """Same clip, with every time written in seconds of the clip."""
-        nodes, captions = self._placed()
-        return replace(self, nodes=nodes, captions=captions, passage=None)
+        return replace(self, nodes=self._placed(), passage=None)
 
     def recut(self, start, duration):
         """Move the cut. What follows a word stays on it, what follows an end of the clip stays there."""
@@ -83,7 +77,7 @@ class Montage:
         passage = self.passage or (self.start, self.duration)
         cut = replace(self, start=start, duration=duration, passage=None if passage == (start, duration) else passage)
         before, after, lost = self.clock, cut.clock, []
-        for item in (*self.nodes, *([self.captions] if self.captions else [])):
+        for item in self.nodes:
             for word in dict.fromkeys(words_of(item)):
                 if before.word(word) and not after.word(word):
                     lost.append(freeze({"effect": item.type, "word": word, "text": before.known[word]["text"]}))
@@ -93,7 +87,7 @@ class Montage:
         """Write the FFmpeg graph. No file is opened and nothing is analysed."""
         graph = Graph(self.source, self.duration)
         graph.sound(f"[0:a]{SOURCE_AUDIO_FILTER}", "a_clean")
-        for item in self._placed()[0]:
+        for item in self._placed():
             item.compile(graph)
         return graph
 
@@ -109,6 +103,9 @@ class Montage:
             raise EngineError("invalid_montage", f"Invalid JSON: {error}") from None
         if not isinstance(data, dict):
             raise EngineError("invalid_montage", "A montage is a JSON object")
+        nodes = data["nodes"] if isinstance(data.get("nodes"), list) else ()
+        if data.pop("captions", None) or any(isinstance(item, dict) and item.get("type") in RETIRED for item in nodes):
+            raise EngineError("retired_captions", "The captions of this clip have a style that Shorty no longer has. Render it again")
         allowed = [field.name for field in fields(cls)]
         wrong = [f"unknown field « {name} »" for name in data if name not in allowed]
         wrong += [f"« {name} » is missing" for name in MANDATORY if name not in data]
@@ -116,11 +113,10 @@ class Montage:
         if wrong:
             raise EngineError("invalid_montage", "; ".join(wrong), allowed=allowed)
         data = {name: value for name, value in data.items() if value is not None}
-        captions, nodes = data.pop("captions", None), tuple(read(item) for item in data["nodes"])
+        nodes = tuple(read(item) for item in data["nodes"])
         if not nodes or not nodes[0].type.startswith("frame."):
             raise EngineError("invalid_montage", "`nodes` starts with a « frame.* » effect")
-        return cls(**{**data, "nodes": nodes},
-                   captions=read(captions) if captions else None)
+        return cls(**{**data, "nodes": nodes})
 
 
 class _List(Kind):
@@ -144,9 +140,8 @@ FIELDS = {
     "nodes": _List("Effects, applied in this order. The usual order is: one « frame.* », « image.* », "
                    "« intro.* », « overlay.* », captions, « audio.replace », « audio.bleep », « audio.money », « audio.loudness », "
                    "« audio.fades », « audio.accents ». Only the first is mandatory."),
-    "captions": Kind("A « captions.drawn » effect, or null. The other effects, captions included, go in « nodes »."),
     "encoder": Text("auto, cpu, nvenc, qsv or amf."),
-    "fps": Number(least=1, help="Pictures per second of the source, such as 23.976. Optional, used by drawn captions and by « intro.flash »."),
+    "fps": Number(least=1, help="Pictures per second of the source, such as 23.976. Optional, used by « intro.flash »."),
     "output_fps": Number(least=1, help="Rate to impose on the clip. Leave null."),
     "planned": Flag("true with « frame.shots »."),
     "words": _List("Words heard around the clip, in the order they are said. Needed by captions and by anchors. The ids are free, each one is used once."),

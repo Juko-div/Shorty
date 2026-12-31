@@ -17,7 +17,6 @@ from config import (
     DEFAULT_INPUT_DIR,
     DEFAULT_EXPERIMENTS_INPUT_DIR,
     DEFAULT_OUTPUT_DIR,
-    SUBTITLE_TEMPLATES,
 )
 from tools.ffmpeg import (
     get_ffmpeg_exe,
@@ -176,8 +175,7 @@ def cmd_list(args):
 
 
 def effects_catalogue(name=None):
-    """Catalogue du moteur, complété par les styles de sous-titres. Un nom limite la liste à cet effet."""
-    from tools.clip_files import TEMPLATES
+    """Catalogue du moteur. Un nom limite la liste à cet effet."""
     from tools.engine.capabilities import known, node
     from tools.engine.catalogue import catalogue
 
@@ -186,9 +184,6 @@ def effects_catalogue(name=None):
         if name not in known():
             node(name)  # Refus habituel, avec les noms permis.
         found = {"effects": [item for item in found["effects"] if item["type"] == name], "times": found["times"]}
-    for item in found["effects"]:
-        if item["type"] == "captions.written":
-            item["settings"]["template"]["choices"] = TEMPLATES
     return found
 
 
@@ -262,21 +257,14 @@ def cmd_formats(args):
 
 
 def cmd_templates(args):
-    """Affiche les templates de sous-titres disponibles."""
+    """Affiche les styles de sous-titres."""
     if getattr(args, "json", False):
-        animated = {name: {"description": caption_styles.description(name), "style_mode": "animated"} for name in caption_styles.names()}
-        print(json.dumps({**SUBTITLE_TEMPLATES, **animated}, indent=2, ensure_ascii=False))
+        print(json.dumps({name: {"description": caption_styles.description(name)} for name in caption_styles.names()}, indent=2, ensure_ascii=False))
         return
 
     print("\n" + "=" * 50)
-    print("🎨 SHORTY AI - TEMPLATES DE SOUS-TITRES DISPONIBLES")
+    print("🎨 SHORTY AI - STYLES DE SOUS-TITRES")
     print("=" * 50)
-    for key, val in SUBTITLE_TEMPLATES.items():
-        name = val.get("name", key)
-        font = val.get("font_name", "Arial")
-        size = val.get("font_size", 14)
-        style = val.get("style_mode", "standard")
-        print(f"• {key:<16} : {name:<26} (Police: {font}, Taille: {size}, Mode: {style})")
     for name in caption_styles.names():
         print(f"• {name:<16} : {caption_styles.description(name)}")
     print("=" * 50)

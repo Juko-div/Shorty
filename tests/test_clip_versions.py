@@ -53,7 +53,7 @@ class ClipVersions(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             cutter.cut_and_reframe(cls.first / "source.mp4", 2.0, 5.0, mode="full", snap_boundaries=False, hook_title="Old title",
                                    transcript_path=cls.first / "words.json", output_path=cls.first / "clips" / "one.mp4",
-                                   encoder="cpu", sub_template="simple", bleep=True, bleep_sound="beep", loudnorm=False)
+                                   encoder="cpu", sub_template="duo", bleep=True, bleep_sound="beep", loudnorm=False)
 
     def setUp(self):
         self.clip = self.first / "clips" / "one.mp4"

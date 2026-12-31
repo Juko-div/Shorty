@@ -144,24 +144,6 @@ def remap_transcript(transcript: Dict[str, Any], mapping, clip_start: float, cli
     return new_data
 
 
-def remap_plan(plan: Dict[str, Any], mapping) -> Dict[str, Any]:
-    """Remappe récursivement tous les champs start/end d'un plan éditorial."""
-    import copy
-    def _walk(obj):
-        if isinstance(obj, dict):
-            out = {}
-            for k, v in obj.items():
-                if k in ("start", "end") and isinstance(v, (int, float)):
-                    out[k] = round(remap_time(float(v), mapping), 3)
-                else:
-                    out[k] = _walk(v)
-            return out
-        if isinstance(obj, list):
-            return [_walk(x) for x in obj]
-        return obj
-    return _walk(copy.deepcopy(plan))
-
-
 def _encode(intervals, input_video, output_video) -> None:
     n = len(intervals)
     # Construction des filtres trim par segment
@@ -200,8 +182,6 @@ def compact_silences(
     clip_end: Optional[float] = None,
     output_video: Optional[str] = None,
     output_transcript: Optional[str] = None,
-    editorial_plan: Optional[dict] = None,
-    output_plan: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Compacte les silences longs d'une vidéo.
 
@@ -264,17 +244,5 @@ def compact_silences(
         resolved_tr = str(Path(output_transcript).resolve())
         result["transcript"] = resolved_tr
         result["output_transcript"] = resolved_tr
-
-    if editorial_plan is not None:
-        new_plan = remap_plan(editorial_plan, mapping)
-        if output_plan:
-            Path(output_plan).parent.mkdir(parents=True, exist_ok=True)
-            with open(output_plan, "w", encoding="utf-8") as f:
-                json.dump(new_plan, f, ensure_ascii=False, indent=2)
-            resolved_pl = str(Path(output_plan).resolve())
-            result["plan"] = resolved_pl
-            result["output_plan"] = resolved_pl
-        else:
-            result["plan_obj"] = new_plan
 
     return result

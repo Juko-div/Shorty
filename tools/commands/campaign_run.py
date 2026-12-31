@@ -15,7 +15,6 @@ from tools.campaign_rules import campaign_rules, write_checklist
 from tools.decide import people
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
-from tools.subtitles import missing_font
 
 
 def _save(path, data):
@@ -199,9 +198,6 @@ def _advance(job, folder, profile, target, persist):
     checklist = write_checklist(folder / "checklist.md", profile, [
         (f"{folder.name}_{i:03d}.mp4", clip["start"], clip["end"], clip.get("hook_title") or "sans titre") for i, clip in enumerate(clips, 1)])
     doubts = {item["name"]: item["warnings"] for item in report["clips"] if item.get("warnings")}
-    font = missing_font(request.sub_template)
-    if font:
-        doubts["style"] = [f"La police {font} du style {request.sub_template} est absente de ce PC : une autre la remplace. Choisir un autre style, comme duo."]
     return {"qa_errors": qa_errors, "render_errors": render_errors, **({"warnings": doubts} if doubts else {}), "checklist": checklist,
             "duration_rejections": duration_rejections,
             "status": "completed" if ready == expected else "qa_failed",

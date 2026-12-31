@@ -312,7 +312,6 @@ def diagnose_clip(
 def validate_curated_plan_strict(
     plan_path_or_dict: Union[str, Path, Dict[str, Any]],
     video_path: Optional[Union[str, Path]] = None,
-    require_editorial: bool = False,
     min_duration: Optional[float] = None,
     max_duration: Optional[float] = None,
 ) -> Dict[str, Any]:
@@ -450,7 +449,6 @@ def validate_curated_plan_strict(
         })
 
     clips_summary = []
-    from tools.editorial_plan import validate_caption_plan
     for idx, clip in enumerate(clips):
         clip_diags = diagnose_clip(clip, idx, words, duration, min_dur, max_dur, base_dir)
         if clip.get("edit_plan"):
@@ -462,49 +460,11 @@ def validate_curated_plan_strict(
                 clip_diags.append({
                     "clip_index": idx, "code": "INVALID_EDIT_PLAN", "field": "edit_plan", "message": str(exc),
                 })
-        if require_editorial and not clip.get("editorial_plan"):
-            clip_diags.append({
-                "clip_index": idx,
-                "code": "MISSING_EDITORIAL_PLAN",
-                "field": "editorial_plan",
-                "message": "Plan de captions par clip obligatoire lorsque require_editorial=True."
-            })
         if clip.get("editorial_plan"):
-            caption_path = (base_dir / str(clip["editorial_plan"])).resolve()
-            if not caption_path.exists():
-                clip_diags.append({
-                    "clip_index": idx,
-                    "code": "EDITORIAL_PLAN_NOT_FOUND",
-                    "field": "editorial_plan",
-                    "path": str(caption_path),
-                    "message": f"Fichier editorial_plan introuvable : {caption_path}"
-                })
-            else:
-                try:
-                    ed_plan = json.loads(caption_path.read_text(encoding="utf-8"))
-                    validate_caption_plan(ed_plan)
-                    if ed_plan.get("requires_editorial_review"):
-                        clip_diags.append({
-                            "clip_index": idx,
-                            "code": "EDITORIAL_PLAN_UNAPPROVED",
-                            "field": "editorial_plan",
-                            "message": "Le plan de captions porte encore le marqueur requires_editorial_review=True."
-                        })
-                    c_start, c_end = float(clip.get("start", 0)), float(clip.get("end", 0))
-                    if max((float(s.get("end", 0)) for s in ed_plan.get("scenes", [])), default=0) > (c_end - c_start) + 0.01:
-                        clip_diags.append({
-                            "clip_index": idx,
-                            "code": "EDITORIAL_SCENES_EXCEED_CLIP",
-                            "field": "editorial_plan",
-                            "message": "Les scènes de captions dépassent la durée du clip."
-                        })
-                except Exception as exc:
-                    clip_diags.append({
-                        "clip_index": idx,
-                        "code": "EDITORIAL_PLAN_INVALID",
-                        "field": "editorial_plan",
-                        "message": f"Plan de captions invalide : {exc}"
-                    })
+            clip_diags.append({
+                "clip_index": idx, "code": "EDITORIAL_PLAN_RETIRED", "field": "editorial_plan",
+                "message": "« editorial_plan » n'existe plus : les styles composent leurs scènes seuls. Retire ce champ du clip."
+            })
         clip_errors = [d for d in clip_diags if d.get("code") not in WARNING_CODES]
         diagnostics.extend(clip_diags)
         clips_summary.append({

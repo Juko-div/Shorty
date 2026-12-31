@@ -24,7 +24,6 @@ if sys.platform == "win32":
 from config import (
     VERSION,
     DEFAULT_CAPTIONS,
-    SUBTITLE_TEMPLATES,
     DEFAULT_INPUT_DIR,
     DEFAULT_OUTPUT_DIR,
     DEFAULT_TEMP_DIR,
@@ -47,7 +46,6 @@ from tools.commands import publish as publish_commands
 from tools.commands import people as people_commands
 from tools.commands import rewards as rewards_commands
 from tools.cutter import cut_and_reframe
-from tools.subtitles import get_available_templates
 from tools.engine import caption_styles
 from tools.captions import (
     generate_social_caption,
@@ -112,7 +110,6 @@ from tools.commands.curate import (
     cmd_curate_check,
     cmd_curate_fix,
     cmd_curate,
-    cmd_prepare_captions,
     _prepare_agent_curation,
 )
 from tools.commands.system import (
@@ -600,47 +597,10 @@ def cmd_inspect(args):
     else:
         print(f"📸 Contact sheet générée : {saved}")
 
-def cmd_render_editorial(args):
-    """Génère un clip vidéo avec les sous-titres éditoriaux haute fidélité."""
-    from tools.editorial_subtitles import render_editorial_clip
-    preview_root = DEFAULT_PREVIEWS_DIR.resolve()
-    if args.output and not Path(args.output).resolve().is_relative_to(preview_root):
-        raise ValueError("Rendu manuel réservé à experiments/previews ; production approuvée : batch --clips PLAN.json")
-    video_path = resolve_video_path(args.video)
-    stem = Path(video_path).stem
-    DEFAULT_PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = args.output or str(DEFAULT_PREVIEWS_DIR / f"{stem}_editorial.mp4")
-    if not Path(out_path).resolve().is_relative_to(preview_root):
-        raise ValueError("Rendu manuel réservé à experiments/previews ; production approuvée : batch --clips PLAN.json")
-
-    plan_data = None
-    if args.plan:
-        with open(args.plan, "r", encoding="utf-8") as f:
-            plan_data = json.load(f)
-
-    start = args.start or 0.0
-    render_editorial_clip(
-        input_video=video_path,
-        output_video=out_path,
-        plan=plan_data,
-        start=start,
-        duration=args.duration,
-        save_plan_path=args.save_plan,
-        layout_mode=args.mode,
-        use_api=False,
-    )
-    if getattr(args, "json", False):
-        print(json.dumps({"status": "success", "output_video": str(Path(out_path).resolve())}, indent=2, ensure_ascii=False))
-
 def cmd_compact(args):
-    """Compacte les silences longs d'une vidéo et remappe transcript / plan éditorial."""
+    """Compacte les silences longs d'une vidéo et remappe le transcript."""
     from tools.silence_cutter import compact_silences
     video_path = resolve_video_path(args.video)
-    plan_data = None
-    if args.plan:
-        with open(args.plan, "r", encoding="utf-8") as f:
-            plan_data = json.load(f)
-
     res = compact_silences(
         video_path=video_path,
         transcript_path=args.transcript,
@@ -650,8 +610,6 @@ def cmd_compact(args):
         clip_end=args.end,
         output_video=args.output,
         output_transcript=args.output_transcript,
-        editorial_plan=plan_data,
-        output_plan=args.output_plan,
     )
     if getattr(args, "json", False):
         print(json.dumps({"status": "success", **res}, indent=2, ensure_ascii=False))
@@ -659,8 +617,6 @@ def cmd_compact(args):
     print(f"🎬 Vidéo compactée : {res.get('output_video')}")
     if res.get("output_transcript"):
         print(f"📝 Transcript remappé : {res.get('output_transcript')}")
-    if res.get("output_plan"):
-        print(f"📑 Plan éditorial remappé : {res.get('output_plan')}")
 
 
 def cmd_qa(args):
@@ -742,7 +698,7 @@ def _add_catalogues(subparsers):
     people_commands.add_parser(subparsers)
 
 
-SUB_TEMPLATES = [*SUBTITLE_TEMPLATES, *caption_styles.names()]
+SUB_TEMPLATES = [*caption_styles.names(), "none"]
 
 
 def _title_options(parser):
@@ -1013,7 +969,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--video", required=True)
     p_check.add_argument("--campaign", default=None, help="Profil de campagne pour vérifier aussi les bornes de durée")
     p_check.add_argument("--fix", action="store_true", help="Applique curate-fix avant validation (SHA-256, métadonnées, mots tronqués)")
-    p_check.add_argument("--require-editorial", action="store_true")
     p_check.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_check.set_defaults(func=cmd_curate_check)
 
@@ -1026,14 +981,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_fix.add_argument("--dry-run", action="store_true", help="Affiche les corrections sans modifier le fichier")
     p_fix.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_fix.set_defaults(func=cmd_curate_fix)
-
-    # 16c. Commande prepare-captions (Délégation sous-agent shorty-editorial-director)
-    p_prep_cap = subparsers.add_parser("prepare-captions", help="Prépare le dossier de délégation captions pour le sous-agent shorty-editorial-director (zéro API).")
-    p_prep_cap.add_argument("plan", help="Chemin du plan.json validé")
-    p_prep_cap.add_argument("--video", default=None, help="Fichier vidéo source (optionnel si source_path est dans plan.json)")
-    p_prep_cap.add_argument("--style", default="editorial", choices=["editorial", "kinetic", "motion"], help="Charte de captions complexes ciblée (défaut: editorial)")
-    p_prep_cap.add_argument("--json", action="store_true", help="Sortie structurée JSON")
-    p_prep_cap.set_defaults(func=cmd_prepare_captions)
 
     # 17. Commande curate (Orchestrateur délégation sous-agent zéro-API)
     p_curate = subparsers.add_parser("curate", help="Prépare le pack de délégation sous-agent shortform-curator (zéro API) ou valide/rend un --plan approuvé.")
@@ -1084,19 +1031,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_curate.set_defaults(func=cmd_curate)
 
-    # 18. Commande render-editorial
-    p_edit = subparsers.add_parser("render-editorial", help="Génère un clip vidéo avec les sous-titres éditoriaux haute fidélité (style Kane Kallaway / Manson).")
-    p_edit.add_argument("video", help="Fichier vidéo dans input/, experiments/inputs/, ou URL YouTube")
-    p_edit.add_argument("--output", "-o", default=None, help="Chemin du fichier de sortie")
-    p_edit.add_argument("--plan", "-p", default=None, help="Chemin vers un plan éditorial JSON pré-calculé")
-    p_edit.add_argument("--save-plan", default=None, help="Chemin de sauvegarde du plan éditorial JSON")
-    p_edit.add_argument("--start", "-s", type=float, default=None, help="Début source")
-    p_edit.add_argument("--duration", "-d", type=float, default=None, help="Durée en secondes")
-    p_edit.add_argument("--no-api", action="store_true", help="Désactive l'API Gemini et force le planificateur local déterministe")
-    p_edit.add_argument("--mode", default="card", choices=["card", "crop_card_1to1", "full"], help="Cadrage avec suivi du visage (défaut: card)")
-    p_edit.add_argument("--json", action="store_true", help="Sortie structurée JSON")
-    p_edit.set_defaults(func=cmd_render_editorial)
-
     # 19. Commande compact
     p_compact = subparsers.add_parser("compact", help="Réduit les silences >= threshold à ~0.8s et remappe le transcript.")
     p_compact.add_argument("video", help="Fichier vidéo dans input/, experiments/inputs/, ou URL YouTube")
@@ -1105,10 +1039,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_compact.add_argument("--keep", type=float, default=0.8, help="Silence conservé pour les pauses longues")
     p_compact.add_argument("--start", type=float, default=None, help="Début source")
     p_compact.add_argument("--end", type=float, default=None, help="Fin source")
-    p_compact.add_argument("--plan", default=None, help="Plan éditorial JSON à remapper")
     p_compact.add_argument("--output", "-o", default=None, help="Vidéo de sortie")
     p_compact.add_argument("--output-transcript", default=None, help="Transcript de sortie")
-    p_compact.add_argument("--output-plan", default=None, help="Plan remappé de sortie")
     p_compact.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_compact.set_defaults(func=cmd_compact)
 

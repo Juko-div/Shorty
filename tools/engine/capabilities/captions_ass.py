@@ -2,8 +2,9 @@ from dataclasses import replace
 
 from . import capability
 from ..graph import escaped
-from ..settings import File, PassageSpan, Prepared, Several
+from ..settings import File, PassageSpan, Prepared, Several, Text
 
+LAYOUT = Text("Layout of the clip, which sets the height of the text: full, blur, square, smart, card or crop_card_title.")
 HIDDEN = Several(PassageSpan(), help="Moments when the source shows its own captions.")
 
 

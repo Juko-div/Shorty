@@ -37,13 +37,12 @@ def _shots(*intervals, **extra):
 
 # Campaigns mark their montage with a version, which selects another way of joining the shots.
 CAMPAIGN = dict(montage_version=6)
-# The first three are the format and caption styles found most often in local exports.
 CASES = {
-    "full_simple": dict(mode="full", sub_template="simple", hook_title="Une idée à 5000 dollars", logo="bottom_right",
-                        bleep=True, bleep_sound="beep", money_sfx=True),
+    "full_duo": dict(mode="full", sub_template="duo", hook_title="Une idée à 5000 dollars", logo="bottom_right",
+                     bleep=True, bleep_sound="beep", money_sfx=True),
     "full_kinetic": dict(mode="full", sub_template="kinetic", text_sfx="keyboard", enable_title=False, bleep=True,
                          edit_plan=_shots((0, 4, "focus", dict(x=0.3, track=[[0.0, 0.3], [3.5, 0.7]])))),
-    "split_simple": dict(mode="split", sub_template="simple", hook_title="Deux points de vue", is_podcast=True,
+    "split_duo": dict(mode="split", sub_template="duo", hook_title="Deux points de vue", is_podcast=True,
                          podcast_sfx=True, title_duration=2.5, end_cta=dict(duration=1.0),
                          edit_plan=_shots((0, 2, "split", dict(x=0.25, second_x=0.75)), (2, 4, "focus", dict(x=0.7)),
                                           **CAMPAIGN)),
@@ -51,12 +50,8 @@ CASES = {
                            exposure=0.3, sharpen=1.2),
     "square_motion": dict(mode="square", sub_template="motion", hook_title="Une idée à 5000 dollars",
                           intro="pixel"),
-    "blur_karaoke": dict(mode="blur", sub_template="karaoke", hook_title="Une idée", guest_name="Invité",
+    "blur_jaune": dict(mode="blur", sub_template="jaune", hook_title="Une idée", guest_name="Invité",
                          logo="top_left", video_filter="hue=s=0.7", loudnorm=False),
-    # Scene types that the nine words above do not trigger.
-    "full_motion_scenes": dict(mode="full", sub_template="motion", plan="motion_scenes", enable_title=False),
-    "card_kinetic_scenes": dict(mode="card", sub_template="kinetic", plan="kinetic_scenes", enable_title=False,
-                                edit_plan=_shots((0, 1.7, "focus", dict(x=0.3)), (1.7, 4, "wide", {}), **CAMPAIGN)),
 }
 
 
@@ -92,57 +87,10 @@ def make_inputs(folder):
     cv2.imwrite(str(folder / "logo.png"), logo)
 
 
-def _timed(*phrases):
-    """Spread each phrase over its interval, given in clip time."""
-    return [[{"word": word, "text": word, "score": 1.0, "start": round(start + i * step, 3),
-              "end": round(start + (i + 0.9) * step, 3)} for i, word in enumerate(text.split())]
-            for text, start, end in phrases for step in [(end - start) / len(text.split())]]
-
-
-def author_plan(name):
-    """Let the local planners write captions for fixed words."""
-    from tools.editorial_subtitles import EditorialPlanner
-    from tools.kinetic_subtitles import KineticPlanner
-    from tools.motion_subtitles import MotionPlanner
-
-    words = [{"word": w, "start": round(a - START, 3), "end": round(b - START, 3), "score": 1.0} for w, a, b in WORDS]
-    if name == "editorial":
-        plan = EditorialPlanner(use_api=False).plan_from_words_deterministic(words)
-    elif name == "kinetic_scenes":
-        phrases = _timed(("Look at this idea.", 0.1, 1.2), ("Wait.", 1.5, 1.9), ("It made", 2.2, 2.9), ("Money.", 3.3, 3.8))
-        plan = KineticPlanner().plan_from_words([word for phrase in phrases for word in phrase])
-    elif name == "motion_scenes":
-        planner = MotionPlanner()
-        ghost, sync, bar, flicker, focus, crimson, light, emerald = _timed(*(
-            (text, 0.5 * i, 0.5 * i + 0.48) for i, text in enumerate((
-                "say it slowly", "then say it", "this is huge", "look at that", "stay with me",
-                "never give up", "are you sure", "we can win"))))
-        plan = {"style": "motion", "scenes": [
-            planner._build_head_ghost_scene(ghost), planner._build_head_fade_sync_scene(sync),
-            planner._build_head_bar_punch_scene(bar), planner._build_head_flicker_punch_scene(flicker),
-            planner._build_head_bw_focus_scene(focus), planner._build_broll_card_scene(crimson),
-            planner._build_broll_card_scene(light, "broll_light", "?", "left_tilted"),
-            planner._build_broll_card_scene(emerald, "broll_emerald")]}
-        plan["scenes"][1]["blend_mode"] = "difference"
-    else:
-        plan = {"kinetic": KineticPlanner, "motion": MotionPlanner}[name]().plan_from_words(words)
-    return json.loads(json.dumps(plan))
-
-
-def plan_name(case):
-    """Name of the frozen caption plan of a case, or None for plain subtitles."""
-    style = CASES[case]["sub_template"]
-    return CASES[case].get("plan", None if style in ("simple", "karaoke") else style)
-
-
-def plan_file(name):
-    return REFERENCES / f"plan_{name}.json"
-
-
 def render(case, inputs, output):
     """Render one case with the production function.
 
-    Caption plans are frozen. Framing is too when the case has an edit plan. Otherwise the face
+    Framing is frozen when the case has an edit plan. Otherwise the face
     detector runs on a picture without faces and the engine centres the frame.
     """
     from tools.cutter import cut_and_reframe
@@ -152,9 +100,6 @@ def render(case, inputs, output):
         options.update(watermark_path=inputs / "logo.png", watermark_config={"position": options.pop("logo")})
     if "end_cta" in options:
         options["end_cta"] = {**options["end_cta"], "file": str(inputs / "logo.png")}
-    options.pop("plan", None)
-    if plan_name(case):
-        options["editorial_plan"] = json.loads(plan_file(plan_name(case)).read_text(encoding="utf-8"))
     with contextlib.redirect_stdout(io.StringIO()):
         cut_and_reframe(inputs / "source.mp4", START, START + DURATION, transcript_path=inputs / "transcript.json",
                         output_path=output, encoder="cpu", snap_boundaries=False, **options)
@@ -247,10 +192,6 @@ def main():
         cases = list(CASES) if args.command == "clips" else args.cases
         folder = args.folder.resolve() if args.command == "clips" else inputs
         folder.mkdir(parents=True, exist_ok=True)
-        if args.command == "update":
-            for name in {plan_name(case) for case in cases} - {None}:
-                plan_file(name).write_text(json.dumps(author_plan(name), ensure_ascii=False, indent=1) + "\n",
-                                           encoding="utf-8")
         for case in cases:
             render(case, inputs, folder / f"{case}.mp4")
             if args.command == "update":

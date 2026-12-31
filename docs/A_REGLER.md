@@ -33,7 +33,7 @@ Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 
 
 ## Décisions de l'utilisateur
 
-- [ ] **21. Six campagnes en « simple »** (BabyYsel, Hunter Vess, Vexssa, Caylus GTA 6, Gentle Monster, Hey Girls) : les passer en `duo` ? La police de « simple », Rubik, n'est pas sur ce PC.
+- [x] **21. Six campagnes en « simple »** : passées en `duo` au [chantier 24](chantiers/24-menage-sous-titres.md), avec les neuf autres profils qui demandaient un ancien style.
 - [ ] **22. Formats avec marge et zoom arrière sur un fond** : maquette faite, capture d'écran attendue de l'utilisateur.
 - [ ] **23. Branche `c8-sous-titres`** : un enregistrement jamais réuni (`1456792`, `duo` pour un jeu et une webcam en écran partagé). `duo` est maintenant le réglage par défaut. Vérifier s'il apporte encore quelque chose, puis la supprimer avec son dossier `shorty-c8`. `c13-application` est déjà entièrement dans `main`.
 

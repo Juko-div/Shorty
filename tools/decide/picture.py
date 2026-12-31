@@ -111,7 +111,7 @@ def _pictures(montage):
     width, height = canvas(layout)
     height, rate = round(WIDTH * height / width / 2) * 2, min(RATE, MOST / montage.duration)
     with tempfile.TemporaryDirectory() as folder:
-        ready, _ = prepare(replace(montage, nodes=tuple(kept), captions=None), Path(folder), "look")
+        ready, _ = prepare(replace(montage, nodes=tuple(kept)), Path(folder), "look")
         graph = ready.graph()
         # The first picture of each step, and not the one in the middle.
         text = f"{graph.picture_text};{graph.video}fps={rate:.4f}:round=up,scale={WIDTH}:{height}:flags=area,format=rgb24[look]"

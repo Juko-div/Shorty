@@ -1,9 +1,8 @@
 """Small changes to a montage. Everything is checked here, before any rendering."""
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
-from numbers import Real
 
-from .capabilities import freeze, moments_of, node, place, read, thaw, words_of
+from .capabilities import moments_of, node, place, read, thaw, words_of
 from .errors import EngineError
 from .montage import Montage
 from .reframing import reframe
@@ -36,7 +35,6 @@ ACTIONS = {
 }
 ORDER = ("frame.", "image.", "intro.", "overlay.", "captions.", "audio.replace", "audio.bleep", "audio.money", "audio.loudness",
          "audio.fades", "audio.accents")
-NEAR = 0.15  # Seconds between a word and its copy in a caption plan.
 
 
 @dataclass(frozen=True)
@@ -50,7 +48,7 @@ class Corrected:
 def named(montage):
     """Effects of a clip by name. The second of a kind is « type#2 »."""
     found = {}
-    for item in (*montage.nodes, *([montage.captions] if montage.captions else [])):
+    for item in montage.nodes:
         name, number = item.type, 1
         while name in found:
             number += 1
@@ -119,25 +117,10 @@ class _Work:
         if set(text) & set("{}\\"):  # They are commands in a subtitle file.
             raise EngineError("invalid_edit", "set-word: « text » cannot hold {, } or \\", word=word)
         montage, text = self.montage, " ".join(text.split())
-        old = next((item for item in montage.words if item["id"] == word), None)
-        if old is None:
+        if not any(item["id"] == word for item in montage.words):
             raise EngineError("unknown_word", f"Unknown word: {shown(word)}. The words and their ids are listed by show", word=word)
-        captions, drawn = montage.captions, False
-        if captions and captions.plan:
-            start = (montage.passage or (montage.start,))[0]
-            plan, drawn = _reworded(captions.plan, old, text, start)
-            if not drawn:
-                raise EngineError("invalid_edit", f"« {old['text']} » is not in the scenes of captions.drawn. Change its "
-                                  "setting « plan » with set-effect", word=word)
-            captions = node(captions.type, **{**_all(captions), "plan": plan})
-
-        def corrected(words):
-            return tuple({**item, "text": text} if item["id"] == word else item for item in words)
-
-        nodes = tuple(replace(item, corrected=freeze(corrected(item.corrected)))
-                      if item.type == "captions.written" and item.corrected else item for item in montage.nodes)
-        self.montage = replace(montage, words=corrected(montage.words), nodes=nodes, captions=captions)
-        if not captions and not any(item.type in ("captions.written", "captions.animated") for item in nodes):
+        self.montage = replace(montage, words=tuple({**item, "text": text} if item["id"] == word else item for item in montage.words))
+        if not any(item.type == "captions.animated" for item in montage.nodes):
             self.warnings.append("This clip has no captions: the corrected word is not shown.")
         for name, item in named(self.montage).items():
             if item.type == "audio.bleep" and word in words_of(item):
@@ -157,12 +140,7 @@ class _Work:
         if new.type.startswith("frame.") and not getattr(new, "during", ()):
             raise EngineError("invalid_edit", "The framing cannot be added. Change it with set-effect, or add a frame.window "
                               "with « during » for a moment only", effect=new.type)
-        if new.type == "captions.drawn":
-            if montage.captions:
-                raise EngineError("invalid_edit", "This clip already has drawn captions", effect=new.type)
-            self.montage = replace(montage, captions=new)
-        else:
-            self.montage = replace(montage, nodes=add(montage.nodes, new))
+        self.montage = replace(montage, nodes=add(montage.nodes, new))
         self.touched.append(("effect", new))
 
     def _reframe(self, **edit):
@@ -207,12 +185,8 @@ class _Work:
         return found[name]
 
     def _put(self, old, new):
-        montage = self.montage
-        if old is montage.captions:
-            self.montage = replace(montage, captions=new)
-        else:
-            nodes = [new if item is old else item for item in montage.nodes]
-            self.montage = replace(montage, nodes=tuple(item for item in nodes if item is not None))
+        nodes = [new if item is old else item for item in self.montage.nodes]
+        self.montage = replace(self.montage, nodes=tuple(item for item in nodes if item is not None))
         self.touched = [entry for entry in self.touched if entry[1] is not old]
         if new is not None:
             self.touched.append(("effect", new))
@@ -244,25 +218,3 @@ def _all(effect):
 
 def _rank(item):
     return next((index for index, prefix in enumerate(ORDER) if item.type.startswith(prefix)), len(ORDER))
-
-
-def _bare(text):
-    return "".join(letter for letter in str(text).casefold() if letter.isalnum())
-
-
-def _reworded(value, word, text, start):
-    """Copy a caption plan with another text for one word. Say whether the word was found."""
-    if isinstance(value, Mapping):
-        copy, found = dict(value), False
-        near = isinstance(value.get("start"), Real) and abs(value["start"] + start - word["start"]) <= NEAR
-        for key, item in value.items():
-            if near and key in ("text", "word") and isinstance(item, str) and _bare(item) == _bare(word["text"]):
-                copy[key], found = text.upper() if len(item) > 1 and item.isupper() else text, True
-            elif isinstance(item, (Mapping, tuple)):
-                copy[key], inside = _reworded(item, word, text, start)
-                found = found or inside
-        return copy, found
-    if isinstance(value, tuple):
-        parts = [_reworded(item, word, text, start) for item in value]
-        return tuple(part for part, _ in parts), any(found for _, found in parts)
-    return value, False

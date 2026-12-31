@@ -22,8 +22,7 @@ Sur succès, continuer avec le fichier `video_path` dans `input/`. Les pistes `.
 |---|---|
 | FFmpeg échoue avec l’encodeur matériel | Lancer **python shorty.py info**. Reprendre le rendu avec **--encoder cpu** si WSL ne voit pas l’accélération matérielle. |
 | Le plan est refusé | Lire les diagnostics de **curate-check --json**. Vérifier le chemin de la source et l’empreinte du transcript. Une correction éditoriale passe par le curateur. |
-| Le rendu avancé signale un plan de captions manquant | Exécuter **prepare-captions** avec la charte voulue, puis référencer le fichier livré dans **editorial_plan**. Vérifier le résultat avec **curate-check --require-editorial**. |
-| Les sous-titres simples sont absents | Lancer **python shorty.py detect-subs VIDEO**. Le rendu peut désactiver l’incrustation si la source contient déjà des sous-titres. Utiliser **--force-subs** après avoir vérifié l’image. |
+| Les sous-titres sont absents | Lancer **python shorty.py detect-subs VIDEO**. Le rendu peut désactiver l’incrustation si la source contient déjà des sous-titres. Utiliser **--force-subs** après avoir vérifié l’image. |
 | Le mauvais visage apparaît | Regarder la planche de `shorty.py clip board CLIP`, puis corriger le plan : `clip edit CLIP --reframe '#7 x=0.66'`. Vérifier avec `shorty.py info` que `speaking_lr_asd.onnx` est présent : sans lui, Shorty ne sait pas qui parle |
 | Un mot semble coupé | Comparer le son source et l’export aux bornes indiquées dans le manifeste. Vérifier le dernier mot à l’oreille et les champs **audio_boundaries** lorsqu’ils sont présents. |
 | Un export est réencodé malgré **--skip-existing** | Lire le motif donné par la CLI. Le manifeste peut changer avec le fichier source, les bornes, le plan, les options ou les assets référencés. |

@@ -38,12 +38,12 @@ def _resolve(spec, base, plan, destination):
         raise ValueError("Invalid duo_revision keys")
     opts = plan.options
     if (opts["mode"] != "split" or opts["encoder"] not in ("auto", "cpu")
-            or opts["enable_title"] or not opts["enable_subtitles"] or opts["sub_template"] != "simple"
-            or plan.edit_plan or plan.editorial_plan or plan.preparation.micro_snap
+            or opts["enable_title"] or not opts["enable_subtitles"] or opts["sub_template"] == "none"
+            or plan.edit_plan or plan.preparation.micro_snap
             or any(opts[k] for k in ("watermark_path", "end_cta", "sharpen", "exposure",
                                        "video_filter", "money_sfx", "podcast_sfx", "bleep"))
             or opts["intro"] != "none" or opts["text_sfx"] != "none"):
-        raise ValueError("Duo revision requires split, simple captions, no title or additional effects")
+        raise ValueError("Duo revision requires split, captions, no title or additional effects")
     gap, color = spec["gap"], spec["background"]
     if (type(gap) is not int or not 0 <= gap < 1920 or gap % 4
             or not isinstance(color, str) or not re.fullmatch("[0-9A-Fa-f]{6}", color)):

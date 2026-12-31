@@ -27,11 +27,6 @@ campaigns/curation/<stem>/
   request.json        # Contraintes machine + delegation_required=true + delegate_to
   instructions.md     # Consignes de reprise et commandes exactes
   plan.json           # Livrable certifié du sous-agent shortform-curator
-  captions_handoff/   # Généré par `prepare-captions` pour shorty-editorial-director :
-    director_prompt.md  # Prompt clé-en-main + référence à styles/<style>.json
-    manifest.json       # Liste des clips et chemins cibles editorial/clip_XX.json
-    clip_01_words.json  # Timings mot-à-mot clip-relatifs (0.0s = début du clip)
-  editorial/          # Plans de captions livrés par shorty-editorial-director
 ```
 
 ---
@@ -63,8 +58,7 @@ campaigns/curation/<stem>/
       "closure_kind": "partial_local",
       "ending_reason": "L'exemple est résolu avant le changement de sujet.",
       "requires_external_context": false,
-      "cuts_required_response": false,
-      "editorial_plan": "editorial/clip_01.json"
+      "cuts_required_response": false
     }
   ]
 }
@@ -72,7 +66,7 @@ campaigns/curation/<stem>/
 
 ### Contrôle du plan (`tools/curation_guard.py`)
 `validate_curated_plan_strict()` réalise deux niveaux de contrôle :
-1. **Erreurs bloquantes** (`valid=False`) : schéma, `source_path`, `transcript_sha256`, bornes inversées/hors durée vidéo, durées hors bornes campagne, chevauchement de clips, mot coupé au début ou à la fin (`START_WORD_TRUNCATED`, `END_WORD_TRUNCATED`), `requires_external_context=true`, `cuts_required_response=true`, plan éditorial manquant si requis.
+1. **Erreurs bloquantes** (`valid=False`) : schéma, `source_path`, `transcript_sha256`, bornes inversées/hors durée vidéo, durées hors bornes campagne, chevauchement de clips, mot coupé au début ou à la fin (`START_WORD_TRUNCATED`, `END_WORD_TRUNCATED`), `requires_external_context=true`, `cuts_required_response=true`, `editorial_plan` encore présent, car les styles composent leurs scènes seuls.
 2. **Alertes non bloquantes**, sur les clips de 4 mots ou plus. Elles signalent un passage à revoir, sans note :
    - `WEAK_COLD_OPEN_WARNING` : démarrage sur un mot de liaison faible (`and`, `but`, `so`, `et`, `mais`, `donc`, `euh`…).
    - `DEAD_AIR_WARNING` : silence interne `>= 3.5s`.
@@ -93,8 +87,8 @@ Un profil de campagne peut définir `"framing_focus": "scene"` pour une démonst
 
 Le fichier `shorty.manifest/v1` consigne l'identité des entrées, le montage, les options pertinentes et le SHA-256 de l'export. `--skip-existing` vérifie l'identité et le contenu de l'export avant de le réutiliser.
 
-## Captions avancées
+## Sous-titres
 
-Le plan de captions référencé par `editorial_plan` décrit des scènes ordonnées et des mots horodatés en temps relatif au clip. `source_start` correspond à la borne approuvée. Le handoff fournit aussi les changements de plan et les indices d'attribution voix–visage quand ils sont disponibles. Les compositions et les réglages de chaque style sont définis par les trois chartes dans [styles/](../styles/).
+Un style est un fichier de [tools/caption_styles/](../tools/caption_styles/), et son nom est celui du fichier. Il place les mots horodatés et compose ses scènes seul. Les fichiers qui commencent par `_` sont partagés entre styles. Un nom inconnu est refusé, avec la liste des styles.
 
 Les formats et les zones de texte sont définis par [formats_spec.json](../formats_spec.json).

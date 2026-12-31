@@ -35,7 +35,7 @@ Le [runbook](RUNBOOK.md#identifier-la-source-et-le-brief) couvre l’identificat
 | input/ et experiments/inputs/ | Vidéos sources et références de test |
 | campaigns/ | Profils et plans de curation |
 | assets/ et models/ | Polices, sons, FX, visuels et modèles locaux |
-| styles/ et formats_spec.json | Chartes et contraintes de rendu |
+| tools/caption_styles/ et formats_spec.json | Styles de sous-titres et contraintes de rendu |
 | tools/ et tests/ | Moteur, CLI, serveur MCP (`scripts/shorty_mcp.py`) et tests |
 | output/ et experiments/previews/ | Exports et aperçus locaux |
 

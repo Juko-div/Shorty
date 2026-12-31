@@ -185,10 +185,9 @@ Pour le divertissement et les scènes où l’image donne le sens, prépare les 
 
 `--fix` règle les métadonnées et les ajustements de mots pris en charge. Corrige les erreurs bloquantes. Pour une alerte éditoriale, revois le passage signalé avec le curateur. Utilise `--json` pour lire les codes. Une pause dans les mots transcrits peut correspondre à une action utile à l’image. Le bon passage, la réaction complète et la parole aux bornes se vérifient sur la source.
 
-### 4. Préparer les sous-titres si le style le demande
+### 4. Choisir les sous-titres
 
-- Avec un style simple, ou avec `motion`, `kinetic`, `editorial` et `spatial`, le rendu génère les sous-titres à partir des mots horodatés. `templates` liste les styles et `formats` les modes. Sans profil, les réglages du moteur sont accessibles avec `batch --help`.
-- Pour écrire toi-même chaque scène en Editorial, Kinetic ou Motion, sur demande, exécute `prepare-captions PLAN --style editorial|kinetic|motion` en choisissant une seule valeur. Le pack `captions_handoff/` contient le prompt, la charte et les mots en temps relatif au clip. Délègue au [sous-agent shorty-editorial-director](docs/agents/shorty-editorial-director.md), ajoute la référence `editorial_plan` à chaque clip concerné et valide avec `curate-check ... --require-editorial`. Si la coupe change, régénère le plan de sous-titres correspondant.
+- Le rendu génère les sous-titres à partir des mots horodatés, quel que soit le style. `motion`, `kinetic`, `editorial` et `spatial` composent eux-mêmes leurs scènes. `templates` liste les styles et `formats` les modes. Sans profil, les réglages du moteur sont accessibles avec `batch --help`.
 - `--source-captions complement` complète les passages sans incrustation détectée. C’est le mode par défaut, sauf préférence du profil. `preserve` conserve les incrustations détectées sur l’extrait. `detect-subs VIDEO` aide au diagnostic. Utilise `--no-subs` sur demande et `--force-subs` uniquement après avoir vérifié l’image.
 
 ### 5. Rendre les clips dans un dossier identifié
@@ -199,7 +198,7 @@ $shortyOutput = Join-Path 'output' ([IO.Path]::GetFileNameWithoutExtension($shor
 if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du lot.' }
 ~~~
 
-- Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` et `render-editorial` servent aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
+- Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` sert aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
 - `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
 - En `full`, Shorty met le cadre sur la personne qui parle, reconnue par sa voix et son visage (`models/speaking_lr_asd.onnx`). Quand personne ne parle, il reste au centre de la source, sauf si le centre est vide ou si quelqu'un de plus proche est sur un côté. Il suit cette personne si elle sort du cadre. Il ne partage jamais l'écran de lui-même : `--duo-mode split` le demande. Les formats carrés et 4:3 suivent la même règle. `render`, `batch` et `campaign run` cadrent de la même façon. `--framing-focus scene`, ou `"framing_focus": "scene"` dans un profil, garde toute l'image. `stream_split`, `split` et `blur` gardent leur propre cadrage. Pour les jeux en direct, choisir le format streaming. Les plans approuvés gardent leurs repères. Si un passage est mal cadré, le corriger avec `--reframe`, voir l'étape 7. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
 - `window_…` montre la source dans une forme posée sur un fond noir vertical : `window_3x4`, `window_1x1`, `window_4x3`, `window_16x9`, `window_cinema`, `window_ultrawide`, `window_stack2`, `window_stack3`, `window_slices`, `window_side`, `window_circle`, `window_film`, `window_keyhole`, `window_arch`, `window_binoculars`. Utiliser un style de sous-titres animé, placé selon le cadre.
@@ -360,7 +359,7 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 | Retrouver des fichiers ou une campagne | `shorty.py list --json`, `campaign list`, `campaign show ID` |
 | Télécharger ou transcrire seul | `shorty.py download URL` ou `shorty.py transcribe VIDEO` |
 | Comprendre un clip ou une alerte de montage | `shorty.py inspect VIDEO`, `qa --contact-sheets` et le manifeste dans `.manifests/` |
-| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, `sounds`, [styles/](styles/) et `formats_spec.json` |
+| Adapter le format ou les sous-titres | `shorty.py formats`, `templates`, `effects`, `sounds`, [tools/caption_styles/](tools/caption_styles/) et `formats_spec.json` |
 | Montrer d’abord certaines personnes | `shorty.py people VIDEO` |
 | Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
 | Contrôler un plan de publication | `shorty.py publish check` |

@@ -6,7 +6,7 @@
   "min_duration": 15.0,
   "max_duration": 60.0,
   "default_mode": "card",
-  "sub_template": "gadzhi_yellow",
+  "sub_template": "jaune",
   "no_title": false,
   "title_duration": 3.0,
   "square_bg": "black",
@@ -34,6 +34,6 @@
     "content_requirements": "Approved Campus Drivers clips only from Google Drive. Focus on romantic tension, relationship drama, and relatable college-life scenes.",
     "pre_approval_required": false,
     "submit_urls": true,
-    "subtitle_style": "Iman Gadzhi (gadzhi_yellow: Google Sans Bold 92px jaune officiel #FFBC0D avec cadence 1-2 mots et ombre douce)"
+    "subtitle_style": "Style jaune : un ou deux mots à la fois, jaune beurre, contour noir et ombre nette"
   }
 }

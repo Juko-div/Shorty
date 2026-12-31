@@ -6,6 +6,7 @@ CODES = {
     "missing_setting": "A setting without default is absent.",
     "invalid_setting": "The value is not permitted. `allowed` describes what is.",
     "invalid_montage": "The montage is not readable: wrong JSON, unknown field or wrong value.",
+    "retired_captions": "The clip was made with a caption style that was removed. It can only be rendered again.",
     "unknown_word": "A time or an effect names a word that is not in the montage.",
     "invalid_cut": "The start or the duration of the cut is not a usable number.",
     "not_analysed": "The cut leaves the part of the source that was analysed, given in `allowed`.",

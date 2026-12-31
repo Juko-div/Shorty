@@ -45,10 +45,7 @@ def show(clip):
 
 def _readable(effect):
     """Réglages d'un effet, sans recopier les mots, déjà listés avec leur identifiant."""
-    settings = settings_of(effect)
-    if effect.type == "captions.written" and "corrected" in settings:
-        settings["corrected"] = "Words of this clip, to change with set-word"
-    return settings
+    return settings_of(effect)
 
 
 def preview(clip, edits=None, start=None, duration=None, at=None, source=None):

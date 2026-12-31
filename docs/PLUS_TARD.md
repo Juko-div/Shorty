@@ -17,19 +17,15 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Hacher le contenu d'un fichier cité dans `video_filter` | Aujourd'hui, modifier une LUT sans changer son nom ne change pas l'identité du clip. À traiter avec la couleur |
 | Accents du titre | Dans Advercase-Bold, police par défaut, « é » et « À » sont nettement plus maigres que les autres lettres. Vu au chantier 2 |
 | Son des exports de campagne en 96 kHz | La normalisation du volume change la fréquence, le reste sort en 48 kHz. Vu au chantier 2, sur 29 exports locaux |
-| Police des sous-titres « simple » | Le style demande Rubik, absente du dépôt et de ce PC. Une police de remplacement est utilisée. Installer Rubik changerait donc le rendu. Vu au chantier 2 |
 | Webcam de `stream_split` | Le format la suppose toujours en haut à gauche. Sur un stream où elle est en haut à droite, la moitié basse montre du jeu. Vu au chantier 3 |
-| Placement « spatial » décidé avant le rendu | Il analyse l'image déjà cadrée, entre les deux encodages. Il pourra devenir une décision avec le passage à une seule passe |
 | Démarrage lent de chaque commande | Environ 7 s avant de commencer, car toutes chargent les outils d'analyse, `scipy` surtout. Mesuré au chantier 5 avec `shorty.py --version`. Repris dans la fiche du [chantier 16](chantiers/16-nettoyage.md) |
-| Fichiers qui s'importent en rond | Trois groupes : `curation` et `curation_guard`, `cli` et `commands`, les anciens sous-titres animés et `editorial_plan`. Sans effet visible, mais on ne peut pas modifier l'un sans lire l'autre. Vu le 28 décembre 2026 à l'audit |
-| Dernier sous-titre tenu jusqu'à la fin | Règle existante : si le clip finit sur un silence, la dernière phrase reste affichée. Plus visible quand on rallonge un clip. Vu au chantier 5 |
+| Fichiers qui s'importent en rond | Deux groupes : `curation` et `curation_guard`, `cli` et `commands`. Sans effet visible, mais on ne peut pas modifier l'un sans lire l'autre. Vu le 28 décembre 2026 à l'audit |
 | Accents sonores sur la partie ajoutée | Rallonger un clip n'ajoute pas de bruitage aux nouveaux sous-titres. À voir avec les SFX |
 | Qualité du son avec l'encodeur Intel | L'option `-global_quality` règle aussi le son : l'export diffère légèrement de celui de l'encodeur logiciel. La limiter à l'image changerait le son des clips actuels, à décider avec un avant et après. Vu au chantier 5 |
 | Garder la silhouette de l'ouverture « flash » | Corriger un clip qui commence par ce flash recherche à nouveau la silhouette sur 0,6 s. La garder demanderait un gros fichier par clip. Vu au chantier 5 |
 | Zones de crop dans le profil | Le chantier 14 les accepte dans le plan de montage, clip par clip. Les donner une seule fois pour toute une source reste à faire |
 | Hauteur des sous-titres | Elle dépend du style et du format. Impossible de la choisir pour éviter un visage. Vu au chantier 7 |
 | Mots coupés par Whisper | « ma'am » arrive en deux mots, « ma » et « 'am ». Et `clip edit` ne sait pas retirer un mot. Vu au chantier 7 |
-| Couleurs des sous-titres simples | Les fichiers de `captions.written` ne disent pas la norme de couleur de la vidéo : en HD, le rouge et l'orange sortent un peu faux. Corrigé pour les styles animés. Le corriger ici change des vidéos de référence |
 | **Accents du style Escalier** | La police `gropfy.otf` n'a aucune lettre accentuée ni l'apostrophe courbe. Elles sont prises dans une autre police, plus maigre. Mesuré au chantier 13 sur les polices des dix styles : c'est la seule |
 | Gérer les conversations de l'application | Renommer une conversation, et la passer de Claude à ChatGPT en gardant le contexte. Vu au chantier 13 |
 | Limites d'abonnement dans l'application | Claude et Codex indiquent la part déjà utilisée. L'afficher éviterait une campagne coupée au milieu. Vu au chantier 13 |

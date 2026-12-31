@@ -14,7 +14,6 @@ from tools.manifest import get_cached_file_digest
 SHOWN = ("start", "end", "frame", "x", "second_x", "seam", "track", "y", "zoom", "shape", "top", "bottom")
 SHORTEST = 1.0  # Seconds that the detectors need.
 WHOLE = ("frame.stream", "frame.blur", "frame.vertical", "frame.window")  # Decided once for the whole source.
-WRITTEN = ("panels", "typography")  # Shots that show larger captions.
 
 
 def widen(montage, start, end, choices):
@@ -36,9 +35,6 @@ def widen(montage, start, end, choices):
             montage = _framed(montage, piece, choices, size, warnings)
             montage = _hidden(montage, piece, choices)
             montage = replace(montage, known=(min(montage.known[0], piece[0]), max(montage.known[1], piece[1])))
-    if montage.captions and montage.captions.plan:
-        warnings.append("The scenes of captions.drawn were written for the first cut: the added part has no caption. "
-                        "Complete its setting « plan », in seconds from the first start.")
     return montage, choices, warnings
 
 
@@ -73,17 +69,7 @@ def _more_words(montage, start, end, choices, transcript):
                       and (word["start"] < limits[0] or word["end"] > limits[1] or not ids))
         choices = {**choices, "heard": [min(first, start - MARGIN), max(last, end + MARGIN)]}
     words = tuple(sorted((*montage.words, *freeze(added)), key=lambda word: int(word["id"][1:])))
-    nodes = []
-    for item in montage.nodes:
-        if item.type == "captions.written":
-            if item.corrected is not None:  # These words stop at the limits of the first cut.
-                spoken = {word["id"] for word in item.corrected}
-                outside = [word for word in words if word["id"] not in spoken
-                           and (word["end"] <= montage.known[0] or word["start"] >= montage.known[1])]
-                item = replace(item, corrected=tuple(sorted((*item.corrected, *outside), key=lambda word: word["start"])))
-            item = replace(item, until=None)
-        nodes.append(item)
-    montage = replace(montage, words=words, nodes=tuple(nodes))
+    montage = replace(montage, words=words)
     return (_more_sounds(montage, added, start, end, choices) if added else montage), choices
 
 
@@ -121,7 +107,7 @@ def _hidden(montage, piece, choices):
     def more(item):
         return replace(item, hidden=tuple(sorted((*item.hidden, *spans)))) if spans and hasattr(item, "hidden") else item
 
-    return replace(montage, nodes=tuple(map(more, montage.nodes)), captions=montage.captions and more(montage.captions))
+    return replace(montage, nodes=tuple(map(more, montage.nodes)))
 
 
 def _long_enough(piece, duration):
@@ -181,9 +167,5 @@ def _more_shots(montage, old, chosen, piece, choices, size):
     shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in chosen)
     shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in chosen)
     every = (*shots, *chosen) if before else (*chosen, *shots)
-    nodes = [node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every}), *montage.nodes[1:]]
-    special = [{key: shot[key] for key in ("start", "end", "frame")} for shot in shots if shot["frame"] in WRITTEN]
-    if special:
-        nodes = [replace(item, special=freeze(sorted((*item.special, *special), key=lambda shot: shot["start"])))
-                 if item.type == "captions.written" else item for item in nodes]
-    return replace(montage, nodes=tuple(nodes))
+    framed = node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every})
+    return replace(montage, nodes=(framed, *montage.nodes[1:]))

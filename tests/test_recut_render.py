@@ -64,7 +64,7 @@ class RecutOnRealClips(unittest.TestCase):
             with patch.object(cutter, "render", lambda montage, *_: made.append(montage)):
                 cutter.cut_and_reframe(folder / "source.mp4", 1.0, 9.0, mode="full", edit_plan=PLAN, snap_boundaries=False,
                                        transcript_path=folder / "words.json", output_path=folder / "clip.mp4", encoder="cpu",
-                                       sub_template="gadzhi_white", bleep=True, bleep_sound="beep", money_sfx=True, loudnorm=False)
+                                       sub_template="duo", bleep=True, bleep_sound="beep", money_sfx=True, loudnorm=False)
             first = made[0].recut(2.0, 5.0).montage
             for start in (2.0, 1.0, 2.8):  # A middle cut, one second earlier, then later.
                 with self.subTest(start=start):

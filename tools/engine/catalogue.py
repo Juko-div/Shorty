@@ -22,7 +22,7 @@ EXAMPLE = {
     "nodes": [
         {"type": "frame.blur"},
         {"type": "image.exposure", "stops": 0.2},
-        {"type": "captions.written", "template": "simple", "layout": "blur"},
+        {"type": "captions.animated", "style": "duo", "layout": "blur"},
         {"type": "audio.bleep", "words": ["w1"], "sound": "sine"},
         {"type": "audio.loudness"},
         {"type": "audio.fades"},

@@ -11,7 +11,7 @@ def batch(**overrides):
                   watermark_path=None, watermark_config=None, end_cta=None, guest_name=None,
                   exposure=None, sharpen=False, video_filter=None, title_font=None, square_bg="blur",
                   title_duration=3, source_caption_policy="complement")
-    flags = dict(sub_template="simple", encoder="cpu", **overrides)
+    flags = dict(sub_template="duo", encoder="cpu", **overrides)
     return CampaignBatch("source.mp4", __file__, "transcript", "library", layout, flags,
                          {"min_duration": 1, "max_duration": 60}, False, True)
 
@@ -54,14 +54,11 @@ class CampaignRenderTests(unittest.TestCase):
         self.assertIsNone(plan.options["title_duration"])
         self.assertIsNone(plan.hook_title)
 
-    def test_legacy_and_composed_captions(self):
+    def test_legacy_and_silent_passages(self):
         with patch("tools.decide.passage.prepare", return_value=(1, 5, None)) as mock:
             prepare(batch(preview_legacy=True).resolve(dict(start=1, end=5), "x"), {}, {"duration": 9})
             mock.assert_not_called()
-            b = batch()
-            b.flags["sub_template"] = "motion"
-            prepare(b.resolve(dict(start=1, end=5, _editorial_plan={"version": 1}), "x"),
-                    {}, {"duration": 9})
+            prepare(batch().resolve(dict(start=1, end=5, visual_only=True), "x"), {}, {"duration": 9})
             self.assertFalse(mock.call_args.kwargs["align"])
 
     def test_a_request_has_the_defaults_of_its_command(self):

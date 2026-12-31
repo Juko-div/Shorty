@@ -1,8 +1,7 @@
 import re
 
 from . import capability
-from .captions_ass import HIDDEN
-from .captions_written import LAYOUT
+from .captions_ass import HIDDEN, LAYOUT
 from ..caption_styles import CaptionStyle
 from ..errors import EngineError
 from ..settings import Choice, Flag, Number, Prepared, Several, Text, WordId

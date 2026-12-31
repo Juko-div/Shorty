@@ -23,7 +23,6 @@ from PIL import ImageFont
 
 from tools.caption_placement import Seen, clear
 from tools.engine.errors import EngineError
-from tools.subtitles import format_ass_time
 
 FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 GROUPING = {"words": 4, "letters": 24, "pause": 0.5, "hold": 0.4}
@@ -246,6 +245,12 @@ def _halo(piece):
     return replace(piece, color="#000000", tags=rf"\blur{max(6, round(piece.size * 0.09))}{start}{tags}", layer=piece.layer - 1)
 
 
+def _clock(seconds):
+    """Seconds in the form of a subtitle file: H:MM:SS.cs."""
+    seconds = max(0.0, seconds)
+    return f"{int(seconds // 3600)}:{int(seconds % 3600 // 60):02d}:{seconds % 60:05.2f}"
+
+
 def _line(piece, used):
     used = piece.font or used
     text = piece.text.replace("\\", "＼").replace("{", "｛").replace("}", "｝")
@@ -261,7 +266,7 @@ def _line(piece, used):
     look = (rf"\fsp{piece.spacing * piece.size:.2f}" if piece.spacing else "") + (rf"\fscy{piece.stretch * 100:.0f}" if piece.stretch != 1 else "")
     look += rf"\bord{piece.bold}\3c{_color(piece.color)}" if piece.bold else ""
     tags = rf"\an{7 if piece.shape else 5}{place}{kind}\1c{_color(piece.color)}{look}{piece.tags}"
-    return (f"Dialogue: {piece.layer},{format_ass_time(piece.start)},{format_ass_time(piece.end)},Animated,,0,0,0,,"
+    return (f"Dialogue: {piece.layer},{_clock(piece.start)},{_clock(piece.end)},Animated,,0,0,0,,"
             f"{{{tags}}}{text}")
 
 

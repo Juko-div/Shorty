@@ -22,17 +22,17 @@ class RenderCommands(unittest.TestCase):
         commands.make_inputs(cls.inputs)
         cls.reference = json.loads(commands.REFERENCE.read_text(encoding="utf-8"))
 
-    def check(self, drawn):
+    def check(self, short):
         for case, options in commands.CASES.items():
-            if drawn == ("_clip" in options or "_whole" in options):
+            if short == ("_clip" in options):
                 with self.subTest(case=case):
                     self.assertEqual(commands.trace(case, self.inputs), self.reference[case])
 
     def test_commands(self):
-        self.check(drawn=False)
+        self.check(short=False)
 
-    def test_commands_with_drawn_captions(self):
-        self.check(drawn=True)
+    def test_commands_of_short_clips(self):
+        self.check(short=True)
 
     def test_every_combination_is_recorded(self):
         self.assertEqual(list(commands.CASES), list(self.reference))
