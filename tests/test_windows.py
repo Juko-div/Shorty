@@ -19,11 +19,10 @@ from tools.layout_specs import resolve_format_id
 
 
 class Windows(unittest.TestCase):
-    def choose(self, name, width=1920, height=1080, shots=(), segments=()):
-        framed = [dict(start=start, end=end, frame="focus", x=x / width) for start, end, x in shots]
-        with (patch.object(windows.framer, "choose", return_value=framed),
-              patch.object(windows.reframer, "analyze_hybrid_segments", return_value=list(segments))):
-            return framing.choose("x.mp4", 0, 4, width, height, mode=name)[0]
+    def choose(self, name, width=1920, height=1080, shots=(), framed=()):
+        framed = list(framed) or [dict(start=start, end=end, frame="focus", x=x / width) for start, end, x in shots]
+        with (patch.object(windows.framer, "choose", return_value=framed)):
+            return framing.automatic("x.mp4", 0, 4, width, height, mode=name)[0][0]
 
     def test_every_window_stays_in_the_source_without_deforming_it(self):
         for name, window in WINDOWS.items():
@@ -43,9 +42,9 @@ class Windows(unittest.TestCase):
                                 self.assertTrue(0 <= value <= limit)
 
     def test_two_people_share_the_pictures(self):
-        talk = [{"st": 0, "et": 2, "type": "solo", "crop_x": 1000},
-                {"st": 2, "et": 4, "type": "duo", "crop_x": 0, "left_x": 480, "right_x": 1440, "left_y": 500, "right_y": 300}]
-        chosen = self.choose("window_stack2", segments=talk)
+        talk = [dict(start=0, end=2, frame="focus", x=0.68),
+                dict(start=2, end=4, frame="areas", top=[0, 200, 960, 854], bottom=[960, 0, 960, 854])]
+        chosen = self.choose("window_stack2", framed=talk)
         left, right = (position[0][1][2] + chosen.size[0] / 2 for position in chosen.positions)
         self.assertAlmostEqual(left, 480, delta=2)
         self.assertAlmostEqual(right, 1440, delta=2)

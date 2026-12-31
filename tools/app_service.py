@@ -319,11 +319,10 @@ def _face(picture):
     """Middle of the largest face and its height, in parts of the picture, then how many faces there are. None without a face."""
     import numpy
 
-    from tools.reframer import _get_yunet_detector
+    from tools.reading import face_detector
 
     small = picture.convert("RGB").resize((640, round(640 * picture.height / picture.width)))
-    model = Path(__file__).resolve().parents[1] / "models" / "face_detection_yunet_2023mar.onnx"
-    found = _get_yunet_detector(str(model), *small.size).detect(numpy.asarray(small)[..., ::-1].copy())[1]
+    found = face_detector(*small.size).detect(numpy.asarray(small)[..., ::-1].copy())[1]
     faces = [face for face in (found if found is not None else ()) if face[14] > 0.6]
     face = max(faces, key=lambda face: face[3], default=None)
     return None if face is None else (float(face[0] + face[2] / 2) / small.width, float(face[3]) / small.height, len(faces))

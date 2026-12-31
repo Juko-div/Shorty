@@ -279,7 +279,6 @@ def prepare_captions_handoff(
     - Génère `director_prompt.md` prêt-à-déléguer.
     """
     from tools.boundary import load_all_words
-    from tools.source_timeline import clip_visual_evidence
 
     style_key = style.lower().strip()
     if style_key in ("editorial", "editorial_hybrid", "editorial_cinema"):
@@ -343,9 +342,6 @@ def prepare_captions_handoff(
             "target_editorial_plan": target_plan_rel,
             "text": " ".join(w["word"] for w in rel_words),
             "words": rel_words,
-            "visual_evidence": clip_visual_evidence(
-                v_path, c_start, c_end, t_content.get("speaker_analysis", {}).get("turns", [])
-            ),
         }
         words_file.write_text(json.dumps(words_payload, ensure_ascii=False, indent=2), encoding="utf-8")
         clip_entries.append({

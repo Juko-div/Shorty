@@ -8,8 +8,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from tools.reading import HEARD, sound
+
 MODEL = Path(__file__).resolve().parents[2] / "models" / "speaking_lr_asd.onnx"
-RATE, SIDE, HEARD = 25, 112, 16000   # Faces per second, size of a face in pixels, sound samples per second.
+RATE, SIDE = 25, 112                 # Faces per second, size of a face in pixels.
 PARTS = (2, 4)                       # Seconds listened to at once. The mean of both is steadier.
 SURE = 1.0                           # Score from which somebody speaks.
 
@@ -21,10 +23,10 @@ def crop(grey, x, y, size):
     return cv2.warpAffine(grey, matrix, (SIDE, SIDE), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderValue=110)
 
 
-def scores(sound, faces, first):
+def scores(voice, faces, first):
     """How much a face speaks at each of its pictures. `first` is the number of its first picture, at 25 per second."""
     step = HEARD // RATE
-    heard = features(sound[first * step:(first + len(faces)) * step])
+    heard = features(voice[first * step:(first + len(faces)) * step])
     length = min(len(heard) // 4, len(faces))
     if length < 3:
         return np.zeros(length)
@@ -63,21 +65,21 @@ def _filters(count=26, size=512):
     return filters
 
 
-def features(sound):
-    """Thirteen numbers for each hundredth of a second (MFCC). `sound` goes from -32768 to 32767."""
-    from scipy.fft import dct
-
-    sound = np.asarray(sound, np.float64)
-    if len(sound) < 400:
+def features(voice):
+    """Thirteen numbers for each hundredth of a second (MFCC). `voice` goes from -32768 to 32767."""
+    voice = np.asarray(voice, np.float64)
+    if len(voice) < 400:
         return np.zeros((0, 13), np.float32)
-    sound = np.append(sound[0], sound[1:] - 0.97 * sound[:-1])
-    count = 1 + int(np.ceil((len(sound) - 400) / 160))
-    sound = np.pad(sound, (0, (count - 1) * 160 + 400 - len(sound)))
-    parts = np.lib.stride_tricks.sliding_window_view(sound, 400)[::160]
+    voice = np.append(voice[0], voice[1:] - 0.97 * voice[:-1])
+    count = 1 + int(np.ceil((len(voice) - 400) / 160))
+    voice = np.pad(voice, (0, (count - 1) * 160 + 400 - len(voice)))
+    parts = np.lib.stride_tricks.sliding_window_view(voice, 400)[::160]
     power = np.abs(np.fft.rfft(parts, 512)) ** 2 / 512
     tiny = np.finfo(float).eps
     energy, bands = power.sum(1), power @ _filters().T
-    found = dct(np.log(np.where(bands == 0, tiny, bands)), type=2, axis=1, norm="ortho")[:, :13]
+    waves = np.cos(np.pi / 26 * np.outer(np.arange(26) + 0.5, np.arange(13))) * np.sqrt(2 / 26)
+    waves[:, 0] /= np.sqrt(2)
+    found = np.log(np.where(bands == 0, tiny, bands)) @ waves
     found *= 1 + 11 * np.sin(np.pi * np.arange(13) / 22)
     found[:, 0] = np.log(np.where(energy == 0, tiny, energy))
     return found.astype(np.float32)
@@ -85,7 +87,7 @@ def features(sound):
 
 class Listener:
     """Follows the large faces while a passage is read, then says who speaks. Pictures are given one by one, small."""
-    LARGE, MOST, TOGETHER = 0.11, 5, 12   # Height of a face in the picture, faces followed at once, pictures seen with somebody else.
+    LARGE, MOST, TOGETHER = 0.06, 6, 12   # Height of a face in the picture, faces followed at once, pictures seen with somebody else.
     CUT = 22                              # Mean change of the picture from which the camera is another one.
 
     def __init__(self, fps):
@@ -144,14 +146,12 @@ class Listener:
         if not MODEL.is_file():
             print(f"[Shorty] Modèle absent, impossible de savoir qui parle : {MODEL}", flush=True)
             return {}
-        from tools.reframer import extract_audio_waveform_segment
-
-        sound = extract_audio_waveform_segment(source, start, duration)
-        if sound is None or not np.any(sound):
+        heard = sound(source, start, duration)
+        if heard is None or not np.any(heard):
             return {}
         found = {}
         for track in tracks:
-            line = scores(sound * 32768, track["crops"], track["first"])
+            line = scores(heard * 32768, track["crops"], track["first"])
             for number, index in track["looks"].items():
                 middle = min(max(0, round(number * RATE / self.fps) - track["first"]), len(line) - 1) if len(line) else 0
                 found[number, index] = float(line[max(0, middle - 12):middle + 13].mean()) if len(line) else 0.0

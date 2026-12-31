@@ -115,10 +115,10 @@ class Areas(unittest.TestCase):
     def test_a_longer_clip_keeps_its_areas(self):
         shots = node("frame.shots", source_size=(640, 360), shots=[areas(0, 5)])
         before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
-        found = {"intervals": [dict(start=0, end=2, frame="focus", x=0.6)]}
-        choices = {"preserve_illustrations": False, "duo_mode": "speaker"}
-        with patch("tools.podcast.plan_podcast", return_value=found):
-            after = widening._more_shots(before, (15.0, 17.0), (15.0, 17.0), choices, None, 640, 360)
+        choices = {"mode": "full", "duo_mode": "speaker"}
+        with (patch.object(widening, "get_video_metadata", return_value={"duration": 60.0}),
+              patch("tools.decide.framer.choose", return_value=[dict(start=0, end=2, frame="focus", x=0.6)])):
+            after = widening._framed(before, (15.0, 17.0), choices, {"width": 640, "height": 360}, [])
         self.assertEqual([(shot["frame"], shot["end"], shot.get("top")) for shot in after.nodes[0].shots],
                          [("areas", 5, tuple(GAME)), ("areas", 7.0, tuple(GAME))])
 

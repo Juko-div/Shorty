@@ -90,12 +90,6 @@ def ease_out_cubic(t: float) -> float:
     return 1.0 - (1.0 - t) ** 3
 
 
-def ease_out_quad(t: float) -> float:
-    """Courbe d'amorti quadratique."""
-    t = max(0.0, min(1.0, float(t)))
-    return 1.0 - (1.0 - t) ** 2
-
-
 def validate_motion_plan(plan: Dict[str, Any]) -> Dict[str, Any]:
     """Valide la structure et la cohérence temporelle d'un plan Motion."""
     if not isinstance(plan, dict) or not isinstance(plan.get("scenes"), list) or not plan["scenes"]:
@@ -264,7 +258,7 @@ class MotionPlanner:
         try:
             import cv2
             from config import DEFAULT_YUNET_MODEL
-            from tools.reframer import _get_yunet_detector
+            from tools.reading import face_detector
 
             model_path = str(DEFAULT_YUNET_MODEL.resolve())
             if not os.path.exists(model_path):
@@ -280,7 +274,7 @@ class MotionPlanner:
 
             det_w = 480
             det_h = max(240, int(480 * orig_h / orig_w))
-            detector = _get_yunet_detector(model_path, det_w, det_h)
+            detector = face_detector(det_w, det_h)
 
             aligns = []
             last_align = "right"
@@ -1581,10 +1575,6 @@ class MotionSubtitleRenderer:
             return Image.composite(diff_rgb.convert("RGBA"), frame_rgba, alpha_mask)
 
         return Image.alpha_composite(frame_rgba, overlay)
-
-    def _composite_head_fade_sync(self, frame_rgba: Image.Image, scene: Dict[str, Any], t: float) -> Image.Image:
-        """Alias pour la phase cinétique audio-synchronisée transparent-vers-opaque."""
-        return self._composite_head_ghost(frame_rgba, scene, t)
 
     def _composite_head_bw_focus(self, frame_rgba: Image.Image, scene: Dict[str, Any], t: float) -> Image.Image:
         """Passage dramatique de la vidéo en Noir & Blanc contrasté avec mot entre crochets ou centré."""

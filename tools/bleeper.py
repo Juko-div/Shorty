@@ -454,11 +454,6 @@ def resolve_bleep_sound(sound_name: Optional[str] = None) -> Dict[str, Any]:
     return BLEEP_SOUND_REGISTRY["duck"]
 
 
-def get_available_bleep_sounds() -> List[str]:
-    """Retourne la liste des identifiants canoniques de bruitages disponibles."""
-    return list(BLEEP_SOUND_REGISTRY.keys())
-
-
 def get_or_create_elastic_duck(
     target_dur: float,
     base_wav_path: Optional[Path] = None,

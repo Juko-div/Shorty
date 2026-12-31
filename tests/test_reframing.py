@@ -7,7 +7,6 @@ from unittest.mock import patch
 from tests.test_corrections import Refusing, edit
 from tests.test_recut import montage
 from tools import mcp_server
-from tools.campaign_render import cutter_args
 from tools.decide import framing
 from tools.decide import widen as widening
 from tools.engine.capabilities import node, thaw
@@ -153,11 +152,11 @@ class WhoFrames(unittest.TestCase):
         for mode, ratio, shape in (("full", 9 / 16, None), ("smart", 1, "1:1"), ("card", 1, None)):
             nodes, strategy, asked = self.framed(mode, duo_mode="speaker")
             with self.subTest(mode=mode):
-                self.assertEqual((strategy, asked.call_args.kwargs), ("people", dict(ratio=ratio)))
+                self.assertEqual((strategy, asked.call_args.kwargs), ("people", dict(ratio=ratio, split=False)))
                 self.assertEqual(nodes[0].shots[0].get("shape"), shape)
                 self.assertEqual([node.type for node in nodes[1:]], ["frame.card"] if mode == "card" else [])
-        with patch.object(framing, "_full", return_value=("former", "split_adaptive")):  # Only when it is asked for.
-            self.assertEqual(self.framed("full", duo_mode="split")[:2], (["former"], "split_adaptive"))
+        self.assertTrue(self.framed("full", duo_mode="split")[2].call_args.kwargs["split"])  # Only when it is asked for.
+        self.assertFalse(self.framed("card", duo_mode="split")[2].call_args.kwargs["split"])  # And never in a square.
 
     def test_the_last_shot_stops_with_the_clip(self):
         with patch.dict(FOUND[1], end=4.06):  # The last picture of the source goes past the cut.
@@ -167,36 +166,31 @@ class WhoFrames(unittest.TestCase):
         for mode in ("stream_split", "split", "blur", "square"):
             with self.subTest(mode=mode):
                 nodes, _, asked = self.framed(mode)
-                self.assertEqual((nodes[0], asked.called), (framing.choose("x.mp4", 0, 4, *SIZE, mode=mode)[0], False))
+                self.assertEqual((nodes[0], asked.called), (framing.automatic("x.mp4", 0, 4, *SIZE, mode=mode)[0][0], False))
         self.assertEqual((self.framed("full", (1080, 1920))[0][0].type, self.framed("full", (1080, 1920))[2].called), ("frame.vertical", False))
 
-    def test_campaigns_keep_their_framing(self):
-        from tests.test_campaign_render import batch
-
-        self.assertTrue(cutter_args(batch().resolve(dict(start=5, end=10), "Title"), "x")["former_framing"])
-        with (patch("tools.reframer.detect_camera_cuts_and_crops", return_value=[]), patch("tools.reframer.analyze_hybrid_segments", return_value=[]),
-              patch("tools.reframer.detect_speaker_positions", return_value=(None, None, None)) as before):
-            for mode in ("full", "smart", "card", "window_4x3"):
-                with self.subTest(mode=mode):
-                    before.reset_mock()
-                    self.assertFalse(self.framed(mode, former=True)[2].called)
-                    self.assertTrue(before.called)
-
-
-    def test_a_campaign_can_ask_for_the_new_framing(self):
-        from tools.campaign import FRAMING_FOCUS_CHOICES
+    def test_a_campaign_and_a_single_render_frame_alike(self):
+        from tools.decide.passage import prepare
         from tools.edit_plan import validate_edit_plan
-        from tools.podcast import prepare_podcast
 
-        self.assertIn("people", FRAMING_FOCUS_CHOICES)
         meta = dict(width=1920, height=1080, duration=60)
-        with (patch("tools.decide.framer.choose", side_effect=lambda *args, **kwargs: [dict(FOUND[0]), dict(start=2.0, end=4.05, frame="focus", x=0.5)]) as asked,
-              patch("tools.podcast.plan_podcast") as before):
-            for mode, ratio in (("full", 9 / 16), ("card", 1)):
-                start, end, plan = prepare_podcast("x.mp4", 10, 14, {}, meta, align=False, framing_focus="people", mode=mode)
-                self.assertEqual(asked.call_args.kwargs["ratio"], ratio)
-        self.assertFalse(before.called)
-        self.assertEqual([shot["x"] for shot in validate_edit_plan(plan, start, end)["intervals"]], [0.4, 0.5])
+        for mode in ("full", "smart", "card", "crop_card_title"):
+            with patch("tools.decide.framer.choose", side_effect=lambda *args, **kwargs: [dict(shot) for shot in FOUND]) as asked:
+                start, end, plan = prepare("x.mp4", 10, 14, {}, meta, align=False, mode=mode)
+                campaign, _ = framing.planned(validate_edit_plan(plan, start, end), "x.mp4", start, end, *SIZE, 25, mode=mode, has_title=False)
+                alone, _ = framing.automatic("x.mp4", start, end, *SIZE, mode=mode, fps=25)
+            with self.subTest(mode=mode):
+                self.assertEqual(asked.call_args_list[0], asked.call_args_list[1])
+                self.assertEqual((campaign[0].size, thaw(campaign[0].shots)), (alone[0].size, thaw(alone[0].shots)))
+                self.assertEqual([item.type for item in campaign], [item.type for item in alone])
+
+    def test_a_campaign_can_keep_the_whole_scene(self):
+        from tools.decide.passage import prepare
+
+        with patch("tools.decide.framer.choose") as asked:
+            scene = prepare("x.mp4", 10, 14, {}, dict(width=1920, height=1080, duration=60), align=False, focus="scene")[2]
+            tall = prepare("x.mp4", 10, 14, {}, dict(width=1080, height=1920, duration=60), align=False)[2]
+        self.assertEqual((asked.called, scene["intervals"][0]["frame"], tall["intervals"][0]["frame"]), (False, "wide", "auto"))
 
     def test_an_author_can_close_in(self):
         from tools.edit_plan import validate_edit_plan
@@ -209,20 +203,21 @@ class WhoFrames(unittest.TestCase):
 class Lengthened(unittest.TestCase):
     def widen(self, frame, **options):
         clip = Montage("s.mp4", 10.0, 6.0, (frame,), known=(10.0, 16.0))
-        choices = dict(mode="full", is_podcast=False, duo_mode="split", square_bg="blur", framing_focus=None, preserve_illustrations=False, **options)
+        choices = dict(mode="full", is_podcast=False, duo_mode="split", square_bg="blur", framing_focus=None, **options)
         size = dict(width=1920, height=1080, duration=60.0, fps=25)
         with patch("tools.decide.framer.choose", return_value=[dict(start=0.0, end=2.0, frame="focus", x=0.4, zoom=2)]) as asked:
-            return widening._framed(clip, (16.0, 18.0), choices, None, size, []).nodes[0], asked
+            with patch.object(widening, "get_video_metadata", return_value=size):
+                return widening._framed(clip, (16.0, 18.0), choices, size, []).nodes[0], asked
 
     def test_the_added_part_is_framed_the_same_way(self):
-        frame, asked = self.widen(shots([dict(start=0, end=6, frame="focus", x=0.3, zoom=1.5)]).nodes[0], framer="people")
+        frame, asked = self.widen(shots([dict(start=0, end=6, frame="focus", x=0.3, zoom=1.5)]).nodes[0])
         self.assertEqual(asked.call_args.args[1:3], (16.0, 18.0))
         self.assertEqual([(shot["start"], shot["end"], shot["zoom"]) for shot in frame.shots], [(0, 6, 1.5), (6, 8, 2)])
 
     def test_a_passage_laid_over_a_stream_does_not_reach_the_added_part(self):
         stream = node("frame.stream", webcam=[0, 0, 480, 270], action_x=600, action_width=720)
         frame = shots([dict(start=1, end=3, frame="wide")], base=stream).nodes[0]
-        result, asked = self.widen(frame, framer="people")
+        result, asked = self.widen(frame)
         self.assertEqual((result, asked.called), (frame, False))
 
 

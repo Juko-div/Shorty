@@ -5,6 +5,8 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+from tools.reading import sound
+
 
 def assign_words(transcript, turns):
     """Attribute a word only when one speaker owns its interval."""
@@ -35,7 +37,6 @@ def assign_words(transcript, turns):
 
 
 def _sherpa_turns(video_path, start, end):
-    from tools.reframer import extract_audio_waveform_segment
 
     models = Path(__file__).resolve().parents[1] / "models" / "podcast"
     segmentation, embedding = models / "segmentation.onnx", models / "campplus.onnx"
@@ -53,7 +54,7 @@ def _sherpa_turns(video_path, start, end):
             clustering=s.FastClusteringConfig(threshold=0.5),
             min_duration_on=0.3, min_duration_off=0.2,
         )
-        samples = extract_audio_waveform_segment(video_path, start, end - start)
+        samples = sound(video_path, start, end - start)
         if samples is None:
             return {"status": "failed", "error": "audio_unavailable", "backend": "sherpa-onnx"}
         diarizer = s.OfflineSpeakerDiarization(configuration)
@@ -92,10 +93,9 @@ def _pyannote_turns(video_path, model_dir, start, end):
         import numpy as np
         import torch
         from pyannote.audio import Pipeline
-        from tools.reframer import extract_audio_waveform_segment
-
+    
         torch.set_num_threads(min(torch.get_num_threads(), 4))
-        samples = extract_audio_waveform_segment(video_path, start, end - start)
+        samples = sound(video_path, start, end - start)
         if samples is None:
             return {"status": "failed", "error": "audio_unavailable", "backend": "pyannote"}
         pipeline = Pipeline.from_pretrained(str(Path(model_dir).resolve().as_posix()))
@@ -107,100 +107,3 @@ def _pyannote_turns(video_path, model_dir, start, end):
     except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
         return {"status": "failed", "error": type(exc).__name__, "backend": "pyannote"}
     return {"status": "available", "turns": turns, "backend": "pyannote"}
-
-
-def clip_visual_evidence(video_path, start, end, turns, cuts=None):
-    """Associate visible mouths with isolated diarization turns, within camera cuts."""
-    import cv2
-    import numpy as np
-    from config import DEFAULT_YUNET_MODEL
-    from tools.diarization import compute_lip_audio_synchrony
-    from tools.reframer import (
-        _get_yunet_detector, detect_camera_cuts_ffmpeg, extract_audio_waveform_segment,
-        extract_mouth_patch,
-    )
-
-    duration = end - start
-    cuts = cuts if cuts is not None else detect_camera_cuts_ffmpeg(video_path, start, end)
-    shots = [{"start": left, "end": min(right, duration), "speaker": None, "x": None}
-             for left, right in zip(cuts, cuts[1:]) if left < duration]
-    if not turns or not DEFAULT_YUNET_MODEL.is_file():
-        return shots
-    audio = extract_audio_waveform_segment(video_path, start, duration)
-    if audio is None:
-        return shots
-    boundaries = sorted(set(cuts + [
-        round(t - start, 3) for turn in turns for t in (turn["start"], turn["end"]) if start < t < end
-    ]))
-    cap = cv2.VideoCapture(str(video_path))
-    try:
-        if not cap.isOpened():
-            return shots
-        result = []
-        for left, right in zip(boundaries, boundaries[1:]):
-            row = {"start": left, "end": min(right, duration), "speaker": None, "x": None}
-            result.append(row)
-            speakers = {
-                turn["speaker"] for turn in turns
-                if turn["start"] < start + right - 0.01 and turn["end"] > start + left + 0.01
-            }
-            if right - left < 1.25 or len(speakers) != 1:
-                continue
-            candidates = {}
-            previous = {}
-            sequence = 0
-            fps = cap.get(cv2.CAP_PROP_FPS) or 30
-            hop = max(1, round(fps / 8))
-            frame_idx = math.ceil((start + left) * fps)
-            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
-            for index in range(frame_idx, math.ceil((start + right) * fps)):
-                if not cap.grab():
-                    break
-                if (index - frame_idx) % hop:
-                    continue
-                ok, frame = cap.retrieve()
-                if not ok:
-                    break
-                height, width = frame.shape[:2]
-                scaled_w = min(480, width)
-                scaled_h = max(1, round(height * scaled_w / width))
-                frame = cv2.resize(frame, (scaled_w, scaled_h))
-                detector = _get_yunet_detector(str(DEFAULT_YUNET_MODEL.resolve()), scaled_w, scaled_h)
-                _, faces = detector.detect(frame)
-                current = {}
-                t = index / fps - start
-                chunk = audio[max(0, round((t - 0.06) * 16000)):round((t + 0.06) * 16000)]
-                if not len(chunk):
-                    continue
-                rms = float(np.sqrt(np.mean(chunk ** 2)))
-                for face in faces if faces is not None else ():
-                    x, y = (face[0] + face[2] / 2) / scaled_w, (face[1] + face[3] / 2) / scaled_h
-                    matches = [(math.hypot(x - px, y - py), key)
-                               for key, (px, py, _) in previous.items() if key not in current]
-                    distance, track = min(matches, default=(1, sequence))
-                    patch = extract_mouth_patch(frame, face, scaled_w, scaled_h, scaled_w, scaled_h)
-                    if patch is None:
-                        continue
-                    if distance > 0.07:
-                        track = sequence
-                        sequence += 1
-                    else:
-                        old_patch = previous[track][2]
-                        motion = float(np.mean(cv2.absdiff(patch.astype(np.float32), old_patch.astype(np.float32))))
-                        candidates.setdefault(track, []).append((x, motion, rms))
-                    current[track] = (x, y, patch)
-                previous = current
-            scores = []
-            for samples in candidates.values():
-                if len(samples) < max(7, (right - left) * fps / hop * 0.65):
-                    continue
-                positions, mouth, signal = zip(*samples)
-                if np.mean(mouth) > 2:
-                    scores.append((compute_lip_audio_synchrony(mouth, signal), float(np.median(positions))))
-            scores.sort(reverse=True)
-            if scores and scores[0][0] >= 0.55 and (len(scores) == 1 or scores[0][0] - scores[1][0] >= 0.2):
-                confidence, x = scores[0]
-                row.update(speaker=next(iter(speakers)), x=round(x, 3), correlation=round(confidence, 3))
-        return result
-    finally:
-        cap.release()

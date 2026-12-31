@@ -1,14 +1,14 @@
 """Show the source with what the clip takes in it, beside the picture of the clip. An author reads there where to move the frame."""
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 
 import cv2
 import numpy as np
 
-from tools.decide.footage import MODEL, SURE, WIDTH
+from tools.decide.footage import SURE, WIDTH
 from tools.engine.regions import shown
 from tools.ffmpeg import get_ffmpeg_exe, get_video_metadata
+from tools.reading import face_detector
 
 FRAME, FACE, MARK = (0, 190, 255), (90, 230, 90), (255, 255, 255)
 
@@ -88,7 +88,7 @@ def _marked(picture, parts, size, names=True):
         view[top:bottom, left:right] = picture[top:bottom, left:right]
     for left, top, right, bottom in boxes:
         cv2.rectangle(view, (left + 1, top + 1), (right - 2, bottom - 2), FRAME, 3)
-    found = _detector(tall).detect(picture)[1]
+    found = face_detector(WIDTH, tall, SURE).detect(picture)[1]
     for x, y, width, height in (row[:4] for row in ([] if found is None else found.tolist())):
         cv2.rectangle(view, (int(x), int(y)), (int(x + width), int(y + height)), FACE, 1)
         if not names:
@@ -102,11 +102,6 @@ def _marked(picture, parts, size, names=True):
         if step % 2 == 0:
             _write(view, f".{step}", (12, down + 5), MARK)
     return view
-
-
-@lru_cache(1)
-def _detector(tall):
-    return cv2.FaceDetectorYN.create(str(MODEL), "", (WIDTH, tall), SURE)
 
 
 def _write(view, text, place, colour):

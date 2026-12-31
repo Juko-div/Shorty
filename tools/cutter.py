@@ -63,12 +63,10 @@ def cut_and_reframe(
     intro_sound: bool = True,
     text_sfx: str = "none",
     framing_focus: Optional[str] = None,
-    preserve_illustrations: bool = False,
     sfx: Optional[list | str] = None,
     color: Optional[dict] = None,
     windows: Optional[list] = None,
     caption_choices: Optional[dict] = None,
-    former_framing: bool = False,
 ) -> str:
     """
     Découpe et exporte un Short vertical 9:16 (1080x1920) haute rétention.
@@ -130,18 +128,10 @@ def cut_and_reframe(
     meta = get_video_metadata(v_path)
     width = meta["width"]
     height = meta["height"]
-    if edit_plan is None and framing_focus:
-        from tools.podcast import prepare_podcast
+    if edit_plan is None and framing_focus == "scene":
+        from tools.decide.passage import prepare
 
-        transcript = {}
-        if framing_focus == "speaker" and transcript_path and Path(transcript_path).is_file():
-            transcript = json.loads(Path(transcript_path).read_text(encoding="utf-8"))
-        _, _, edit_plan = prepare_podcast(
-            v_path, start_time, end_time, transcript, meta, align=False,
-            captions=enable_subtitles and sub_template not in COMPOSED_CAPTION_STYLES,
-            preserve_illustrations=preserve_illustrations, framing_focus=framing_focus,
-            duo_mode=duo_mode, mode=mode,
-        )
+        _, _, edit_plan = prepare(v_path, start_time, end_time, {}, meta, mode=mode, focus=framing_focus, align=False)
     if edit_plan:
         from tools.edit_plan import validate_edit_layout, validate_edit_plan
 
@@ -158,7 +148,7 @@ def cut_and_reframe(
             words = tuple(word for word in words if word["start"] <= end_time)
     try:
         # Cadrage
-        options = dict(is_podcast=is_podcast, duo_mode=duo_mode, square_bg=square_bg, former=former_framing)
+        options = dict(duo_mode=duo_mode, square_bg=square_bg)
         if edit_plan:
             nodes, strategy = framing.planned(edit_plan, v_path, start_time, end_time, width, height, meta.get("fps"),
                                               mode=mode, has_title=bool(enable_title and hook_title), **options)
@@ -220,8 +210,7 @@ def cut_and_reframe(
     try:
         save_montage(final_output, montage, {
             "mode": mode, "is_podcast": is_podcast, "duo_mode": duo_mode, "square_bg": square_bg,
-            "framing_focus": framing_focus, "preserve_illustrations": preserve_illustrations,
-            "framer": None if former_framing or edit_plan else "people",
+            "framing_focus": framing_focus,
             "source_captions": bool(scanned), "bleep": bleep, "bleep_sound": bleep_sound, "money_sfx": money_sfx,
             **({"transcript": file_identity(transcript_path),
                 "heard": [start_time - MARGIN, end_time if longer else end_time + MARGIN]} if listened else {})})

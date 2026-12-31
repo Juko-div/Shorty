@@ -126,73 +126,6 @@ def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> Ima
     return ImageFont.load_default()
 
 
-def extract_title_keywords(title: str, guest_text: Optional[str] = None) -> List[str]:
-    """
-    Extrait intelligemment le ou les mots-clés principaux d'un titre de vidéo hook :
-    - Un chiffre / nombre / pourcentage / montant (ex: 10, 5, 1000$)
-    - Un mot ou groupe de mots avec point d'exclamation (ex: FREEDOM!, CHOC!)
-    - Le sujet principal / prédicat terminal (ex: SALTY LIQUORICE, THEME SONG, STRATEGY, CHAMPION)
-    """
-    if not title:
-        return []
-
-    words = title.strip().split()
-    if not words:
-        return []
-
-    clean_words = [re.sub(r"[^\w]", "", w).upper() for w in words]
-
-    # 1. Détection prioritaire : Présence d'un chiffre
-    digit_words = [words[i] for i, cw in enumerate(clean_words) if any(c.isdigit() for c in cw)]
-    if digit_words:
-        return digit_words
-
-    # 2. Détection d'exclamation
-    excl_words = [w for w in words if "!" in w]
-    if excl_words:
-        return excl_words
-
-    # 3. Mots du nom de l'invité à exclure pour éviter la redondance avec le badge
-    guest_words = set()
-    if guest_text:
-        guest_words = {re.sub(r"[^\w]", "", gw).upper() for gw in guest_text.split() if len(gw) > 2}
-
-    # 4. Identification des mots porteurs de contenu sémantique
-    content_indices = [
-        i for i, cw in enumerate(clean_words)
-        if cw and cw not in STOP_WORDS and cw not in guest_words
-    ]
-    if not content_indices:
-        content_indices = [i for i, cw in enumerate(clean_words) if cw and cw not in STOP_WORDS]
-    if not content_indices:
-        return [words[-1]]
-
-    # 5. Regroupement en grappes contiguës (syntagmes nominaux / sujets composés)
-    clusters = []
-    curr = [content_indices[0]]
-    for idx in content_indices[1:]:
-        if idx == curr[-1] + 1:
-            curr.append(idx)
-        else:
-            clusters.append(curr)
-            curr = [idx]
-    clusters.append(curr)
-
-    # Dans les titres viraux YouTube/TikTok, le sujet fort ou le punchline se trouve
-    # en position finale (dernier cluster). Si un cluster composé existe, on le priorise.
-    best_cluster = clusters[-1]
-    for cl in reversed(clusters):
-        if len(cl) >= 2:
-            best_cluster = cl
-            break
-
-    # Plafonnement à 3 mots maximum pour un impact visuel percutant
-    if len(best_cluster) > 3:
-        best_cluster = best_cluster[-3:]
-
-    return [words[i] for i in best_cluster]
-
-
 def format_title_casing(text: str) -> str:
     """
     Formate un titre en casse éditoriale moderne (Title Case soigné)
@@ -252,35 +185,6 @@ def format_title_casing(text: str) -> str:
                 formatted.append(token.capitalize())
 
     return " ".join(formatted)
-
-
-def wrap_text_by_pixels(
-    words: List[str],
-    font: ImageFont.FreeTypeFont,
-    draw: ImageDraw.ImageDraw,
-    max_pixel_width: float
-) -> List[str]:
-    """Découpe une liste de mots en lignes de sorte qu'aucune ligne ne dépasse max_pixel_width."""
-    if not words:
-        return []
-    space_w = draw.textlength(" ", font=font)
-    lines = []
-    cur_line = []
-    cur_w = 0.0
-    for w in words:
-        w_w = draw.textlength(w, font=font)
-        needed = w_w if not cur_line else cur_w + space_w + w_w
-        if needed <= max_pixel_width:
-            cur_line.append(w)
-            cur_w = needed
-        else:
-            if cur_line:
-                lines.append(" ".join(cur_line))
-            cur_line = [w]
-            cur_w = w_w
-    if cur_line:
-        lines.append(" ".join(cur_line))
-    return lines
 
 
 def create_title_overlay(

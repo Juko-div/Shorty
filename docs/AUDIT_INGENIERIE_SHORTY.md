@@ -43,7 +43,7 @@ Sur 59 fichiers Python étudiés (`shorty.py` et `tools/**/*.py`), 22 747 lignes
 | [Campagne](../tools/commands/campaign_run.py#L65) | Reconstruit le parseur, fabrique des arguments pour analyze, prepare-captions et batch, ajoute des attributs, appelle args.func | Extraire des fonctions applicatives appelables directement, laisser argparse aux entrées |
 | [Lot](../tools/cli.py#L306) | 399 lignes dont une fonction interne de 221 lignes qui résout les options, teste le cache, prépare et rend | Isoler la résolution, la préparation et l’exécution d’un clip |
 | [Coupe](../tools/cutter.py#L82) | 641 lignes, 39 paramètres, analyse, composition, audio, processus et suppression des temporaires | Construire le plan avant de lancer les processus |
-| [Cadrage](../tools/reframer.py#L1469) | Analyse hybride de 359 lignes dans un module de 2 113 lignes | Séparer observations visuelles, choix des plans et génération des filtres |
+| Cadrage (retiré au chantier 23) | Analyse hybride de 359 lignes dans un module de 2 113 lignes | Séparer observations visuelles, choix des plans et génération des filtres |
 | Shorty 3 | Validation, fenêtre de montage, aperçu, rendu et cache de scènes déjà disponibles | Réutiliser progressivement ces capacités après tests de parité |
 | Entrées | Le routage story/project est aussi présent dans shorty.py | Garder un seul répartiteur et deux points d’entrée minces |
 

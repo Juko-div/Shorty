@@ -5,8 +5,10 @@ from threading import Lock
 import unicodedata
 
 from tools.boundary import load_all_words
+from tools.reading import sound
 
 _decode_lock = Lock()
+PRECISE = ("elevenlabs",)  # Services whose times of words are better than those of the small local model.
 
 
 @lru_cache(maxsize=1)
@@ -22,9 +24,7 @@ def _key(word):
 
 
 def _read_window(path, left, right, language):
-    from tools.reframer import extract_audio_waveform_segment
-
-    audio = extract_audio_waveform_segment(path, left, right - left)
+    audio = sound(path, left, right - left)
     if audio is None:
         return []
     with _decode_lock:
@@ -54,8 +54,27 @@ def _match_boundary(expected, decoded, boundary, side):
     return None
 
 
+def _whole_words(words, approved, bounds, source_duration):
+    """Keep the first and last words whole, and never let in the end of the one before or the start of the one after.
+
+    A word belongs to the passage when its middle is between the approved limits, whatever was found since.
+    """
+    (start, end), (low, high) = approved, bounds
+    timed = sorted((word["start"], word["end"]) for word in words if _key(word["word"]))
+    inside = [word for word in timed if start <= sum(word) / 2 <= end]
+    if not inside:
+        return low, high
+    before = max((right for left, right in timed if (left + right) / 2 < start), default=0.0)
+    after = min((left for left, right in timed if (left + right) / 2 > end), default=source_duration)
+    first, last = inside[0][0], inside[-1][1]
+    return (round(min(max(min(low, first - 0.04), before + 0.02, 0.0), max(first, 0.0)), 3),
+            round(max(min(max(high, last + 0.06), after - 0.02, source_duration), min(last, source_duration)), 3))
+
+
 def resolve_clip_boundaries(path, start, end, transcript, source_duration):
-    """Use the approved words as anchors, accepting overlap on the mixed audio."""
+    """Set the limits on the words. A transcript with sure times is believed. Otherwise its words are found again in the sound."""
+    if transcript.get("source") in PRECISE:
+        return *_whole_words(load_all_words(transcript), (start, end), (start, end), source_duration), {"start": "transcript", "end": "transcript"}
     words = [w for w in load_all_words(transcript)
              if start - 0.055 <= w["start"] and w["end"] <= end + 0.055 and _key(w["word"])]
     notes = {}
@@ -89,4 +108,4 @@ def resolve_clip_boundaries(path, start, end, transcript, source_duration):
         if notes[side] == "aligned":
             notes[side + "_word"] = {"word": word["word"], "start": word["start"], "end": word["end"],
                                     "time": anchors[side]}
-    return *bounds, notes
+    return *_whole_words(load_all_words(transcript), (start, end), bounds, source_duration), notes

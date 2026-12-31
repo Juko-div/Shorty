@@ -12,6 +12,20 @@ PAPER = (241, 238, 229)
 VERSION = 2  # Raise it when a drawing changes: covers are kept between two renderings.
 
 
+def rounded_card(size=1000, radius=56):
+    """Mask of a square card with round corners. Drawn once."""
+    file = DEFAULT_TEMP_DIR / f"rounded_mask_{size}x{size}_r{radius}.png"
+    if not file.exists():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        large = Image.new("L", (size * 4, size * 4), 0)
+        ImageDraw.Draw(large).rounded_rectangle((0, 0, size * 4, size * 4), radius=radius * 4, fill=255)
+        with NamedTemporaryFile(dir=file.parent, suffix=".png", delete=False) as stream:
+            staging = Path(stream.name)
+        large.resize((size, size), Image.Resampling.LANCZOS).save(staging, format="PNG")
+        staging.replace(file)
+    return file.resolve()
+
+
 def _holes(name):
     """White where the source shows."""
     window = WINDOWS[name]

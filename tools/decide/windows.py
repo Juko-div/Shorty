@@ -1,7 +1,6 @@
 """What each picture of a window shows. Detectors run here, never during rendering."""
 from dataclasses import replace
 
-from tools import reframer
 from tools.decide import framer
 from tools.engine.capabilities import node, place
 from tools.engine.errors import EngineError
@@ -26,24 +25,13 @@ def _whole(window):
             max(panel[1] + panel[3] for panel in window.panels) - top)
 
 
-def _speakers(source, start, end, width, height, several, ratio, former):
+def _speakers(source, start, end, width, height, several, ratio):
     """Shots as (start, end, people). A person is (centre, height of the face or None), then the centre at the end if it moves."""
-    if several:
-        half = int(height * 9 / 16) / 2
-        found = reframer.analyze_hybrid_segments(source, start, end, width, height)
-        if found:
-            return [(item["st"], item["et"],
-                     ((item["left_x"], item.get("left_y")), (item["right_x"], item.get("right_y"))) if item["type"] == "duo"
-                     else ((item["crop_x"] + half, None),)) for item in found]
-    if former:
-        side = min(width, height) / 2
-        shots = reframer.detect_camera_cuts_and_crops(source, start, end, width, height, mode="speaker_square")
-        if shots:
-            return [(*shot[:2], ((shot[2] + side, None),)) for shot in shots]
-        single = reframer.detect_speaker_positions(source, start, end)[0]
-        return [(0.0, end - start, ((width / 2 if single is None else single, None),))]
     found = []
-    for shot in framer.choose(source, start, end, ratio=ratio) if width / height > 0.65 else ():
+    for shot in framer.choose(source, start, end, ratio=9 / 16 if several else ratio, split=several) if width / height > 0.65 else ():
+        if shot["frame"] == "areas":
+            found.append((shot["start"], shot["end"], tuple((left + wide / 2, top + tall * framer.HEAD) for left, top, wide, tall in (shot["top"], shot["bottom"]))))
+            continue
         track = shot.get("track") or [[shot["start"], shot.get("x", 0.5)]]
         steps = [(shot["start"], track[0][0], track[0][1], track[0][1]), *((a[0], b[0], a[1], b[1]) for a, b in zip(track, track[1:])),
                  (track[-1][0], shot["end"], track[-1][1], track[-1][1])]
@@ -51,13 +39,13 @@ def _speakers(source, start, end, width, height, several, ratio, former):
     return found or [(0.0, end - start, ((width / 2, None),))]
 
 
-def _framed(shape, source, start, end, width, height, shift=0.0, former=True):
+def _framed(shape, source, start, end, width, height, shift=0.0):
     """Size and positions of each picture. `shift` places the times on the passage of the montage."""
     window = WINDOWS[shape]
     crop_w, crop_h = _size(window, width, height)
     several = len(window.panels) > 1 and not window.slices
     speakers = [(0.0, end - start, ((width / 2, None),))] if crop_w >= width - 2 else _speakers(
-        source, start, end, width, height, several, crop_w / height, former)
+        source, start, end, width, height, several, crop_w / height)
     whole, positions = _whole(window), []
     size = (crop_w, crop_h) if not window.slices else tuple(
         crop_h * side / whole[3] for side in window.panels[0][2:])
@@ -79,9 +67,9 @@ def _framed(shape, source, start, end, width, height, shift=0.0, former=True):
     return {"size": size, "positions": positions}
 
 
-def choose(shape, source, start, end, width, height, former=False):
-    """A window for the whole clip. `former` as in « framing.automatic »."""
-    return node("frame.window", shape=shape, **_framed(shape, source, start, end, width, height, former=former)), shape
+def choose(shape, source, start, end, width, height):
+    """A window for the whole clip."""
+    return node("frame.window", shape=shape, **_framed(shape, source, start, end, width, height)), shape
 
 
 def complete(montage):

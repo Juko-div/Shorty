@@ -38,8 +38,7 @@ class Preparation:
     visual_only: bool
     min_duration: Optional[float]
     max_duration: Optional[float]
-    preserve_illustrations: bool
-    face_framing_version: int = 6
+    face_framing_version: int = 7
 
 
 @dataclass(frozen=True)

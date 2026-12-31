@@ -61,6 +61,19 @@ class WhoIsShown(unittest.TestCase):
         self.assertEqual(self.only(face(500, 280), face(1400, 250)), 500)
         self.assertEqual(self.only(face(500, 280, eyes=SIDE), face(1400, 250)), 1400)
 
+    def test_two_people_share_the_picture_when_asked(self):
+        seen = footage((2, [face(500, 280), face(1400, 250)]), (2, [face(900, 280), face(1100, 250)]), (2, [face(500, 280, eyes=SIDE), face(1400, 250)]))
+        both, close, hidden = Framer(seen, split=True).shots()
+        self.assertEqual((both["frame"], close["frame"], hidden["frame"]), ("areas", "focus", "focus"))
+        for area, x in ((both["top"], 500), (both["bottom"], 1400)):
+            self.assertTrue(area[0] < x - 94 and x + 94 < area[0] + area[2])
+            self.assertAlmostEqual(area[2] / area[3], 1.125, delta=0.01)
+
+    def test_somebody_who_speaks_is_followed_even_from_far_away(self):
+        crowd = [face(x, 60) for x in (200, 700, 950, 1700)]
+        self.assertEqual(self.only(*crowd), 960)
+        self.assertEqual(self.only(*crowd[:3], crowd[3]._replace(voice=2.5)), 1616)
+
     def test_the_one_who_speaks_is_shown(self):
         self.assertEqual(self.only(face(500, 260), face(1400, 250)._replace(voice=3.0)), 1400)
 
@@ -79,6 +92,16 @@ class WhoIsShown(unittest.TestCase):
         shot, = Framer(seen).shots()
         self.assertLessEqual(shot["x"] * 1920 + 1080 * 9 / 16 / 2, 960.1)
 
+    def test_the_frame_moves_a_little_rather_than_cut_a_neighbour(self):
+        place = self.only(face(1300, 250)._replace(voice=3.0), face(1000, 230))
+        self.assertGreater(abs(abs(1000 - place) - 1080 * 9 / 16 / 2), 230 * 0.75 * 0.45 - 1)  # Whole, or outside.
+        self.assertLess(abs(place - 1300), 160)
+
+    def test_the_last_one_who_spoke_keeps_the_frame(self):
+        def seen(time):
+            return [face(500)._replace(voice=3.0 * (time < 3)), face(1400, 290)]
+        self.assertEqual(len(Framer(footage((7, seen))).shots()), 1)
+
     def test_a_square_follows_the_same_person(self):
         self.assertEqual(self.only(face(500, 300), face(1500, 200), ratio=1), 540)
 
@@ -95,6 +118,13 @@ class Moves(unittest.TestCase):
             self.assertTrue(0 <= further - x <= 0.1 * (after - before))
         for time, x in points:
             self.assertLess(abs(x * 1920 - 960 - 130 * time), 260)
+
+    def test_a_camera_that_turns_fast_does_not_lose_the_person(self):
+        shot, = Framer(footage((4, lambda time: [face(500 + 900 * min(1, max(0, time - 1.5)))]))).shots()
+        points = shot["track"]
+        for time in np.arange(0, 3.9, 0.125):
+            x = np.interp(time, [point[0] for point in points], [point[1] for point in points]) * 1920
+            self.assertLess(abs(x - (500 + 900 * min(1, max(0, time - 1.5)))), 240)
 
     def test_a_long_shot_follows_the_best_subject(self):
         def seen(time):

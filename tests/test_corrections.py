@@ -16,7 +16,7 @@ from tools.engine.errors import CODES, EngineError
 from tools.engine.montage import Montage
 
 SOURCE = {"width": 1920, "height": 1080, "duration": 60.0, "fps": 25}
-CHOICES = dict(mode="full", is_podcast=False, duo_mode="split", square_bg="blur", framing_focus=None, preserve_illustrations=False,
+CHOICES = dict(mode="full", is_podcast=False, duo_mode="split", square_bg="blur", framing_focus=None,
                source_captions=False, bleep=True, bleep_sound="duck", money_sfx=True)
 
 
@@ -146,94 +146,72 @@ class Widening(Refusing):
     def widen(self, before, start, end, choose=None, **choices):
         looked = []
 
-        def fake(source, first, last, *_, **__):
+        def fake(source, first, last, **_):
             looked.append((first, last))
-            return choose(last - first), "looked"
+            return choose(last - first) if choose else [dict(start=0.0, end=last - first, frame="focus", x=0.2)]
 
-        with patch.object(widening, "get_video_metadata", lambda _: SOURCE), patch.object(widening.framing, "choose", fake):
+        with patch.object(widening, "get_video_metadata", lambda _: SOURCE), patch("tools.decide.framer.choose", fake):
             after, kept, warnings = widening.widen(before, start, end, {**CHOICES, **choices})
         return after.recut(start, end - start).montage, looked, warnings, kept
 
-    def crop(self, x):
-        return node("frame.crop", width=606, height=1080, x=x)
+    def shots(self, *items, **settings):
+        shots = node("frame.shots", source_size=(1920, 1080), shots=list(items), **settings)
+        return Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
 
-    def test_a_fixed_framing_becomes_two_shots(self):
-        before = Montage("s.mp4", 10.0, 5.0, (self.crop(100),), known=(10.0, 15.0))
-        after, looked, warnings, _ = self.widen(before, 10.0, 18.0, lambda length: self.crop([(0, 1, 300), (1, length, 300, 500)]))
-        self.assertEqual((looked, warnings, after.known), ([(15.0, 18.0)], [], (10.0, 18.0)))
-        self.assertEqual(after.nodes[0].x, ((0.0, 5.0, 100), (5.0, 6.0, 300), (6.0, 8.0, 300, 500)))
-        after, looked, _, _ = self.widen(before, 8.0, 15.0, lambda length: self.crop(300))
-        self.assertEqual((looked, after.nodes[0].x), ([(8.0, 10.0)], ((-2.0, 0.0, 300), (0.0, 5.0, 100))))
-        self.assertIn("if(lt(t,2.0),300,100)", after.graph().text)
+    def times(self, montage):
+        return [(round(shot["start"], 3), round(shot["end"], 3), shot.get("x")) for shot in montage.nodes[0].shots]
+
+    def test_each_end_gets_its_own_shots(self):
+        before = self.shots(dict(start=0, end=5, frame="focus", x=0.3))
+        after, looked, warnings, _ = self.widen(before, 8.0, 18.0)
+        self.assertEqual((looked, warnings, after.known), ([(8.0, 10.0), (15.0, 18.0)], [], (8.0, 18.0)))
+        self.assertEqual(self.times(after), [(-2.0, 0.0, 0.2), (0, 5, 0.3), (5.0, 8.0, 0.2)])
 
     def test_what_was_chosen_does_not_change(self):
-        shots = ((0.0, 2.0, 40), (2.0, 5.0, 40, 240))
-        before = Montage("s.mp4", 10.0, 5.0, (self.crop(shots),), known=(10.0, 15.0))
-        after, looked, _, _ = self.widen(before, 9.0, 16.0, lambda length: self.crop(300))
-        self.assertEqual((looked, after.nodes[0].x), ([(9.0, 10.0), (15.0, 16.0)], ((-1.0, 0.0, 300), *shots, (5.0, 6.0, 300))))
-        again, looked, _, _ = self.widen(after, 9.0, 18.0, lambda length: self.crop(500))
-        self.assertEqual((looked, again.nodes[0].x[-1]), ([(16.0, 18.0)], (6.0, 8.0, 500)))
+        chosen = (dict(start=0.0, end=2.0, frame="focus", x=0.1), dict(start=2.0, end=5.0, frame="focus", x=0.4, track=[[2.0, 0.4], [5.0, 0.6]]))
+        after = self.widen(self.shots(*chosen), 9.0, 16.0)[0]
+        again, looked, _, _ = self.widen(after, 9.0, 18.0)
+        self.assertEqual([thaw(shot) for shot in again.nodes[0].shots[1:3]], list(chosen))
+        self.assertEqual((looked, self.times(again)[-1]), ([(16.0, 18.0)], (6.0, 8.0, 0.2)))
+
+    def test_the_moves_of_the_added_part_follow_its_place(self):
+        found = [dict(start=0.0, end=1.0, frame="wide"), dict(start=1.0, end=2.0, frame="focus", x=0.6, track=[[1.0, 0.6], [2.0, 0.7]])]
+        after = self.widen(self.shots(dict(start=0, end=5, frame="focus", x=0.3)), 8.0, 15.0, lambda length: found)[0]
+        self.assertEqual(after.nodes[0].shots[1]["track"], ((-1.0, 0.6), (0.0, 0.7)))
 
     def test_a_tiny_piece_is_analysed_with_what_surrounds_it(self):
-        before = Montage("s.mp4", 10.0, 5.0, (self.crop(100),), known=(10.0, 15.0))
-        after, looked, _, _ = self.widen(before, 10.0, 15.2, lambda length: self.crop([(0, 0.45, 300), (0.45, 1.0, 500)]))
+        before = self.shots(dict(start=0, end=5, frame="focus", x=0.1))
+        after, looked, _, _ = self.widen(before, 10.0, 15.2, lambda length: [
+            dict(start=0.0, end=0.45, frame="focus", x=0.5), dict(start=0.45, end=length, frame="focus", x=0.7)])
         self.assertAlmostEqual(looked[0][1] - looked[0][0], 1.0)
-        self.assertEqual([shot[2] for shot in after.nodes[0].x], [100, 300, 500])
-        self.assertEqual([round(value, 3) for value in after.nodes[0].x[-1][:2]], [5.05, 5.2])
+        self.assertEqual(self.times(after), [(0, 5, 0.1), (5, 5.05, 0.5), (5.05, 5.2, 0.7)])
 
-    def test_one_person_then_two(self):
-        duo = node("frame.split", size=(850, 756), top=(100, 10), bottom=(900, 12))
-        before = Montage("s.mp4", 10.0, 5.0, (self.crop(100),), known=(10.0, 15.0))
-        framed = self.widen(before, 10.0, 18.0, lambda length: duo)[0].nodes[0]
-        self.assertEqual((framed.type, framed.duo, framed.solo_x), ("frame.solo_duo", ((5.0, 8.0),), ((0.0, 5.0, 100),)))
-        self.assertEqual(framed.bottom, (((5.0, 8.0, 900),), ((5.0, 8.0, 12),)))
-        before = Montage("s.mp4", 10.0, 5.0, (duo,), known=(10.0, 15.0))
-        self.assertEqual(self.widen(before, 9.0, 15.0, lambda length: duo)[0].nodes[0].type, "frame.split")
-        self.assertEqual(self.widen(before, 9.0, 15.0, lambda length: self.crop(3))[0].nodes[0].solo_x, ((-1.0, 0.0, 3),))
+    def test_a_clip_made_before_the_single_framer_keeps_its_framing(self):
+        for old in (node("frame.crop", width=606, height=1080, x=100), node("frame.split", size=(850, 756), top=(100, 10), bottom=(900, 12))):
+            before = Montage("s.mp4", 10.0, 5.0, (old,), known=(10.0, 15.0))
+            after = self.widen(before, 10.0, 17.0)[0]
+            with self.subTest(old=old.type):
+                self.assertEqual((after.nodes[0].base, self.times(after)), (old, [(5.0, 7.0, 0.2)]))
 
-    def test_both_ends_at_once_keep_each_framing(self):
-        duo = node("frame.split", size=(850, 756), top=(100, 10), bottom=(900, 12))
-        for middle, spans in ((self.crop(100), ((-2.0, 0.0),)), (duo, ((-2.0, 0.0), (0.0, 5.0)))):
-            before = Montage("s.mp4", 10.0, 5.0, (middle,), known=(10.0, 15.0))
-            framed = self.widen(before, 8.0, 18.0, lambda length: duo if length == 2 else self.crop(300))[0].nodes[0]
-            with self.subTest(middle=middle.type):
-                self.assertEqual((framed.duo[0][0], framed.duo[-1][1], framed.solo_x[-1]), (spans[0][0], spans[-1][1], (5.0, 8.0, 300)))
-
-    def test_an_automatic_shot_keeps_its_place(self):
-        shots = node("frame.shots", source_size=(1920, 1080), base=self.crop(100), shots=[dict(start=2, end=3, frame="wide")])
-        before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
-        with patch("tools.podcast.plan_podcast", return_value={"intervals": [dict(start=0, end=2, frame="wide")]}):
-            framed = self.widen(before, 8.0, 17.0)[0].nodes[0]
-        self.assertEqual([(shot["start"], shot["end"]) for shot in framed.shots], [(-2.0, 0.0), (2, 3), (5.0, 7.0)])
-
-    def test_a_wide_view_goes_on_until_the_camera_changes(self):
-        shots = node("frame.shots", source_size=(1920, 1080), shots=[dict(start=0, end=5, frame="wide")])
-        before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
-        found = {"intervals": [dict(start=0, end=1, frame="focus", x=0.6), dict(start=1, end=2, frame="focus", x=0.2)]}
-        with patch("tools.podcast.plan_podcast", return_value=found):
-            framed = self.widen(before, 8.0, 17.0)[0].nodes[0]
-        self.assertEqual([shot["frame"] for shot in framed.shots], ["focus", "wide", "wide", "wide", "focus"])
-
-    def test_a_framing_that_does_not_fit_is_not_mixed(self):
+    def test_a_framing_of_another_shape_is_not_mixed(self):
         square = node("frame.crop", width=1080, height=1080, x=400, size=(1080, 1080), bars=True)
         before = Montage("s.mp4", 10.0, 5.0, (square,), known=(10.0, 15.0))
-        after, _, warnings, _ = self.widen(before, 10.0, 18.0, lambda length: node("frame.split", size=(2, 2), top=(0, 0), bottom=(0, 0)))
-        self.assertEqual((after.nodes, len(warnings)), ((square,), 1))
+        after, looked, warnings, _ = self.widen(before, 10.0, 18.0)
+        self.assertEqual((after.nodes, looked, len(warnings)), ((square,), [], 1))
 
-    def test_shots_of_a_podcast(self):
+    def test_a_wide_view_goes_on_until_the_camera_changes(self):
+        found = [dict(start=0.0, end=1.0, frame="focus", x=0.6), dict(start=1.0, end=2.0, frame="focus", x=0.2)]
+        framed = self.widen(self.shots(dict(start=0, end=5, frame="wide")), 8.0, 17.0, lambda length: found)[0].nodes[0]
+        self.assertEqual([shot["frame"] for shot in framed.shots], ["focus", "wide", "wide", "wide", "focus"])
+
+    def test_shots_laid_over_a_plain_background(self):
         base = node("frame.fit", size=(1080, 1920))
-        for under in (None, base):
-            shots = node("frame.shots", source_size=(1920, 1080), base=under, shots=[dict(start=0, end=5, frame="focus", x=0.3)])
-            before = Montage("s.mp4", 10.0, 5.0, (shots,), known=(10.0, 15.0))
-            found = {"intervals": [dict(start=0, end=1, frame="wide", reason="r"), dict(start=1, end=2, frame="focus", x=0.6, track=[[1, 0.6], [2, 0.7]])]}
-            with patch("tools.podcast.plan_podcast", return_value=found) as planned:
-                first = self.widen(before, 8.0, 15.0)[0].nodes[0]
-                last = self.widen(before, 10.0, 17.0)[0].nodes[0]
-            self.assertEqual([call.args[1:3] for call in planned.call_args_list], [(8.0, 10.0), (15.0, 17.0)])
-            self.assertEqual([(s["start"], s["end"], s["frame"]) for s in first.shots],
-                             [(-2.0, -1.0, "wide"), (-1.0, 0, "focus"), (0, 5, "focus")])
-            self.assertEqual(first.shots[1]["track"], ((-1.0, 0.6), (0.0, 0.7)))
-            self.assertEqual([(s["start"], s["end"]) for s in last.shots], [(0, 5), (5, 6.0), (6.0, 7.0)])
+        after = self.widen(self.shots(dict(start=0, end=5, frame="focus", x=0.3), base=base), 10.0, 17.0)[0]
+        self.assertEqual((after.nodes[0].base, self.times(after)), (base, [(0, 5, 0.3), (5.0, 7.0, 0.2)]))
+
+    def test_the_whole_scene_stays_whole(self):
+        after, looked, _, _ = self.widen(self.shots(dict(start=0, end=5, frame="wide")), 10.0, 17.0, framing_focus="scene")
+        self.assertEqual((looked, {shot["frame"] for shot in after.nodes[0].shots}), ([], {"wide"}))
 
     def test_words_further_than_those_that_were_kept(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -280,8 +258,7 @@ class Widening(Refusing):
         with patch.object(widening, "get_video_metadata", lambda _: SOURCE):
             found = correct(near, [edit("move-cut", end=60.005)], lambda *cut: widening.widen(*cut, {**CHOICES, "mode": "blur"})[::2])
         self.assertEqual(found.montage.end, 60.0)
-        before = Montage("s.mp4", 10.0, 5.0, (self.crop(100),), known=(10.0, 15.0))
-        self.assertEqual(self.refused("invalid_cut", self.widen, before, 10.0, 61.0).details["allowed"], [0, 60.0])
+        self.assertEqual(self.refused("invalid_cut", self.widen, near, 10.0, 61.0).details["allowed"], [0, 60.0])
 
 
 class Tools(unittest.TestCase):

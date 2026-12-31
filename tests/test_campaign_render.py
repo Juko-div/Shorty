@@ -31,7 +31,7 @@ class CampaignRenderTests(unittest.TestCase):
 
     def test_approved_and_effective_bounds_are_distinct(self):
         plan = batch().resolve(dict(start=5, end=10), "Title")
-        with patch("tools.podcast.prepare_podcast", return_value=(5, 9.8, {"intervals": []})) as mock:
+        with patch("tools.decide.passage.prepare", return_value=(5, 9.8, {"intervals": []})) as mock:
             prepared = prepare(plan, {}, {"duration": 15})
         self.assertEqual(prepared.approved_bounds, (5, 10))
         self.assertEqual(plan.end, 10)
@@ -45,7 +45,7 @@ class CampaignRenderTests(unittest.TestCase):
         b.layout["enable_title"] = False
         edit = {"intervals": [{"frame": "split"}]}
         requested = b.resolve(dict(start=1, end=8, title_duration=1, _edit_plan=edit), "Title")
-        with patch("tools.podcast.prepare_podcast") as podcast, patch(
+        with patch("tools.decide.passage.prepare") as podcast, patch(
                 "tools.boundary.micro_snap_approved_boundaries") as snap:
             plan = prepare(requested, {}, {"duration": 10})
         podcast.assert_not_called()
@@ -55,7 +55,7 @@ class CampaignRenderTests(unittest.TestCase):
         self.assertIsNone(plan.hook_title)
 
     def test_legacy_and_composed_captions(self):
-        with patch("tools.podcast.prepare_podcast", return_value=(1, 5, None)) as mock:
+        with patch("tools.decide.passage.prepare", return_value=(1, 5, None)) as mock:
             prepare(batch(preview_legacy=True).resolve(dict(start=1, end=5), "x"), {}, {"duration": 9})
             mock.assert_not_called()
             b = batch()
@@ -63,7 +63,6 @@ class CampaignRenderTests(unittest.TestCase):
             prepare(b.resolve(dict(start=1, end=5, _editorial_plan={"version": 1}), "x"),
                     {}, {"duration": 9})
             self.assertFalse(mock.call_args.kwargs["align"])
-            self.assertFalse(mock.call_args.kwargs["captions"])
 
     def test_a_request_has_the_defaults_of_its_command(self):
         """A campaign and the command line must not drift apart."""

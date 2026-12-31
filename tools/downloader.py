@@ -7,8 +7,6 @@ import os
 import re
 from pathlib import Path
 
-import yt_dlp
-
 from tools.ffmpeg import get_ffmpeg_exe
 
 def sanitize_filename(name: str) -> str:
@@ -23,6 +21,8 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
     Télécharge une vidéo YouTube (ou podcast/interview) en qualité optimale MP4.
     Retourne le chemin absolu du fichier téléchargé.
     """
+    import yt_dlp  # Slow to load, and only needed here.
+
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 

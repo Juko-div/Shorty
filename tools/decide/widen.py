@@ -33,7 +33,7 @@ def widen(montage, start, end, choices):
     for piece in ((start, first), (last, end)):
         if piece[0] < piece[1]:
             print(f"[Shorty] Analyse du morceau ajouté : {piece[0]:.2f} s -> {piece[1]:.2f} s")
-            montage = _framed(montage, piece, choices, transcript, size, warnings)
+            montage = _framed(montage, piece, choices, size, warnings)
             montage = _hidden(montage, piece, choices)
             montage = replace(montage, known=(min(montage.known[0], piece[0]), max(montage.known[1], piece[1])))
     if montage.captions and montage.captions.plan:
@@ -134,135 +134,34 @@ def _inside(spans, piece):
     return [(max(left, piece[0]), min(right, piece[1])) for left, right in spans if min(right, piece[1]) > max(left, piece[0])]
 
 
-def _framed(montage, piece, choices, transcript, size, warnings):
+def _framed(montage, piece, choices, size, warnings):
     """Frame the added piece, then put it beside the framing that was already chosen."""
-    old, width, height = montage.nodes[0], size["width"], size["height"]
-    looked, origin = _long_enough(piece, size["duration"]), _origin(montage)
-    if old.type == "frame.shots" and old.base and (old.base.type in WHOLE or choices.get("framer") == "people"):  # It holds wherever the cut goes.
+    old, dimensions = montage.nodes[0], (size["width"], size["height"])
+    if old.type != "frame.shots":
+        if framing.format_of(choices["mode"]) is None or old.type in WHOLE:  # It holds wherever the cut goes.
+            if old.type == "frame.window":
+                warnings.append("The window keeps the place that it has at the end of the clip. Move it with « reframe » or « set-effect ».")
+            return montage
+        if getattr(old, "size", None) not in (None, (1080, 1920)) and old.type != "frame.split" and old.type != "frame.solo_duo":
+            warnings.append("The added part suits another framing than the clip. The framing of the clip was kept.")
+            return montage
+        old = node("frame.shots", shots=[{"start": 0, "end": 1, "frame": "wide"}], source_size=dimensions, fps=montage.fps or 30, base=old)
+        return _more_shots(montage, old, (), piece, choices, dimensions)
+    if old.base and old.base.type in (*WHOLE, "frame.shots"):
         return montage
-    if old.type == "frame.shots":
-        return _more_shots(montage, piece, looked, choices, transcript, width, height)
-    new, strategy = framing.choose(montage.source, *looked, width, height, mode=choices["mode"],
-                                   is_podcast=choices["is_podcast"], duo_mode=choices["duo_mode"],
-                                   square_bg=choices["square_bg"], former=choices.get("framer") != "people")
-    if strategy in framing.FIXED:
-        return montage
-    before = _Region(montage.known[0] - origin, montage.known[1] - origin)
-    after = _Region(piece[0] - origin, piece[1] - origin, looked[0] - origin)
-    joined = _joined(old, new, before, after)
-    if joined is None:
-        warnings.append("The added part suits another framing than the clip. The framing of the clip was kept.")
-        return montage
-    return replace(montage, nodes=(joined, *montage.nodes[1:]))
+    return _more_shots(montage, old, thaw(old.shots), piece, choices, dimensions)
 
 
-class _Region:
-    """Where a framing applies, in seconds of the passage. `shift` places the times of a new analysis."""
-
-    def __init__(self, start, end, shift=None):
-        self.start, self.end, self.shift = start, end, shift
-
-    def spread(self, value):
-        """A position as shots that stay in the region."""
-        if not isinstance(value, tuple):
-            return [(self.start, self.end, value)]
-        if self.shift is None:  # What was already chosen stays exactly the same.
-            return _held(value, self.end)
-        shots = [(shot[0] + self.shift, shot[1] + self.shift, *shot[2:]) for shot in value]
-        inside = [shot for shot in shots if shot[0] < self.end and shot[1] > self.start]
-        if not inside:  # The nearest position.
-            return [(self.start, self.end, shots[0][2] if shots[0][0] >= self.end else shots[-1][-1])]
-        return _held([_cut(shot, self.start, self.end) for shot in inside], self.end)
-
-    def spans(self, value):
-        shift = self.shift or 0.0
-        return _inside([(left + shift, right + shift) for left, right in value], (self.start, self.end))
-
-
-def _held(shots, end):
-    """The last position lasts until the end of the region: the next one belongs to the other framing."""
-    shots, last = list(shots), shots[-1]
-    if len(last) == 3:
-        shots[-1] = (last[0], end, last[2])
-    elif end - last[1] > 0.01:
-        shots.append((last[1], end, last[3]))
-    return shots
-
-
-def _cut(shot, start, end):
-    """Part of a shot. A slide keeps its speed."""
-    left, right = max(shot[0], start), min(shot[1], end)
-    if len(shot) == 3 or (left, right) == shot[:2]:
-        return (left, right, *shot[2:])
-
-    def at(time):
-        return round(shot[2] + (shot[3] - shot[2]) * (time - shot[0]) / (shot[1] - shot[0]))
-
-    return left, right, at(left), at(right)
-
-
-def _joined(old, new, before, after):
-    """One framing for both regions, or None when they cannot share an effect."""
-    if old.type == new.type and old.type in ("frame.crop", "frame.card"):
-        fixed = [key for key in old.kinds if key not in ("x", "y", "mask")]
-        if all(getattr(old, key) == getattr(new, key) for key in fixed):
-            return replace(old, **{axis: _merged(getattr(old, axis), getattr(new, axis), before, after) for axis in "xy"})
-        return None
-    parts = [_solo_duo(item, region) for item, region in ((old, before), (new, after))]
-    if None in parts:
-        return None
-    if before.start > after.start:
-        parts.reverse()
-    first, second = parts
-    for size in ("solo_size", "duo_size"):
-        if first[size] and second[size] and first[size] != second[size]:
-            return None
-    merged = {"solo_size": first["solo_size"] or second["solo_size"], "duo_size": first["duo_size"] or second["duo_size"],
-              **{key: first[key] + second[key] for key in ("solo_x", "duo")},
-              **{side: [first[side][axis] + second[side][axis] for axis in (0, 1)] for side in ("top", "bottom")}}
-    if not merged["solo_size"]:
-        return node("frame.split", size=merged["duo_size"], top=merged["top"], bottom=merged["bottom"])
-    return node("frame.solo_duo", **merged)
-
-
-def _merged(old, new, before, after):
-    if old == new and not isinstance(old, tuple):
-        return old
-    parts = [(before.start, before.spread(old)), (after.start, after.spread(new))]
-    return freeze([shot for _, shots in sorted(parts, key=lambda part: part[0]) for shot in shots])
-
-
-def _solo_duo(item, region):
-    """Any vertical framing, written like « frame.solo_duo »."""
-    empty = {"solo_size": None, "duo_size": None, "solo_x": [], "duo": [], "top": ([], []), "bottom": ([], [])}
-    if item.type == "frame.crop" and not item.bars and item.y == 0 and item.size == (1080, 1920):
-        return {**empty, "solo_size": (item.width, item.height), "solo_x": region.spread(item.x)}
-    if item.type not in ("frame.split", "frame.solo_duo"):
-        return None
-    sides = {side: tuple(region.spread(axis) for axis in getattr(item, side)) for side in ("top", "bottom")}
-    if item.type == "frame.split":
-        return {**empty, **sides, "duo_size": item.size, "duo": [(region.start, region.end)]}
-    return {**sides, "solo_size": item.solo_size, "duo_size": item.duo_size, "solo_x": region.spread(item.solo_x),
-            "duo": region.spans(item.duo)}
-
-
-def _more_shots(montage, piece, looked, choices, transcript, width, height):
-    """Shots of the added piece, chosen like those of a podcast."""
-    from tools.podcast import plan_podcast
-
-    old, origin = montage.nodes[0], _origin(montage)
-    if "people" in (choices.get("framer"), choices.get("framing_focus")):
-        found = framing.Camera(montage.source, (width, height), choices["mode"]).choose(*looked)
-    elif choices.get("framing_focus") == "scene" or width / height <= 0.65:
+def _more_shots(montage, old, chosen, piece, choices, size):
+    """Shots of the added piece, chosen like those of any clip. `chosen` are those of the clip, laid over « old.base » when it has one."""
+    looked, origin = _long_enough(piece, get_video_metadata(montage.source)["duration"]), _origin(montage)
+    camera = framing.Camera(montage.source, size, choices["mode"], choices["duo_mode"])
+    if choices.get("framing_focus") == "scene" or camera.whole:
         if old.base and choices.get("framing_focus") != "scene":  # A vertical source is already shown whole.
             return montage
         found = [{"start": 0.0, "end": looked[1] - looked[0], "frame": "wide"}]
     else:
-        spoken = json.loads(transcript.read_text(encoding="utf-8")) if transcript else {}
-        has_captions = any(item.type == "captions.written" for item in montage.nodes)
-        found = plan_podcast(montage.source, *looked, spoken, captions=has_captions,
-                             preserve_illustrations=choices["preserve_illustrations"],
-                             framing_focus=choices.get("framing_focus"), duo_mode=choices["duo_mode"])["intervals"]
+        found = camera.choose(*looked)
     shift, shots = looked[0] - origin, []
     for item in found:
         shot = {key: value for key, value in item.items() if key in SHOWN}
@@ -274,14 +173,14 @@ def _more_shots(montage, piece, looked, choices, transcript, width, height):
     # The shots follow each other without a hole, up to the one that was already there.
     before = piece[0] < montage.known[0]
     # The camera shot goes on past the old limit of the clip: a wide view or two chosen areas do not turn into a close-up in the middle of it.
-    beside = min(old.shots, key=lambda shot: shot["start"]) if before else max(old.shots, key=lambda shot: shot["end"])
+    beside = (min if before else max)(chosen, key=lambda shot: shot["start" if before else "end"], default=None)
     touching = -1 if before else 0
-    if beside["frame"] in ("wide", "areas") and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
+    if beside and beside["frame"] in ("wide", "areas") and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
         shots[touching] = {**thaw(beside), "start": shots[touching]["start"], "end": shots[touching]["end"]}
     # Where the clip has no shot, its base framing shows: that part was chosen too.
-    shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in old.shots)
-    shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in old.shots)
-    every = (*shots, *thaw(old.shots)) if before else (*thaw(old.shots), *shots)
+    shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in chosen)
+    shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in chosen)
+    every = (*shots, *chosen) if before else (*chosen, *shots)
     nodes = [node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every}), *montage.nodes[1:]]
     special = [{key: shot[key] for key in ("start", "end", "frame")} for shot in shots if shot["frame"] in WRITTEN]
     if special:

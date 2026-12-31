@@ -227,7 +227,7 @@ for n, (a, b) in enumerate([(120, 150), (180, 203)], start=1):
 
 ### Une observation ne vaut pas une décision
 
-[Les tours de parole et indices visuels](../tools/source_timeline.py), [le plan de podcast](../tools/podcast.py#L163), [les intervalles de cadrage](../tools/edit_plan.py#L22) et les transcriptions actuelles fournissent les premières données. Conserver leur sémantique via des lecteurs. Éviter une nouvelle analyse lorsque les données correspondent déjà à la bonne source et au bon repère.
+[Les tours de parole et indices visuels](../tools/source_timeline.py), le plan de podcast (retiré au chantier 23), [les intervalles de cadrage](../tools/edit_plan.py#L22) et les transcriptions actuelles fournissent les premières données. Conserver leur sémantique via des lecteurs. Éviter une nouvelle analyse lorsque les données correspondent déjà à la bonne source et au bon repère.
 
 | Niveau | Exemple | Réutilisation |
 |---|---|---|

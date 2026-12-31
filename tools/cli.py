@@ -200,7 +200,6 @@ def cmd_render(args):
         enable_title=enable_title,
         duo_mode=resolved_opts["duo_mode"],
         framing_focus=resolved_opts["framing_focus"],
-        preserve_illustrations=(campaign_data or {}).get("preserve_illustrations") is True,
         watermark_path=resolved_opts["watermark_path"],
         watermark_config=resolved_opts["watermark_config"],
         end_cta=resolved_opts["end_cta"],
@@ -751,7 +750,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial de la vidéo")
     p_auto.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de recadrage visuel")
     p_auto.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan pour le format carré 1:1")
-    p_auto.add_argument("--podcast", action="store_true", help="Active le mode podcast si 2 personnes éloignées")
+    p_auto.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
     p_auto.add_argument("--sub-template", default="karaoke", choices=SUB_TEMPLATES, help="Style de sous-titres")
     p_auto.add_argument("--encoder", default="auto", choices=["auto", "qsv", "nvenc", "cpu"], help="Encodeur vidéo")
     p_auto.add_argument("--workers", "-w", type=int, default=1, help="Nombre de rendus exécutés en simultané")
@@ -792,7 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--title", "-t", default="", help="Titre d'accroche viral dans la bande noire supérieure")
     p_render.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage")
     p_render.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
-    p_render.add_argument("--podcast", action="store_true", help="Bascule en split-screen si 2 personnes éloignées")
+    p_render.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
     p_render.add_argument("--transcript", default=None, help="Chemin du JSON de transcription")
     p_render.add_argument("--output", "-o", default=None, help="Nom ou chemin personnalisé de sortie")
     p_render.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres")
@@ -835,7 +834,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--genre", default="auto", choices=GENRE_CHOICES, help="Genre éditorial")
     p_batch.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage")
     p_batch.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré")
-    p_batch.add_argument("--podcast", action="store_true", help="Active le mode podcast")
+    p_batch.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
     p_batch.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres")
     p_batch.add_argument("--encoder", default="auto", choices=["auto", "qsv", "nvenc", "cpu"], help="Encodeur vidéo")
     p_batch.add_argument("--skip-existing", action="store_true", help="Ignore les fichiers déjà rendus avec manifeste conforme")
@@ -1035,7 +1034,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--render", action="store_true", help="Enchaîne automatiquement le rendu batch si --plan est validé")
     p_curate.add_argument("--mode", "-m", default=None, choices=["full", "smart", "1:1", "square", "square_blur", "square_black", "split", "stream_split", "blur", "card", "rounded", "crop_card_title", "card_title", "crop_card_1to1", *WINDOWS], help="Mode de cadrage si --render (None = défaut campagne)")
     p_curate.add_argument("--square-bg", choices=["blur", "black"], default="blur", help="Arrière-plan carré si --render")
-    p_curate.add_argument("--podcast", action="store_true", help="Active le mode podcast si --render")
+    p_curate.add_argument("--podcast", action="store_true", help="La source est une conversation : permet --podcast-sfx")
     p_curate.add_argument("--sub-template", choices=SUB_TEMPLATES, default="karaoke", help="Style de sous-titres si --render")
     p_curate.add_argument("--no-subs", action="store_true", help="Désactive les sous-titres si --render")
     p_curate.add_argument("--force-subs", action="store_true", help="Force les sous-titres si --render")
@@ -1112,18 +1111,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_qa.add_argument("--json", action="store_true", help="Sortie structurée JSON")
     p_qa.set_defaults(func=cmd_qa)
 
-    def serve_podcast(args):
-        from tools.podcast_studio import serve
-
-        serve(args)
-
-    p_studio = subparsers.add_parser("podcast-studio", help="Ouvre le banc de revue podcast FastAPI sur localhost.")
-    p_studio.add_argument("--port", type=int, default=8765)
-    p_studio.set_defaults(func=serve_podcast)
-
     for command in (p_auto, p_render, p_batch, p_analyze, p_curate):
         command.add_argument("--framing-focus", choices=FRAMING_FOCUS_CHOICES,
-                             help="Priorité de cadrage : suivi du locuteur, scène entière ou réglage automatique")
+                             help="« scene » garde toute l'image. Par défaut, Shorty suit la personne qui parle")
 
     return parser
 

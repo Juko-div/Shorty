@@ -6,7 +6,7 @@
 2. Traite les demandes éditoriales retournées par Shorty, puis reprends le même lot.
 3. Livre les exports validés et indique les éventuels clips bloqués.
 
-Le moteur enchaîne acquisition, transcription, validation du plan, rendu et QA. N'exécute une commande isolée que si le lot remonte un problème précis ou si la demande porte sur une étape seule. Les sections détaillées servent de référence selon l'étape. En mode automatique, cadre le sujet si l'action reste lisible. Garde le plan large avec bandes noires si nécessaire. Le flou de fond se choisit sur demande.
+Le moteur enchaîne acquisition, transcription, validation du plan, rendu et QA. N'exécute une commande isolée que si le lot remonte un problème précis ou si la demande porte sur une étape seule. Les sections détaillées servent de référence selon l'étape. En mode automatique, cadre le sujet si l'action reste lisible. Les bandes noires, le flou de fond et l'écran partagé se choisissent sur demande.
 
 ## Lancer ou reprendre un lot de campagne
 
@@ -172,7 +172,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Rendu Shorty incomplet. Lire le diagnostic du 
 
 - Pour tester un style ou comparer des variantes, utilise un dossier dédié dans `experiments/previews/`. `render` et `render-editorial` servent aux essais techniques sur un passage connu. Le rendu de production passe par `batch` avec le plan validé.
 - `--clip-index 1 --clip-index 5` ne reprend que les passages demandés. `--skip-existing` réutilise les exports dont le manifeste correspond à la source, au plan et aux options. Si l’encodeur matériel échoue, le moteur peut basculer sur le CPU. `--encoder cpu` permet de le choisir explicitement.
-- En `full`, `render` met le cadre sur la personne qui parle, reconnue par sa voix et son visage (`models/speaking_lr_asd.onnx`). Quand personne ne parle, il reste au centre de la source, sauf si le centre est vide ou si quelqu'un de plus proche est sur un côté. Il suit cette personne si elle sort du cadre. Il ne partage jamais l'écran de lui-même : `--duo-mode split` le demande. Les formats carrés et 4:3 suivent la même règle. Une campagne utilise ce cadrage avec `"framing_focus": "people"` dans son profil, ou `--framing-focus people`. `stream_split`, `split` et `blur` gardent leur propre cadrage. Pour les jeux en direct, choisir le format streaming. Les plans approuvés gardent leurs repères. Si un passage est mal cadré, le corriger avec `--reframe`, voir l'étape 7. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
+- En `full`, Shorty met le cadre sur la personne qui parle, reconnue par sa voix et son visage (`models/speaking_lr_asd.onnx`). Quand personne ne parle, il reste au centre de la source, sauf si le centre est vide ou si quelqu'un de plus proche est sur un côté. Il suit cette personne si elle sort du cadre. Il ne partage jamais l'écran de lui-même : `--duo-mode split` le demande. Les formats carrés et 4:3 suivent la même règle. `render`, `batch` et `campaign run` cadrent de la même façon. `--framing-focus scene`, ou `"framing_focus": "scene"` dans un profil, garde toute l'image. `stream_split`, `split` et `blur` gardent leur propre cadrage. Pour les jeux en direct, choisir le format streaming. Les plans approuvés gardent leurs repères. Si un passage est mal cadré, le corriger avec `--reframe`, voir l'étape 7. Pour un podcast à une voix, `--podcast-sfx` ajoute sur demande un déclencheur photo et jusqu’à trois passages de clavier calés sur le texte. Le moteur mixe ces effets sous la voix.
 - `window_…` montre la source dans une forme posée sur un fond noir vertical : `window_3x4`, `window_1x1`, `window_4x3`, `window_16x9`, `window_cinema`, `window_ultrawide`, `window_stack2`, `window_stack3`, `window_slices`, `window_side`, `window_circle`, `window_film`, `window_keyhole`, `window_arch`, `window_binoculars`. Utiliser un style de sous-titres animé, placé selon le cadre.
 - `card` place une carte carrée dans le 9:16 avec bandes vierges. `crop_card_title` réserve une bande pour le titre. [formats_spec.json](formats_spec.json) fait foi pour la compatibilité du cadrage, des titres et des sous-titres.
 
@@ -335,7 +335,7 @@ Contrôle ensuite le plan. La commande n’envoie rien et n’appelle pas Schedc
 | Corriger un clip déjà rendu | `shorty.py clip show`, `clip preview` et `clip edit` |
 | Contrôler un plan de publication | `shorty.py publish check` |
 | Vérifier la censure ou recréer des légendes | `shorty.py bleep VIDEO`, `shorty.py captions CIBLE` et `--help` de chaque commande |
-| Revoir la source et les exports localement | `shorty.py podcast-studio`, [galerie locale](http://127.0.0.1:8765/gallery) et onglet Shorty des builds Overclip qui l’intègrent |
+| Revoir la source et les exports | L'application Shorty, ou `shorty.py clip board` pour une planche par clip |
 | Lire les contrats et résoudre un blocage | [Architecture](docs/ARCHITECTURE.md) et [Dépannage](TROUBLESHOOTING.md) |
 
 Consulte `shorty.py --help` pour l’inventaire et `shorty.py COMMANDE --help` pour les options. Les MP4 de production sont dans `output/`, les essais dans `experiments/previews/` et les plans dans `campaigns/curation/`. Les polices, sons et visuels résident dans `assets/`. Les modèles locaux sont dans `models/`.

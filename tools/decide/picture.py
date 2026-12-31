@@ -102,11 +102,11 @@ def tone(pictures):
 def people(pictures):
     """For each picture: the box around the faces, or nothing, then the span of the person in each band. In parts of the picture."""
     from tools import clip_fx
-    from tools.reframer import _get_yunet_detector
+    from tools.reading import face_detector
 
     height, width = pictures.shape[1:3]
     models = Path(__file__).resolve().parents[2] / "models"
-    faces = _get_yunet_detector(str(models / "face_detection_yunet_2023mar.onnx"), width, height)
+    faces = face_detector(width, height)
     try:
         session = clip_fx.segmenter()
     except FileNotFoundError:

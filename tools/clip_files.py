@@ -21,7 +21,7 @@ from tools.engine.windows import WINDOWS
 from tools.money_sfx import DEFAULT_CHA_CHING_PATH
 from tools.subtitles import generate_subtitles_ass
 from tools.title import create_title_overlay
-from tools.window_covers import cover
+from tools.window_covers import cover, rounded_card
 
 TEMPLATES = sorted(set(SUBTITLE_TEMPLATES) - COMPOSED_CAPTION_STYLES - {"none"})  # Those of « captions.written ».
 SQUARE_MODES = {"square", "1:1", "square_blur", "square_black", "square_blackbars"}
@@ -97,9 +97,7 @@ def _with_partner(item, present):
 
 
 def _with_corners(card):
-    from tools.reframer import generate_rounded_corners_mask
-
-    return card if card.mask and Path(card.mask).is_file() else replace(card, mask=str(generate_rounded_corners_mask(1000, 1000, radius=56).resolve()))
+    return card if card.mask and Path(card.mask).is_file() else replace(card, mask=str(rounded_card()))
 
 
 @lru_cache(maxsize=32)

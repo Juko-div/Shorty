@@ -27,42 +27,6 @@ if sys.platform == "win32":
 from tools.ffmpeg import SOURCE_AUDIO_FILTER, run_ffmpeg, get_ffmpeg_exe
 from config import DEFAULT_TEMP_DIR, DEFAULT_WHISPER_MODEL, DEFAULT_WHISPER_BEAM_SIZE, DEFAULT_GEMINI_MODEL
 
-def extract_audio_waveform(video_path: str | Path) -> Any:
-    """
-    Extrait la piste audio d'une vidéo directement en mémoire vive (RAM)
-    sous forme d'un tableau NumPy float32 normalisé [-1.0, 1.0] à 16 kHz Mono.
-    Élimine 100% des I/O disque (zéro fichier WAV écrit sur le SSD).
-    """
-    import numpy as np
-    v_path = Path(video_path)
-    if not v_path.exists():
-        raise FileNotFoundError(f"Vidéo introuvable : {v_path}")
-
-    ffmpeg_exe = get_ffmpeg_exe()
-    cmd = [
-        ffmpeg_exe,
-        "-y",
-        "-v", "error",
-        "-i", str(v_path.resolve()),
-        "-vn",
-        "-af", SOURCE_AUDIO_FILTER,
-        "-f", "s16le",
-        "-ar", "16000",
-        "-ac", "1",
-        "-"
-    ]
-
-    print(f"[Shorty Transcriber] ⚡ Décodage audio direct en mémoire (16kHz Mono) : {v_path.name} ...")
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    raw_bytes, stderr = proc.communicate()
-
-    if proc.returncode != 0:
-        err_msg = stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"Échec du décodage audio en mémoire pour {v_path.name} : {err_msg}")
-
-    # Conversion PCM 16-bit signé -> float32 normalisé pour Whisper
-    audio_array = np.frombuffer(raw_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-    return audio_array
 
 def extract_audio(video_path: str | Path, output_wav_path: Optional[str | Path] = None) -> str:
     """

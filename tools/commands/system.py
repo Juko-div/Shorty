@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Dict, Any
 
 from config import (
+    MODELS_DIR,
     VERSION,
     DEFAULT_INPUT_DIR,
     DEFAULT_EXPERIMENTS_INPUT_DIR,
@@ -29,6 +30,15 @@ from tools.cleanup import cleanup_temp_files
 from tools.source_files import iter_local_videos
 from tools.layout_specs import get_all_formats
 
+LOCAL_MODELS = {
+    "face_detection_yunet_2023mar.onnx": "trouver les visages",
+    "speaking_lr_asd.onnx": "savoir qui parle",
+    "selfie_segmentation.onnx": "séparer la personne du fond",
+    "modnet.onnx": "contours fins de l'intro flash",
+    "podcast/segmentation.onnx": "séparer les voix d'une transcription locale",
+    "podcast/campplus.onnx": "reconnaître une voix dans une transcription locale",
+}
+
 
 def cmd_info(args):
     """Diagnostic système et accélérateurs matériels."""
@@ -43,8 +53,7 @@ def cmd_info(args):
     vt_ok = test_encoder_support("h264_videotoolbox")
     enc_name, enc_opts = get_optimal_encoder("auto")
 
-    from tools.vision_models import get_local_models_status
-    models_status = get_local_models_status()
+    models_status = {file: {"present": (MODELS_DIR / file).is_file(), "use": use} for file, use in LOCAL_MODELS.items()}
 
     if getattr(args, "json", False):
         info_data = {
@@ -73,11 +82,9 @@ def cmd_info(args):
     print(f"Apple VT        : {'✅ DISPONIBLE' if vt_ok else '❌ Non supporté'}")
     print(f"Encodeur actif  : 🚀 {enc_name} ({' '.join(enc_opts)})")
     print("-" * 56)
-    print("🧠 PETITS MODÈLES IA LOCAUX (100 % CPU / Laptop-friendly) :")
-    for m_key, m_info in models_status["models"].items():
-        badge = "✅ ACTIF" if m_info["active"] else "⚪ Optionnel (repli algo actif)"
-        print(f"  • {m_key:<19} : {badge}")
-        print(f"    ↳ {m_info['role']}")
+    print("Modèles locaux :")
+    for file, model in models_status.items():
+        print(f"  {'présent' if model['present'] else 'ABSENT '} {file} : {model['use']}")
     print("=" * 56 + "\n")
 
 

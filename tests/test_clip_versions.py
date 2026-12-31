@@ -19,9 +19,7 @@ from tools.commands import clip as clips
 from tools.ffmpeg import get_ffmpeg_exe
 from tools.manifest import compute_file_digest, get_manifest_path, get_montage_path, load_montage
 
-DETECTORS = ("tools.reframer.detect_camera_cuts_and_crops", "tools.reframer.detect_speaker_positions",
-             "tools.reframer.analyze_hybrid_segments", "tools.subtitles_detector.detect_caption_intervals",
-             "tools.podcast.plan_podcast")
+DETECTORS = ("tools.decide.framer.choose", "tools.subtitles_detector.detect_caption_intervals")
 
 
 def decoded(path):

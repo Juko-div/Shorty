@@ -1,0 +1,104 @@
+# Chantier 23 · Finir le montage : un seul parcours, un code propre
+
+Validée par l'utilisateur le : 31 décembre 2026. « Je te laisse décider du plan. » Tout doit marcher sur cette branche et lui convenir avant de rejoindre `main`.
+
+## But
+
+Donner une vidéo et un brief, recevoir des clips décents, sans se demander à chaque campagne quelle commande sait faire quoi. Demandé par l'utilisateur : cohérence, modularité, efficience.
+
+## Le parcours habituel
+
+Une base, pas une règle figée. Des étapes s'ajoutent selon la campagne : ici, reconnaître les visages interdits. Chaque étape est un module indépendant, pour en ajouter d'autres plus tard sans toucher aux autres.
+
+| Étape | Qui | Résultat |
+|---|---|---|
+| 1. Lire les règles | Agent | Un profil : formats, personnes à montrer, interdits, durée |
+| 2. Transcrire | Shorty, ElevenLabs | Mots avec leur heure |
+| 3. Repérer les personnes | Shorty, puis l'agent donne les noms | Qui est qui, qui a la priorité |
+| 4. Choisir les moments | Agent | Une liste de passages, avec les morceaux à retirer |
+| 5. Monter | Shorty | Format, cadre, sous-titres, titre, son |
+| 6. Contrôler | Shorty | Les défauts trouvés, dits clairement |
+| 7. Retoucher | Agent `shorty-monteur`, si besoin | Une correction par commande |
+
+## Le format décide des règles
+
+| Format | Cadre |
+|---|---|
+| Vertical plein écran | Celui qui parle, sinon le centre |
+| Carré, 4:3 et cadres avec marge | Pareil, dans une fenêtre plus large, sur un fond |
+| Jeu et webcam | Le format streaming, inchangé |
+| Sans précision | Vertical plein écran |
+
+Ordre de choix : la demande de l'utilisateur, puis le brief, puis ce que montre la vidéo, puis le défaut.
+
+## Erreurs vues, à corriger
+
+Test Blind Dating, cinq clips bruts, et essais Lacy du 31 décembre 2026.
+
+| # | Erreur | Cause | État |
+|---|---|---|---|
+| 1 | Cadre au centre alors que deux personnes se parlent (clip 3, 5,0 et 9,5 s) | Les visages font 10 % de l'image. Le modèle de voix n'écoute qu'au-dessus de 11 %, seuil choisi par l'agent sans l'essayer. Personne n'est donc entendu | Mesurée |
+| 2 | Début de clip déplacé, un mot de la phrase d'avant entre (clip 2, « comfortable. ») | Recalage des bornes approuvées, sans avertissement | Vue, cause précise à confirmer |
+| 3 | Sous-titres et titre trop petits, phrases coupées au mauvais endroit | Style `simple` du profil, dont la police manque, et découpe sans tenir compte des phrases | Vue, cause en partie vérifiée |
+| 4 | Sous-titre affiché environ 5 s pendant un silence (Lacy) | À chercher | Vue |
+| 5 | Titre posé sur un visage ou sur le chat | Place fixe | Vue |
+| 6 | Texte de l'épisode coupé au bord, avec nos sous-titres par-dessus (clip 4) | Le cadre ne connaît pas le texte incrusté | Vue |
+| 7 | Personnes interdites en plein cadre (clip 2, 14,6 s) | Shorty ne reconnaît personne | Vue |
+| 8 | Temps morts au milieu | Un clip est un seul bloc continu | Connue |
+| 9 | Caméra qui tourne vite : le sujet est perdu un instant (Lacy, 3 s) | À chercher | Vue |
+| 10 | Personne coupée au bord du cadre (Nixxi, 8 s) | À chercher | Vue |
+| 11 | « Terminé, 0 erreur » malgré tout cela | Les avertissements du contrôle ne remontent pas | Lue dans le code |
+
+## Parcours et outil
+
+| Problème | Preuve |
+|---|---|
+| L'ancien cadrage sert encore à 18 profils sur 19 | `former_framing` dans `campaign_render.py` |
+| Quatre décideurs de cadrage, trois façons de savoir qui parle | `reframer.py` (1 593 lignes) est encore importé par 12 fichiers |
+| Les cadres ajoutés un moment utilisent toujours l'ancien cadrage | `windows.py`, `_framed(..., former=True)` |
+| `campaign run` n'a pas les options de `batch` et `render` | Trois commandes pour monter, trois jeux d'options |
+| Transcription locale par défaut, contre l'avis de l'utilisateur | `transcriber.py`, `SHORTY_ALLOW_CLOUD` |
+| Un changement dans la publication fait refaire tous les clips | `manifest.py`, `render_library_digest` |
+| Le journal reste vide pendant la transcription | Vu pendant le test |
+| Texte à lire pour choisir : 1 920 lignes, heure écrite deux fois | Rapport du curateur, 167 000 tokens pour cinq clips |
+| Au moins neuf fonctions sans aucun appelant, 225 lignes | Recherche par nom, le 31 décembre 2026. À confirmer une par une |
+
+## Périmètre
+
+**Sur la branche actuelle, avant de rejoindre `main`**
+
+1. Un seul cadreur pour `render`, les lots et les campagnes. Retrait de l'ancien et du code mort.
+2. Un seul jeu de réglages, compris partout de la même façon. ElevenLabs par défaut.
+3. Erreurs 1 à 6, 9 et 10. Les défauts trouvés remontent dans la réponse (11).
+4. Le même lot Blind Dating, refait avec le même plan, comparé au premier. Puis `check.py full`, relecture, et passage sur `main`.
+
+**Ensuite, une branche par sujet**
+
+5. Personnes : donner la priorité à un visage, écarter les autres quand c'est possible (7).
+6. Clips en plusieurs morceaux : retirer, ajouter, déplacer un passage (8).
+7. Cadres avec marge et zoom arrière sur un fond.
+
+## Ce qui est retiré
+
+Aucun des 19 profils n'utilise ces fonctions. Leurs tests partent avec elles :
+
+- l'ancien cadrage : `tools/reframer.py`, `tools/podcast.py`, `tools/diarization.py`, `tools/vision_models.py`, `tools/engine/face_observations.py` ;
+- le banc `podcast-studio`, remplacé par l'application ;
+- `preserve_illustrations` et `framing_focus: speaker`. Celui qui parle est maintenant suivi partout ;
+- les fonctions sans aucun appelant.
+
+## On ne touche pas
+
+Le format streaming, les clips déjà rendus, les posts.
+
+## Preuve attendue
+
+- [ ] Les cinq mêmes extraits, sans intervention, aucun des défauts 1 à 6.
+- [ ] Une même demande donne le même cadre par `render`, `batch` et `campaign run`.
+- [ ] Plus aucun appel à l'ancien cadrage.
+- [ ] Temps et tokens par clip, comparés au premier test : 16 minutes pour l'épisode.
+- [ ] `scripts/check.py full` réussit.
+
+## Résultats
+
+À remplir.

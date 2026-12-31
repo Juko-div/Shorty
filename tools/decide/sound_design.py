@@ -12,6 +12,7 @@ from tools.decide.words import nearest, said
 from tools.engine.capabilities import node, place
 from tools.engine.library import sounds
 from tools.engine.settings import Moving
+from tools.reading import camera_cuts
 
 # The first sound that is installed is used. Those of « local » are not in the repository.
 GLITCH = ("local/glitch_hit", "glitch")
@@ -31,9 +32,7 @@ RARE = 6.0                        # Seconds between two deep hits.
 
 def cuts(montage):
     """Changes of camera in the source."""
-    from tools.reframer import detect_camera_cuts_ffmpeg
-
-    return detect_camera_cuts_ffmpeg(montage.source, montage.start, montage.end)[1:-1]
+    return camera_cuts(montage.source, montage.start, montage.end)
 
 
 def shots(montage, cuts=()):

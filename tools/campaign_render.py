@@ -56,7 +56,6 @@ class CampaignBatch:
             preview_legacy=flags.get("preview_legacy", False),
             micro_snap=bool(flags.get("micro_snap")), visual_only=clip.get("visual_only") is True,
             min_duration=profile.get("min_duration"), max_duration=profile.get("max_duration"),
-            preserve_illustrations=profile.get("preserve_illustrations") is True,
         )
         options = {k: layout[k] for k in (
             "mode", "duo_mode", "framing_focus", "enable_title", "watermark_path",
@@ -121,13 +120,11 @@ def prepare(plan, transcript_data, metadata, notify=None):
     edit = plan.edit_plan
     start, end, align, minimum, maximum = _prepare_bounds(plan, transcript_data, notify)
     if edit is None and metadata and opts["mode"] in PODCAST_MODES and not p.preview_legacy:
-        from tools.podcast import prepare_podcast
+        from tools.decide.passage import prepare as framed
 
-        start, end, edit = prepare_podcast(
-            plan.video, start, end, transcript_data, metadata, align=align,
-            captions=opts["enable_subtitles"] and opts["sub_template"] not in COMPOSED_CAPTION_STYLES,
-            framing_focus=opts["framing_focus"], duo_mode=opts["duo_mode"], mode=opts["mode"],
-            preserve_illustrations=p.preserve_illustrations, min_duration=minimum, max_duration=maximum,
+        start, end, edit = framed(
+            plan.video, start, end, transcript_data, metadata, mode=opts["mode"], duo_mode=opts["duo_mode"],
+            focus=opts["framing_focus"], align=align, min_duration=minimum, max_duration=maximum,
         )
     return plan.prepared(start, end, edit)
 
@@ -145,8 +142,6 @@ def cutter_args(plan, output):
         video_path=plan.video, start_time=plan.start, end_time=plan.end,
         hook_title=plan.hook_title, transcript_path=plan.transcript, output_path=output,
         is_podcast=plan.preparation.podcast, source_caption_policy=plan.preparation.source_caption_policy,
-        preserve_illustrations=plan.preparation.preserve_illustrations,
-        former_framing=True,  # Until the user has approved the new framing on campaigns too.
         snap_boundaries=False, editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
         **plan.options,
     )

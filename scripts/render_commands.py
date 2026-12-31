@@ -115,8 +115,7 @@ CASES = {
     "shots_special_card": dict(mode="card", edit_plan=SPECIAL),
     "shots_special_difference": dict(mode="full", edit_plan=SPECIAL, sub_template="difference"),
     "shots_anchored": dict(mode="full", edit_plan=ANCHORED),
-    "focus_speaker": dict(mode="full", framing_focus="speaker", _podcast=TALK),
-    "focus_scene": dict(mode="full", framing_focus="scene", preserve_illustrations=True, duo_mode="split", _podcast=CUTS),
+    "focus_scene": dict(mode="full", framing_focus="scene", duo_mode="split", _podcast=CUTS),
     # Dressing.
     "colour": dict(mode="full", exposure=0.25, sharpen=True, video_filter=" hue=s=0.7,eq=contrast=1.1 "),
     "sharpen_amount": dict(mode="full", sharpen=1.3, exposure=0.0),
@@ -376,10 +375,13 @@ class Trace:
 
 def _framer(options, found):
     """Stands for the framer: the people announced by the case, written as the shots it would return."""
-    def fake(source, start, end, *, ratio):
-        found.decision("cadreur", None)(source, start, end, ratio=ratio)
+    def fake(source, start, end, *, ratio, split=False):
+        found.decision("cadreur", None)(source, start, end, ratio=ratio, split=split)
         shots, length = [], end - start
-        for left, right, x, *after in options.get("_shots") or [(0.0, length, 219)]:
+        for item in options.get("_hybrid") or () if split else ():
+            both = {"frame": "areas", "top": [10, 10, 225, 200], "bottom": [240, 20, 225, 200]}
+            shots.append({"start": item["st"], "end": item["et"], **(both if item["type"] == "duo" else {"frame": "focus", "x": 0.4})})
+        for left, right, x, *after in () if shots else options.get("_shots") or [(0.0, length, 219)]:
             shot = {"start": left, "end": right, "frame": "focus", "x": (x + 101) / 640}
             shots.append({**shot, "track": [[left, shot["x"]], [right, (after[0] + 101) / 640]]} if after else shot)
         shots = [shot for shot in shots if shot["start"] < length]
@@ -464,14 +466,10 @@ def trace(case, inputs):
             patch.object(subprocess, "Popen", launch),
             patch.object(ffmpeg, "_CACHED_ENCODER_INFO", None),
             patch("tools.cutter.DEFAULT_TEMP_DIR", folder), patch("tools.cutter.DEFAULT_OUTPUT_DIR", folder / "output"),
-            patch("tools.reframer.detect_camera_cuts_and_crops", found.decision("plans", options.get("_shots") or [])),
-            patch("tools.reframer.detect_speaker_positions",
-                  found.decision("visages", options.get("_speakers", (None, None, None)))),
             patch("tools.decide.framer.choose", _framer(options, found)),
-            patch("tools.reframer.analyze_hybrid_segments", found.decision("duo", options.get("_hybrid"))),
             patch("tools.subtitles_detector.detect_caption_intervals",
                   found.decision("sous-titres source", tuple(options.get("_source_captions", ())))),
-            patch("tools.podcast.prepare_podcast",
+            patch("tools.decide.passage.prepare",
                   found.decision("podcast", (None, None, _resolved(options.get("_podcast"), inputs)))),
             patch("tools.bleeper.get_or_create_elastic_duck", lambda length, **_: ROOT / f"canard de {length:.3f} s"),
             patch.object(clip_fx, "segmenter", segmenter), patch.object(clip_fx, "portrait_alpha", alpha),

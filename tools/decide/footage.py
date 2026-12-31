@@ -1,6 +1,5 @@
 """What a passage of the source shows, read once: its changes of camera, and the people in it."""
 import subprocess
-from pathlib import Path
 from typing import NamedTuple
 
 import cv2
@@ -8,13 +7,12 @@ import numpy as np
 
 from tools.decide.speaking import Listener
 from tools.ffmpeg import get_ffmpeg_exe, get_video_metadata
+from tools.reading import face_detector
 
 WIDTH = 960              # Pictures are read at this width.
 LOOKS = 4                # Pictures where faces are searched, per second.
 SURE = 0.55              # Score from which a face is kept.
 CUT = 13                 # Mean difference between two pictures, out of 255, that can be a change of camera.
-MOVING = 7               # The same difference when the camera sweeps.
-MODEL = Path(__file__).resolve().parents[2] / "models" / "face_detection_yunet_2023mar.onnx"
 
 
 class Face(NamedTuple):
@@ -58,7 +56,7 @@ class Footage:
         meta = get_video_metadata(source)
         width, height, fps = meta["width"], meta["height"], float(meta.get("fps") or 30)
         tall, scale = round(WIDTH * height / width / 2) * 2, width / WIDTH
-        detector = cv2.FaceDetectorYN.create(str(MODEL), "", (WIDTH, tall), SURE)
+        detector = face_detector(WIDTH, tall, SURE)
         changes, faces, divided, before, step = [], {}, {}, None, max(1, round(fps / LOOKS))
         listener = Listener(fps)
         for number, picture in enumerate(_pictures(source, start, end - start, fps, tall)):
@@ -100,11 +98,6 @@ class Footage:
     def _sudden(self, number):
         around = self.changes[max(0, number - 4):number] + self.changes[number + 1:number + 5]
         return bool(around) and self.changes[number] > 2.5 * float(np.median(around))
-
-    def sweeps(self, first, last):
-        """Whether the camera moves during a good part of the shot."""
-        moving = np.array(self.changes[first + 1:last]) > MOVING
-        return bool(len(moving)) and float(moving.mean()) > 0.25
 
     def shows_two_pictures(self, first, last):
         looked = self.looked(first, last)
