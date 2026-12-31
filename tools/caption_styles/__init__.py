@@ -264,6 +264,15 @@ def _line(piece, used):
             f"{{{tags}}}{text}")
 
 
+def _steady(heights, groups, subject):
+    """One height for the whole clip: the first that leaves the faces alone, or the one that covers the fewest of them."""
+    def covering(height):
+        return sum(any(group.start - 0.3 <= seen[0] <= group.end + 0.3 and seen[1] and seen[1][1] < height + 0.02 and height - 0.02 < seen[1][3]
+                       for seen in subject or ()) for group in groups)
+
+    return min(heights, key=lambda height: (covering(height) > 0.04 * len(groups) and covering(height), heights.index(height)))
+
+
 def write(file, inverted, effect, words, size, duration, areas=(), subject=(), frame=None, busy=(), matrix="TV.709"):
     """Write the subtitle file of an animated style, and the `inverted` one for letters that invert the picture.
 
@@ -288,18 +297,20 @@ def write(file, inverted, effect, words, size, duration, areas=(), subject=(), f
     last, text, under, grey = None, [], [], []
     groups = planned(style, words, rules, duration, areas) if hasattr(style, "plan") else (
         Group(*group) for group in grouped(words, rules, duration, areas))
+    groups = list(groups)
+    steady = None if effect.position or not hasattr(style, "STEADY") else _steady(style.STEADY, groups, subject)
     for number, group in enumerate(groups):
         area = _area(areas, group.start)
         window, place = area and area[2], (0, 0, width, height) if area or not frame else frame
         room = (place[2] - place[0]) * (1 - 2 * SIDE)
-        usual = style.position(group.words) if hasattr(style, "position") else style.POSITION
+        usual = steady or (style.position(group.words) if hasattr(style, "position") else style.POSITION)
         usual = (place[1] + usual * (place[3] - place[1])) / height
         seen = Seen(subject, group.start, group.end, width, height, busy)
         scene = Scene(group.words, group.start, group.end, width, height, effect.position or (window.captions if window else usual),
                       effect.size, effect.color or style.COLOR, effect.accent or style.ACCENT, used,
                       effect.line, IN_WINDOW["line"] if window else None, min(room, window.room) if window else room,
                       (place[0] + place[2]) / 2, number, seen.beside, place, group.kind, group.look)
-        if effect.position:
+        if effect.position or steady:
             pieces = list(style.draw(scene))
         else:
             pieces, last = clear(style, scene, seen, last)

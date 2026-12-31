@@ -12,13 +12,18 @@ import cv2
 import numpy as np
 
 def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = False) -> int:
+    """Nombre de caractères de sous-titres dans une image."""
+    return len(characters(frame, is_vertical))
+
+
+def characters(frame: np.ndarray, is_vertical: bool = False) -> list:
     """
     Analyse une seule image pour détecter des caractères de sous-titres typiques
     (texte clair blanc/jaune avec bordure sombre contrastée).
-    Retourne le nombre de caractères validés alignés sur une ligne horizontale.
+    Retourne les caractères alignés sur une ligne horizontale : (gauche, haut, largeur, hauteur) dans l'image.
     """
     if frame is None or frame.size == 0:
-        return 0
+        return []
 
     h, w = frame.shape[:2]
     scale = h / 1080.0
@@ -35,7 +40,7 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
 
     roi = frame[y0:y1, x0:x1]
     if roi.size == 0:
-        return 0
+        return []
 
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
     hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
@@ -48,7 +53,7 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
     # 2. Extraction des composantes connexes
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(bright_mask, connectivity=8)
     if num_labels <= 1:
-        return 0
+        return []
 
     # Bornes géométriques d'un caractère de sous-titre adaptées à la résolution
     min_h = int(14 * scale)
@@ -93,7 +98,7 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
                 confirmed_chars.append((x, y, bw, bh))
 
     if len(confirmed_chars) < 2:
-        return 0
+        return []
 
     # 4. Vérifier l'alignement sur une même ligne horizontale
     lines_count = 0
@@ -105,7 +110,7 @@ def count_subtitle_characters_in_frame(frame: np.ndarray, is_vertical: bool = Fa
             if y_diff <= (14 * scale) and x_dist <= (220 * scale):
                 lines_count += 1
 
-    return len(confirmed_chars) if lines_count >= 1 else 0
+    return [(x0 + x, y0 + y, bw, bh) for x, y, bw, bh in confirmed_chars] if lines_count >= 1 else []
 
 _VISION_SUBS_CACHE: Dict[Tuple[str, int, int, int, float], Dict[str, Any]] = {}
 

@@ -473,7 +473,8 @@ def process_video_to_transcript(
 
     from tools.transcription_providers import configured_keys, transcribe_cloud
 
-    local_only = os.environ.get("SHORTY_ALLOW_CLOUD") != "1" or os.environ.get("SHORTY_LOCAL_STT") == "1"
+    # Demandé par l'utilisateur : ElevenLabs dès que sa clé est là. SHORTY_LOCAL_STT=1 ou SHORTY_ALLOW_CLOUD=0 garde tout sur ce PC.
+    local_only = os.environ.get("SHORTY_ALLOW_CLOUD") == "0" or os.environ.get("SHORTY_LOCAL_STT") == "1"
     keys = {} if local_only else configured_keys()
     yt_candidates = sorted(
         {p for folder in (v_path.parent, DEFAULT_TEMP_DIR) for p in folder.glob(f"{v_path.stem}.*.json3")},
@@ -556,6 +557,7 @@ def process_video_to_transcript(
         if any(keys.values()):
             with wave.open(wav_file, "rb") as wav:
                 duration = wav.getnframes() / wav.getframerate()
+            print(f"[Shorty Transcriber] Envoi de {duration / 60:.0f} min de son au service de transcription.", flush=True)
             data = transcribe_cloud(wav_file, keys, duration, language, initial_prompt)
             if data is not None:
                 return save_external(data)

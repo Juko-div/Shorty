@@ -1,0 +1,135 @@
+"""Faults seen on real clips on 31 December 2026: each one stays corrected."""
+import os
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+from tools import manifest, subtitles, title
+from tools.decide import picture
+
+
+def shown(*words, **options):
+    """Texts of the captions, with when they show."""
+    timed = [dict(word=word, start=start, end=end) for word, start, end in words]
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "x.ass")
+        subtitles.generate_subtitles_ass(transcript_path={"language": "en", "segments": [{"words": timed}]}, clip_start=0, clip_end=12,
+                                         output_ass_path=file, template="simple", layout_mode="full", **options)
+        lines = [line.split(",", 9) for line in file.read_text(encoding="utf-8").splitlines() if line.startswith("Dialogue")]
+    return [(line[9].split("}")[-1].lower(), line[1], line[2]) for line in lines]
+
+
+class Captions(unittest.TestCase):
+    def test_a_sentence_never_shares_its_line_with_the_next_one(self):
+        found = shown(("when", 0.0, 0.2), ("tagged", 0.3, 0.6), ("in?", 0.7, 0.9), ("Yeah.", 1.0, 1.3), ("I'll", 1.4, 1.6), ("go", 1.7, 1.9))
+        self.assertEqual([text for text, _, _ in found], ["when tagged in?", "yeah.", "i'll go"])
+
+    def test_nothing_stays_on_the_picture_during_a_silence(self):
+        found = shown(("the", 0.0, 0.2), ("weather", 0.3, 0.7), ("Sunny", 6.0, 6.4), ("today", 6.5, 6.9))
+        self.assertEqual([text for text, _, _ in found], ["the weather", "sunny today"])
+        self.assertLess(found[0][2], "0:00:01.00")
+
+    def test_two_words_captions_keep_one_height_away_from_the_faces(self):
+        from tools.caption_styles import Group, _steady
+        from tools.caption_styles.duo import STEADY
+
+        groups = [Group((), second, second + 0.8) for second in range(20)]
+        far, close = (0.3, 0.1, 0.7, 0.4), (0.2, 0.15, 0.8, 0.57)
+        self.assertEqual(_steady(STEADY, groups, [(second, far) for second in range(20)]), 0.54)
+        self.assertEqual(_steady(STEADY, groups, [(second, close if 5 < second < 9 else far) for second in range(20)]), 0.62)
+        self.assertEqual(_steady(STEADY, groups, ()), 0.54)
+
+    def test_a_missing_font_is_told(self):
+        self.assertEqual(subtitles.missing_font("duo"), "")
+        with patch.dict(subtitles.SUBTITLE_TEMPLATES, {"x": {"font_name": "No Such Font"}, "y": {"font_name": "Montserrat ExtraBold"}}):
+            self.assertEqual((subtitles.missing_font("x"), subtitles.missing_font("y")), ("No Such Font", ""))
+
+
+class Title(unittest.TestCase):
+    def drawn(self, text, **options):
+        with tempfile.TemporaryDirectory() as folder:
+            with Image.open(title.create_title_overlay(text, Path(folder, "t.png"), layout_mode="full", **options)) as image:
+                return image.getbbox(), image.convert("RGBA").getcolors(1 << 24)
+
+    def test_it_is_large_and_can_be_read_on_white(self):
+        (left, top, right, bottom), colors = self.drawn("Her Pet Crashed the Date")
+        self.assertTrue(left >= 30 and right <= 1050 and bottom - top > 50)
+        solid = {color[:3] for count, color in colors if color[3] == 255 and count > 500}
+        self.assertTrue({(0, 0, 0), title.TITLE_COLOR[:3]} <= solid)
+
+    def test_two_lines_at_most_and_never_out_of_the_picture(self):
+        for text in ("Short", "He Did Not Read The Fine Print Before Saying Yes To Her", "Word " * 14):
+            (left, top, right, bottom), _ = self.drawn(text.strip())
+            with self.subTest(text=text):
+                self.assertTrue(left >= 0 and right <= 1080 and bottom - top < 200)
+
+    def test_it_leaves_the_faces(self):
+        self.assertEqual(picture.clear_of([()]), 0.125)
+        self.assertEqual(picture.clear_of([(0.3, 0.3, 0.7, 0.5)]), 0.125)
+        self.assertEqual(picture.clear_of([(0.3, 0.12, 0.7, 0.45)], 0.05), 0.125)  # Only hair and forehead.
+        for face in ((0.3, 0.12, 0.7, 0.35), (0.3, 0.05, 0.7, 0.3)):
+            top = picture.clear_of([face, ()], 0.09)
+            with self.subTest(face=face):
+                self.assertTrue(top + 0.09 <= face[1] + 0.2 * (face[3] - face[1]) or top >= 0.70)
+
+
+class SourceText(unittest.TestCase):
+    def test_the_captions_of_the_source_leave_the_frame(self):
+        import subprocess
+
+        from tools.decide import source_text
+        from tools.engine.capabilities import node
+        from tools.ffmpeg import get_ffmpeg_exe
+        from tools.engine.regions import shown as seen
+
+        with tempfile.TemporaryDirectory() as folder:
+            still, video = Path(folder, "s.png"), Path(folder, "s.mp4")
+            image = Image.new("RGB", (1280, 720), (70, 40, 40))
+            draw = title.ImageDraw.Draw(image)
+            draw.text((640, 640), "Remember I used to", font=title.get_bold_font(44), fill=(255, 240, 0), stroke_width=4, stroke_fill=(0, 0, 0), anchor="mm")
+            image.save(still)
+            subprocess.run([get_ffmpeg_exe(), "-v", "error", "-y", "-loop", "1", "-i", str(still), "-t", "3", "-r", "25", "-pix_fmt", "yuv420p", str(video)],
+                           check=True, stdin=subprocess.DEVNULL)
+            frame = node("frame.shots", source_size=(1280, 720), shots=[dict(start=0, end=1, frame="focus", x=0.4), dict(start=1, end=3, frame="focus", x=0.5)])
+            closed, left = source_text.keep_out(frame, video, 0.0, ((1.2, 2.8),))
+            wide = node("frame.shots", source_size=(1280, 720), shots=[dict(start=0, end=3, frame="wide")])
+            self.assertEqual(source_text.keep_out(wide, video, 0.0, ((1.2, 2.8),)), (wide, ((1.2, 2.8),)))
+        self.assertEqual((left, closed.shots[0]), ((), frame.shots[0]))
+        _, top, _, height = seen(closed, 2)[0]
+        self.assertLess(top, 3)
+        self.assertTrue(500 < top + height < 618)
+
+
+class Reuse(unittest.TestCase):
+    def test_publishing_does_not_make_the_clips_again(self):
+        names = {path.name for path in manifest.rendering_code()}
+        self.assertTrue({"cutter.py", "framer.py", "speaking.py", "duo.py", "title.py", "frame_shots.py", "subtitles.py", "reading.py"} <= names)
+        self.assertFalse({"publication_send.py", "app_service.py", "cli.py", "schedchie.py", "content_rewards.py"} & names)
+
+
+class Transcription(unittest.TestCase):
+    def test_the_service_is_used_as_soon_as_its_key_is_there(self):
+        from tools import transcriber
+
+        for asked, used in (({}, True), ({"SHORTY_LOCAL_STT": "1"}, False), ({"SHORTY_ALLOW_CLOUD": "0"}, False)):
+            with (tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, asked),
+                  patch("tools.transcription_providers.configured_keys", return_value={"ELEVENLABS_API_KEY": "x"}),
+                  patch("tools.transcription_providers.transcribe_cloud", return_value={"segments": [], "words": [], "source": "elevenlabs"}) as cloud,
+                  patch.object(transcriber, "transcribe_audio", return_value={"segments": []})):
+                for name in {"SHORTY_LOCAL_STT", "SHORTY_ALLOW_CLOUD"} - set(asked):
+                    os.environ.pop(name, None)
+                video = Path(folder, "v.wav")
+                with wave.open(str(video), "wb") as sound:
+                    sound.setnchannels(1), sound.setsampwidth(2), sound.setframerate(16000)
+                    sound.writeframes(bytes(32000))
+                transcriber.process_video_to_transcript(video, output_json=Path(folder, "t.json"))
+                with self.subTest(asked=asked):
+                    self.assertEqual(cloud.called, used)
+
+
+if __name__ == "__main__":
+    unittest.main()

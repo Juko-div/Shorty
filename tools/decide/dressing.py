@@ -26,14 +26,11 @@ def opening(intro, montage, mode, mask):
     return flash(montage, mask, canvas(mode)) if intro == "flash" else []
 
 
-def title(text, mode, *, enabled, duration, guest, keywords, font, template):
+def title(text, mode, *, enabled, duration, guest, keywords, font):
     """Nothing is written when the layout or the caller has no title."""
     enabled, duration = effective_title(mode, enabled, duration)
     if not enabled or not text or not text.strip():
         return []
-    if not font and "advercase" in str(template).lower():
-        default = Path("assets/fonts/Advercase-Bold.otf")
-        font = default if default.exists() else None
     keywords = [keywords] if isinstance(keywords, str) else keywords or []
     return [node("overlay.title", text=text, layout=mode, guest=guest if guest and guest.strip() else None,
                  keywords=[word for word in keywords if word.strip()] or None, font=str(font) if font else None,

@@ -12,7 +12,7 @@ from tools.reading import HEARD, sound
 
 MODEL = Path(__file__).resolve().parents[2] / "models" / "speaking_lr_asd.onnx"
 RATE, SIDE = 25, 112                 # Faces per second, size of a face in pixels.
-PARTS = (2, 4)                       # Seconds listened to at once. The mean of both is steadier.
+PARTS = (3,)                         # Seconds listened to at once. (2, 4) takes twice the time and frames the same way.
 SURE = 1.0                           # Score from which somebody speaks.
 
 

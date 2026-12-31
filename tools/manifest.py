@@ -8,10 +8,12 @@ et permet une réactivation sécurisée de l'option `--skip-existing`.
 import os
 import json
 import ctypes
+import ast
 import hashlib
 import os
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Dict, Any, Tuple, Optional, Union
@@ -106,10 +108,34 @@ def _save_digest(entry: Path, data: Dict[str, Any]) -> None:
             staging.unlink(missing_ok=True)
 
 
+RENDERERS = ("cutter", "duo_revision", "decide/passage")   # What makes a clip: everything they import counts.
+LOADED_BY_NAME = ("engine", "caption_styles", "decide")    # Folders whose modules are found while running.
+
+
+@lru_cache(maxsize=1)
+def rendering_code() -> tuple:
+    """Files of Shorty that can change a picture or a sound. Publishing and the application are not among them."""
+    tools = Path(__file__).resolve().parent
+    found, waiting = set(), [tools / f"{name}.py" for name in RENDERERS] + [path for name in LOADED_BY_NAME for path in (tools / name).rglob("*.py")]
+    while waiting:
+        path = waiting.pop()
+        if path in found or not path.is_file():
+            continue
+        found.add(path)
+        for item in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in item.names] if isinstance(item, ast.Import) else (
+                [item.module, *(f"{item.module}.{alias.name}" for alias in item.names)] if isinstance(item, ast.ImportFrom) and item.module and not item.level else ())
+            for name in names:
+                if name.startswith("tools."):
+                    place = tools.joinpath(*name.split(".")[1:])
+                    waiting += [place.with_suffix(".py"), place / "__init__.py"]
+    return tuple(sorted(found))
+
+
 def render_library_digest() -> str:
     """Fingerprint renderer code and the default assets resolved from the worktree."""
     root = Path(__file__).resolve().parents[1]
-    paths = [root / "config.py", root / "formats_spec.json", *(root / "tools").rglob("*.py")]
+    paths = [root / "config.py", root / "formats_spec.json", *rendering_code()]
     for folder in ("styles", "assets/fonts", "assets/audio", "models/podcast"):
         paths.extend(path for path in Path(folder).rglob("*") if path.is_file() and path.suffix != ".bz2")
     paths.extend(path for path in Path("models").glob("*.onnx") if path.is_file())

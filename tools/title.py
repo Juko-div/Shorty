@@ -62,13 +62,15 @@ STOP_WORDS: Set[str] = {
     "EST", "SONT", "ET", "OU", "MAIS", "DONC", "POUR", "AVEC", "DANS", "SUR", "PAR", "SANS"
 }
 
+TITLE_SIZES = (66, 60, 54, 48, 44, 40, 36)
+TITLE_COLOR = (255, 214, 10, 255)  # Jaune avec un contour noir : lisible aussi sur un fond blanc.
+
+
 def bold_font_paths() -> tuple[Path, ...]:
     """Candidates for the standard headline, in historical selection order."""
     repo_fonts = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-    advercase = DEFAULT_TITLE_FONT if DEFAULT_TITLE_FONT.exists() else repo_fonts / "Advercase-Bold.otf"
     return (
-        advercase,
-        repo_fonts / "Advercase-Regular.otf",
+        DEFAULT_TITLE_FONT,
         repo_fonts / "Inter-Bold.ttf",
         # Inter installée dans le système
         Path("C:/Windows/Fonts/Inter-Bold.ttf"),
@@ -91,7 +93,7 @@ def bold_font_paths() -> tuple[Path, ...]:
 
 
 def get_bold_font(size: int = 44, font_path: Optional[str | Path] = None) -> ImageFont.FreeTypeFont:
-    """Charge en priorité Advercase-Bold (ou Inter-Bold / polices système en fallback)."""
+    """Charge la police des titres, ou Inter puis une police du système si elle manque."""
     # 0. Chemin explicite si spécifié ou alias dans assets/fonts/
     if font_path:
         explicit_p = Path(font_path)
@@ -200,6 +202,7 @@ def create_title_overlay(
     letter_spacing: int = 0,
     font_path: Optional[str | Path] = None,
     uppercase: Optional[bool] = None,
+    top: Optional[float] = None,
 ) -> str:
     """
     Génère un calque transparent 1080x1920 avec le titre d'accroche et un badge d'invités optionnel.
@@ -343,126 +346,31 @@ def create_title_overlay(
             w += measure_token_width(t, is_em, f, draw, em_size)
         return w
 
-    # ==============================================================================
-    # RÈGLE D'OR UTILISATEUR :
-    # 1. Même taille (52px), même espacement et même marge d'origine (60px) si le titre
-    #    peut tenir sur 2 lignes (ou 1 ligne si court).
-    # 2. C'est uniquement si ça ne peut PAS tenir sur 2 lignes qu'on réduit légèrement
-    #    la marge (35px), puis la taille de police (48, 44, 40, 36) et l'espacement.
-    # ==============================================================================
-    chosen_font = None
-    chosen_lines = None
-    chosen_size = 52
-    chosen_line_spacing = max(12, int(52 * 0.20))
+    # Demandé par l'utilisateur : deux lignes au plus, à la taille et à la marge habituelles. On réduit la marge, puis la taille,
+    # seulement si le titre ne tient pas.
+    def ways():
+        """Le titre sur une ligne, puis sur deux. Un émoji ne reste jamais seul."""
+        yield [tokens]
+        for cut in range(1, len(tokens)):
+            if not any(all(emoji for _, emoji in part) for part in (tokens[:cut], tokens[cut:])):
+                yield [tokens[:cut], tokens[cut:]]
 
-    # --- ÉTAPE 1 : Test avec la taille standard (52px) et la marge d'origine (960px) ---
-    f_orig = get_bold_font(52, font_path=font_path)
-    em_sz_orig = int(52 * 1.05)
-    sp_w_orig = draw.textlength(" ", font=f_orig)
+    def fitted(size, widest):
+        """La découpe la plus équilibrée qui tient dans cette largeur, une seule ligne de préférence."""
+        font, best = get_bold_font(size, font_path=font_path), None
+        for parts in ways():
+            wide = [calc_tokens_width(part, font, int(size * 1.05), draw.textlength(" ", font=font)) for part in parts]
+            uneven = max(wide) - min(wide) if len(wide) > 1 else -1
+            if max(wide) <= widest and (best is None or uneven < best[0]):
+                best = uneven, parts
+        return (font, size, best[1]) if best else None
 
-    # 1a. Si le titre tient sur 1 ligne avec la marge d'origine (960px) ou réduite (1010px), le faire (zéro forçage inutile sur 2 lignes)
-    w_all_orig = calc_tokens_width(tokens, f_orig, em_sz_orig, sp_w_orig)
-    if w_all_orig <= max_w_default:
-        chosen_font = f_orig
-        chosen_lines = [tokens]
-        chosen_size = 52
-    elif w_all_orig <= max_w_reduced:
-        chosen_font = f_orig
-        chosen_lines = [tokens]
-        chosen_size = 52
-
-    # 1b. Vérifier si le titre tient sur 2 lignes équilibrées à 52px avec la marge d'origine (960px)
-    if chosen_lines is None:
-        valid_splits_orig = []
-        for split_idx in range(1, len(tokens)):
-            l1 = tokens[:split_idx]
-            l2 = tokens[split_idx:]
-            if all(is_em for _, is_em in l2) or all(is_em for _, is_em in l1):
-                continue
-            w1 = calc_tokens_width(l1, f_orig, em_sz_orig, sp_w_orig)
-            w2 = calc_tokens_width(l2, f_orig, em_sz_orig, sp_w_orig)
-            if w1 <= max_w_default and w2 <= max_w_default:
-                valid_splits_orig.append((abs(w1 - w2), [l1, l2]))
-
-        if valid_splits_orig:
-            valid_splits_orig.sort(key=lambda x: x[0])
-            chosen_font = f_orig
-            chosen_lines = valid_splits_orig[0][1]
-            chosen_size = 52
-
-    # --- ÉTAPE 2 : Si impossible à 52px / marge d'origine, adapter pour gagner de la place ---
-    if chosen_lines is None:
-        # 2a. Peut-il tenir à 52px en réduisant légèrement la marge (1010px au lieu de 960px) ?
-        valid_splits_m35 = []
-        for split_idx in range(1, len(tokens)):
-            l1 = tokens[:split_idx]
-            l2 = tokens[split_idx:]
-            if all(is_em for _, is_em in l2) or all(is_em for _, is_em in l1):
-                continue
-            w1 = calc_tokens_width(l1, f_orig, em_sz_orig, sp_w_orig)
-            w2 = calc_tokens_width(l2, f_orig, em_sz_orig, sp_w_orig)
-            if w1 <= max_w_reduced and w2 <= max_w_reduced:
-                valid_splits_m35.append((abs(w1 - w2), [l1, l2]))
-
-        if valid_splits_m35:
-            valid_splits_m35.sort(key=lambda x: x[0])
-            chosen_font = f_orig
-            chosen_lines = valid_splits_m35[0][1]
-            chosen_size = 52
-        else:
-            # 2b. Réduction progressive de la taille de police et de l'espacement
-            candidate_sizes = [48, 44, 40, 36]
-            for fs in candidate_sizes:
-                f_cand = get_bold_font(fs, font_path=font_path)
-                em_sz_cand = int(fs * 1.05)
-                sp_w_cand = draw.textlength(" ", font=f_cand)
-
-                # Tester d'abord avec la marge normale (960px), puis avec la marge réduite (1010px)
-                for max_w in [max_w_default, max_w_reduced]:
-                    valid_splits = []
-                    for split_idx in range(1, len(tokens)):
-                        l1 = tokens[:split_idx]
-                        l2 = tokens[split_idx:]
-                        if all(is_em for _, is_em in l2) or all(is_em for _, is_em in l1):
-                            continue
-                        w1 = calc_tokens_width(l1, f_cand, em_sz_cand, sp_w_cand)
-                        w2 = calc_tokens_width(l2, f_cand, em_sz_cand, sp_w_cand)
-                        if w1 <= max_w and w2 <= max_w:
-                            valid_splits.append((abs(w1 - w2), [l1, l2]))
-
-                    if valid_splits:
-                        valid_splits.sort(key=lambda x: x[0])
-                        chosen_font = f_cand
-                        chosen_lines = valid_splits[0][1]
-                        chosen_size = fs
-                        chosen_line_spacing = max(10, int(fs * 0.18))
-                        break
-
-                if chosen_lines is not None:
-                    break
-
-    # --- ÉTAPE 3 : Fallback de sécurité ultime (titre exceptionnellement long) ---
-    if chosen_lines is None:
-        chosen_size = 36
-        chosen_font = get_bold_font(chosen_size, font_path=font_path)
-        em_sz = int(chosen_size * 1.05)
-        sp_w = draw.textlength(" ", font=chosen_font)
-        chosen_line_spacing = max(10, int(36 * 0.18))
-        valid_splits = []
-        for split_idx in range(1, len(tokens)):
-            l1 = tokens[:split_idx]
-            l2 = tokens[split_idx:]
-            if all(is_em for _, is_em in l2) or all(is_em for _, is_em in l1):
-                continue
-            w1 = calc_tokens_width(l1, chosen_font, em_sz, sp_w)
-            w2 = calc_tokens_width(l2, chosen_font, em_sz, sp_w)
-            valid_splits.append((max(w1, w2), abs(w1 - w2), [l1, l2]))
-        if valid_splits:
-            valid_splits.sort(key=lambda x: (x[0], x[1]))
-            chosen_lines = valid_splits[0][2]
-        else:
-            mid = max(1, len(tokens) // 2)
-            chosen_lines = [tokens[:mid], tokens[mid:]]
+    chosen = next(filter(None, (fitted(size, widest) for size in TITLE_SIZES for widest in (max_w_default, max_w_reduced))), None)
+    if chosen is None:  # Titre exceptionnellement long.
+        middle = max(1, len(tokens) // 2)
+        chosen = get_bold_font(TITLE_SIZES[-1], font_path=font_path), TITLE_SIZES[-1], [tokens[:middle], tokens[middle:]]
+    chosen_font, chosen_size, chosen_lines = chosen
+    chosen_line_spacing = max(12, int(chosen_size * 0.20))
 
     font = chosen_font
     font_size = chosen_size
@@ -483,8 +391,8 @@ def create_title_overlay(
                     kw_tokens.add(clean_p)
 
     # Couleurs officielles
-    kw_col = keyword_color or OFFICIAL_YELLOW_RGBA  # Jaune officiel #FFBC0D (255, 188, 13, 255) / Keyword
-    white_col = (255, 255, 255, 255)              # Blanc pur
+    kw_col = keyword_color or (255, 255, 255, 255)
+    white_col = TITLE_COLOR
 
     emoji_size = int(font_size * 1.05)
     space_w = draw.textlength(" ", font=font)
@@ -540,7 +448,7 @@ def create_title_overlay(
         start_y = max(30, (236 - total_text_h) // 2)
     else:
         # En mode plein écran, positionnement sous la zone de danger de l'UI TikTok/Reels (Y > 220)
-        start_y = 240
+        start_y = 240 if top is None else round(top * canvas_h)
 
     # Rectangle d'arrière-plan noir optionnel (désactivé par défaut)
     draw_box = bool(with_box) if with_box is not None else False
@@ -580,7 +488,7 @@ def create_title_overlay(
                     t,
                     font=font,
                     fill=col,
-                    stroke_width=2,
+                    stroke_width=max(2, round(font_size * 0.075)),
                     stroke_fill=(0, 0, 0, 255)
                 )
 

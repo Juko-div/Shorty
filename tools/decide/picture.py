@@ -5,13 +5,15 @@ import math
 import subprocess
 import tempfile
 from dataclasses import replace
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from tools.clip_files import canvas, prepare
 from tools.decide import windows
-from tools.engine.capabilities import thaw
+from tools.engine.capabilities import place, thaw
 from tools.engine.capabilities.image_tone import Tone
 from tools.engine.errors import EngineError
 
@@ -20,6 +22,8 @@ WIDTH = 270
 SQUARES = (16, 9)                 # Lines and columns where the light is measured.
 ROWS = 24                         # The silhouette is kept as one span for each horizontal band.
 MIDDLE, LIGHTS = 0.36, 0.82       # Levels aimed at. Measured on the reference clips: middle 0.05 to 0.30, lights 0.45 to 0.90.
+TALL = ("full",)                  # Layouts where the title lies on the picture.
+TITLE_TOPS = (0.125, 0.115, 0.105, 0.14, 0.16, 0.70, 0.74)  # From the usual place, away from the buttons of the platforms.
 DARKEST = 0.22                    # Seen on a white wall: at 0.35 it turns grey and the blacks close.
 
 
@@ -29,7 +33,8 @@ def complete(montage):
     tones = [item for item in montage.nodes if item.type == "image.tone" and (item.darken is None or item.lights is None)]
     key = _framing(montage)
     captions = [item for item in montage.nodes if item.type == "captions.animated" and not _known(item, montage, key)]
-    if not tones and not captions:
+    titles = [item for item in montage.nodes if item.type == "overlay.title" and item.text and item.top is None and item.layout in TALL]
+    if not tones and not captions and not titles:
         return montage
     pictures, step = _pictures(montage)
     if not len(pictures):
@@ -40,12 +45,44 @@ def complete(montage):
         for item in tones:
             changes[id(item)] = replace(item, darken=darken if item.darken is None else item.darken,
                                         lights=lights if item.lights is None else item.lights)
+    if titles:
+        until = min(montage.duration, placed_end(montage, titles[0]))
+        faces = [found[0] for found in people(pictures[:max(1, math.ceil(until / step))], whole=False)]
+        changes[id(titles[0])] = replace(titles[0], top=clear_of(faces, title_height(titles[0])))
     if captions:
         seen = tuple((round(montage.start + index * step, 3), *found, brightness(picture), edges(picture))
-                     for index, (found, picture) in enumerate(zip(people(pictures), pictures)))
+                     for index, (found, picture) in enumerate(zip(people(pictures, whole=any(_whole(item) for item in captions)), pictures)))
         for item in captions:
             changes[id(item)] = replace(item, subject=seen, framed=key)
     return replace(montage, nodes=tuple(changes.get(id(item), item) for item in montage.nodes))
+
+
+def placed_end(montage, title):
+    """When a title disappears, in seconds of the clip."""
+    end = place(title, montage.clock).end
+    return montage.duration if end is None else end
+
+
+def title_height(title):
+    """Part of the clip that the title takes from top to bottom."""
+    from tools.clip_files import drawn_title
+
+    with tempfile.TemporaryDirectory() as folder, Image.open(drawn_title(title, Path(folder, "title.png"))) as picture:
+        box = picture.getbbox()
+        return (box[3] - box[1]) / picture.height if box else 0.0
+
+
+def clear_of(faces, tall=0.09):
+    """Height where a title starts without covering a face: its usual place or a little higher, else well under the captions.
+
+    Hair and the top of the forehead can be covered, as on any clip of these platforms.
+    """
+    boxes = [(left, high + 0.2 * (low - high), right, low) for left, high, right, low in filter(None, faces)]
+
+    def covered(top):
+        return sum(max(0.0, min(top + tall, low) - max(top, high)) for _, high, _, low in boxes)
+
+    return min(TITLE_TOPS, key=lambda top: (round(covered(top), 2), TITLE_TOPS.index(top)))
 
 
 def _framing(montage):
@@ -56,7 +93,7 @@ def _framing(montage):
 
 
 def _known(item, montage, key):
-    if item.framed != key or not item.subject:
+    if item.framed != key or not item.subject or _whole(item) and not any(seen[2] for seen in item.subject):
         return False
     times = [seen[0] for seen in item.subject]
     step = max(1 / RATE, (times[-1] - times[0]) / max(1, len(times) - 1)) + 0.1
@@ -99,7 +136,12 @@ def tone(pictures):
     return round(darken, 3), round(lights, 3)
 
 
-def people(pictures):
+def _whole(item):
+    """Whether a style needs to know where the whole person is, and not only the face."""
+    return getattr(import_module(f"tools.caption_styles.{item.style}"), "AVOID", "face") == "person"
+
+
+def people(pictures, whole=True):
     """For each picture: the box around the faces, or nothing, then the span of the person in each band. In parts of the picture."""
     from tools import clip_fx
     from tools.reading import face_detector
@@ -108,7 +150,7 @@ def people(pictures):
     models = Path(__file__).resolve().parents[2] / "models"
     faces = face_detector(width, height)
     try:
-        session = clip_fx.segmenter()
+        session = clip_fx.segmenter() if whole else None
     except FileNotFoundError:
         session = None
     for picture in pictures:

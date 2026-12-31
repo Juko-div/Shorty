@@ -4,8 +4,10 @@ from . import Group, Piece, lines
 FONT = ("SF-Pro-Display-Bold.otf", "Helvetica-Bold.ttf")
 COLOR, ACCENT = "#FFFFFF", "#FFFFFF"
 POSITION = 0.54
+STEADY = (0.54, 0.58, 0.62, 0.66)   # One height for the whole clip, asked for by the user: the first that leaves the faces alone.
 GROUP = {"hold": 0.35}
 SIZE = 92
+TIGHT = -0.05   # Between the letters, chosen by the user on 30 December 2026, with a stronger shadow.
 LONG = 7        # Letters of a word that stays alone.
 
 
@@ -36,5 +38,6 @@ def plan(words):
 
 
 def draw(scene):
-    for word, text, x, y, size, _ in lines(scene, SIZE * scene.scale, 2):
-        yield Piece(text, x, y, size, scene.start, scene.end, scene.color)
+    for word, text, x, y, size, _ in lines(scene, SIZE * scene.scale, 2, space=0.2):
+        yield Piece(text, x, y, size, scene.start, scene.end, "#000000", tags=r"\blur4\alpha&H48&", layer=0, spacing=TIGHT, bold=2, halo=False)
+        yield Piece(text, x, y, size, scene.start, scene.end, scene.color, spacing=TIGHT)

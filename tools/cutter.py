@@ -156,13 +156,18 @@ def cut_and_reframe(
             nodes, strategy = framing.automatic(v_path, start_time, end_time, width, height, mode=mode, fps=meta.get("fps"), **options)
         print(f"[Shorty Cutter] 🎯 Stratégie : {strategy}")
 
+        if source_caption_intervals and source_caption_policy == "complement":
+            from tools.decide.source_text import keep_out
+
+            nodes[0], source_caption_intervals = keep_out(nodes[0], v_path, start_time, source_caption_intervals)
+
         # Habillage
         nodes += [*extras.windows(windows, words, start_time, duration), *dressing.colour(exposure, sharpen, video_filter), *extras.colors(color)]
         clip = Montage(str(v_path.resolve()), start_time, duration, tuple(nodes), encoder=encoder, fps=meta.get("fps"),
                        words=words, language=language)
         opened = dressing.opening(intro, clip, mode, flash_file)
         titled = dressing.title(hook_title, mode, enabled=enable_title, duration=title_duration,
-                                guest=guest_name, keywords=title_keywords, font=title_font, template=sub_template)
+                                guest=guest_name, keywords=title_keywords, font=title_font)
         nodes += [*opened, *titled, *dressing.logo(watermark_path, watermark_config),
                   *dressing.end_card(end_cta, duration)]
 

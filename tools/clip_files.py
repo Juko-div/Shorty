@@ -113,11 +113,15 @@ def _matrix(source):
 
 
 def _with_title(item, file):
+    return replace(item, file=str(Path(drawn_title(item, file)).resolve()))
+
+
+def drawn_title(item, file):
+    """Draw a title as it will lie on the clip."""
     width, height = canvas(item.layout)
-    create_title_overlay(title_text=item.text, output_png=file, layout_mode=item.layout, canvas_w=width, canvas_h=height,
+    return create_title_overlay(title_text=item.text, output_png=file, layout_mode=item.layout, canvas_w=width, canvas_h=height,
                          guest_text=item.guest, keywords=item.keywords, with_box=False if height == width else None,
-                         font_path=item.font)
-    return replace(item, file=str(file.resolve()))
+                         font_path=item.font, top=item.top)
 
 
 def flash(montage, file, size):

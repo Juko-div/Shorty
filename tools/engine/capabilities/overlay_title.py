@@ -1,7 +1,7 @@
 from . import capability
 from .captions_written import LAYOUT
 from ..errors import EngineError
-from ..settings import File, Instant, Several, Text
+from ..settings import File, Instant, Number, Several, Text
 
 
 @capability("overlay.title")
@@ -16,6 +16,7 @@ class Title:
     keywords: Several(Text(), help="Words of the title to colour.") = None
     font: File("Another font file.") = None
     file: File("PNG to lay instead of a written title.") = None
+    top: Number(0, 0.9, help="Height where it starts, for a tall clip: 0 is the top. Without it, Shorty keeps it off the faces.") = None
     end: Instant("When it disappears. Without it, the title stays.") = None
 
     def check(self):

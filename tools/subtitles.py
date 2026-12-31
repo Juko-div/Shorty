@@ -5,6 +5,7 @@ adaptés aux interfaces TikTok, Instagram Reels et YouTube Shorts.
 """
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Dict, Any, Optional, Set
@@ -20,6 +21,22 @@ def format_ass_time(seconds: float) -> str:
     minutes = int((seconds % 3600) // 60)
     secs = seconds % 60
     return f"{hours}:{minutes:02d}:{secs:05.2f}"
+
+def missing_font(template: str) -> str:
+    """Police demandée par un style et absente de ce PC, ou rien. Une autre la remplacerait sans prévenir."""
+    from PIL import ImageFont
+
+    asked = SUBTITLE_TEMPLATES.get(template, {}).get("font_name")
+    if not asked:
+        return ""
+    key = asked.lower().replace(" ", "").replace("-", "")
+    for path in (Path(__file__).resolve().parents[1] / "assets" / "fonts").glob("*.[to]tf"):
+        family, style = ImageFont.truetype(str(path), 20).getname()
+        if key in (name.lower().replace(" ", "").replace("-", "") for name in (family, f"{family} {style}", path.stem)):
+            return ""
+    installed = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+    return "" if any(key in path.stem.lower().replace(" ", "").replace("-", "") for path in installed.glob("*.?t?")) else asked
+
 
 def get_available_templates() -> Dict[str, Dict[str, Any]]:
     """Retourne le dictionnaire des templates de sous-titres disponibles."""
@@ -136,6 +153,18 @@ def identify_accent_words(chunk: list) -> Set[int]:
 
     # 5. Par défaut, dernier mot du chunk
     return {len(chunk) - 1}
+
+def _by_sentence(words: list, most: int) -> list:
+    """Groupes d'au plus `most` mots. Une fin de phrase, une pause ou une autre voix commence un nouveau groupe."""
+    groups = []
+    for word in words:
+        last = groups[-1][-1] if groups else None
+        if (last is None or len(groups[-1]) >= most or word.get("is_seg_start") or word["start"] - last["end"] >= 0.6
+                or last["word"].strip().rstrip("\"'»)”’").endswith((".", "?", "!", "…"))):
+            groups.append([])
+        groups[-1].append(word)
+    return groups
+
 
 def generate_subtitles_ass(
     transcript_path: str | Path | Dict[str, Any],
@@ -451,10 +480,7 @@ def generate_subtitles_ass(
             if curr_chunk:
                 word_chunks.append(curr_chunk)
         else:
-            word_chunks = [
-                clip_words[k : k + words_per_line]
-                for k in range(0, len(clip_words), words_per_line)
-            ]
+            word_chunks = _by_sentence(clip_words, words_per_line)
 
         fsc_acc = "\\fscx100\\fscy100" if (scale_x != 100 or scale_y != 100) else ""
         fsc_base = f"\\fscx{scale_x}\\fscy{scale_y}" if (scale_x != 100 or scale_y != 100) else ""

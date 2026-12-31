@@ -14,6 +14,7 @@ from tools.campaign import campaign_sources, get_campaign_path, load_campaign_pr
 from tools.campaign_rules import campaign_rules, write_checklist
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
+from tools.subtitles import missing_font
 
 
 def _save(path, data):
@@ -186,7 +187,11 @@ def _advance(job, folder, profile, target, persist):
                               for name, errors in duration_rejections.items()]
     checklist = write_checklist(folder / "checklist.md", profile, [
         (f"{folder.name}_{i:03d}.mp4", clip["start"], clip["end"], clip.get("hook_title") or "sans titre") for i, clip in enumerate(clips, 1)])
-    return {"qa_errors": qa_errors, "render_errors": render_errors, "checklist": checklist,
+    doubts = {item["name"]: item["warnings"] for item in report["clips"] if item.get("warnings")}
+    font = missing_font(request.sub_template)
+    if font:
+        doubts["style"] = [f"La police {font} du style {request.sub_template} est absente de ce PC : une autre la remplace. Choisir un autre style, comme duo."]
+    return {"qa_errors": qa_errors, "render_errors": render_errors, **({"warnings": doubts} if doubts else {}), "checklist": checklist,
             "duration_rejections": duration_rejections,
             "status": "completed" if ready == expected else "qa_failed",
             "ready": len(ready), "expected": len(expected), "missing_or_invalid": sorted(expected - ready),
@@ -273,7 +278,7 @@ def run_campaign(args):
                 raise ValueError("Filigrane obligatoire manquant. Vérifiez le chemin du profil du lot.")
         _save(state_path, state)
         results = []
-        with (root / ".campaign.log").open("a", encoding="utf-8") as log:
+        with (root / ".campaign.log").open("a", encoding="utf-8", buffering=1) as log:  # Written line by line: it tells where the lot is.
             with redirect_stdout(log), redirect_stderr(log):
                 for index, job in enumerate(state["jobs"], 1):
                     folder = root / f"source_{index:02d}"

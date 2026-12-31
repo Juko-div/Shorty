@@ -457,7 +457,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[action][camera]",
     "[action]crop=302:ih:168:0,scale=1080:1280:force_original_aspect_ratio=increase,crop=1080:1280,setsar=1[top]",
@@ -599,7 +599,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[back]",
     "[v_pts]scale=1080:-2:flags=bicubic[front]",
@@ -623,7 +623,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[first][second]",
     "[first]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=35:5,eq=brightness=-0.35:contrast=0.85[back]",
@@ -889,7 +889,24 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=4[base_source][shot_source][shot_source_2][shot_source_3]",
+    "[base_source]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]",
+    "[shot_source]crop=202:360:x='if(lt(t,0.0),90,if(lt(t,2.5),(90+(256)*(t-0.000)/2.500),346))':y=(ih-oh)/2,scale=1080:1920,setsar=1[shot]",
+    "[framed][shot]overlay=eof_action=pass:enable='gte(t,0.000000)*lt(t,2.000000)'[with_shot]",
+    "[shot_source_2]split[first][second]",
+    "[first]crop=404:360:x='0':y=(ih-oh)/2,scale=1080:960[above]",
+    "[second]crop=404:360:x='236':y=(ih-oh)/2,scale=1080:960[below]",
+    "[above][below]vstack,setsar=1[shot_2]",
+    "[with_shot][shot_2]overlay=eof_action=pass:enable='gte(t,2.000000)*lt(t,4.000000)'[with_shot_2]",
+    "[shot_source_3]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[shot_3]",
+    "[with_shot_2][shot_3]overlay=eof_action=pass:enable='gte(t,4.000000)*lt(t,6.000000)'[with_shot_3]",
+    "[with_shot_3]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=4[base_source][shot_source][shot_source_2][shot_source_3]",
     "[base_source]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]",
@@ -921,7 +938,24 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
+    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
+    "[trimmed]crop=202:360:x='if(lt(t,0.0),90,if(lt(t,2.5),(90+(256)*(t-0.000)/2.500),346))':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
+    "[trimmed_2]split[first][second]",
+    "[first]crop=404:360:x='0':y=(ih-oh)/2,scale=1080:960[above]",
+    "[second]crop=404:360:x='236':y=(ih-oh)/2,scale=1080:960[below]",
+    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
+    "[trimmed_3]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
+    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -1098,7 +1132,24 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
+    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
+    "[trimmed]split[first][second]",
+    "[first]crop=320:ih:320:0,scale=1080:520:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:520:(ow-iw)/2:(oh-ih)/2,pad=1080:1030:0:370[above]",
+    "[second]crop=320:ih:0:0,scale=1080:890:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:890:(ow-iw)/2:(oh-ih)/2[below]",
+    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
+    "[trimmed_2]scale=1080:1920,drawbox=color=0x191922:t=fill,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
+    "[trimmed_3]crop=202:360:x='282':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
+    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -1323,7 +1374,16 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png a6a832a0f05d827c> -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png a69dbcd529d97c97> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -1349,7 +1409,16 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -1425,7 +1494,16 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -1642,7 +1720,17 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]exposure=0.20[graded]",
+    "[graded]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -1707,7 +1795,17 @@
     "-map [thumb] -frames:v 15 -pix_fmt rgb24 -f rawvideo -"
    ],
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -f rawvideo -pixel_format rgba -video_size 360x640 -framerate 25.0 -i <work>/.clip.*.part.rgba -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/Glitch.MP3 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]unsharp=5:5:0.80:5:5:0.0[graded]",
+    "[graded]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -f rawvideo -pixel_format rgba -video_size 360x640 -framerate 25.0 -i <work>/.clip.*.part.rgba -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/Glitch.MP3 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -2088,7 +2186,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -i <shorty>/assets/audio/Keyboard Typing.MP3 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -i <shorty>/assets/audio/Keyboard Typing.MP3 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[back]",
     "[v_pts]scale=1080:-2:flags=bicubic[front]",
@@ -2458,7 +2556,7 @@
     "-map [look] -f rawvideo -"
    ],
    [
-    "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=0.900000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -2530,7 +2628,10 @@
  "editorial_excluded": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 1.3199999999999998, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.4, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.48, (640, 360)"
   ],
   "commands": [
    [
@@ -2780,7 +2881,10 @@
  "kinetic_excluded": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=0.5625, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 1.3199999999999998, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.4, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.48, (640, 360)"
   ],
   "commands": [
    [
@@ -2848,7 +2952,10 @@
  "motion_card": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 1.9",
-   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 1.9, ratio=1, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 1.26, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 1.3399999999999999, (640, 360)"
   ],
   "commands": [
    [
@@ -3007,7 +3114,24 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
+    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
+    "[trimmed]split[first][second]",
+    "[first]crop=320:ih:320:0,scale=1080:520:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:520:(ow-iw)/2:(oh-ih)/2,pad=1080:1030:0:370[above]",
+    "[second]crop=320:ih:0:0,scale=1080:890:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:890:(ow-iw)/2:(oh-ih)/2[below]",
+    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
+    "[trimmed_2]scale=1080:1920,drawbox=color=0x191922:t=fill,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
+    "[trimmed_3]crop=202:360:x='282':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
+    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -3033,7 +3157,7 @@
   "files": [
    "<ass 4de573d9364c41ff>",
    "<ass 74d03b44726d5b6a>",
-   "<png e5fdd0b9472686e7>",
+   "<png 34dd762f086b40c2>",
    "<work>/.manifests/clip.mp4.montage.json",
    "<work>/clip.mp4"
   ]
@@ -3402,7 +3526,16 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=0.900000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 0.900 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=0.900000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -3460,7 +3593,16 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
+    "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot]concat=n=1:v=1:a=0[framed]",
+    "[framed]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=202:360:x='218':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -3729,7 +3871,7 @@
     "[1:v]scale=200:-1[logo]",
     "[graded][logo]overlay=40:H-h-260:shortest=1[with_logo]",
     "[with_logo]split[clean][to_write]",
-    "[to_write]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[to_write]ass='<ass 05b9afa25c1fdce9>':fontsdir='<shorty>/assets/fonts'[written]",
     "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
@@ -3791,7 +3933,7 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,colorchannelmixer=aa=0.7[back]",
     "[v_pts]scale=1080:-2:flags=bicubic[front]",
@@ -3831,7 +3973,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -filter_complex_threads 2 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=4[base_source][shot_source][shot_source_2][shot_source_3]",
     "[base_source]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]",
@@ -3912,7 +4054,7 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[first][second]",
     "[first]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=35:5,eq=brightness=-0.35:contrast=0.85[back]",
@@ -3949,7 +4091,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=282:251:38:36,scale=1080:960:flags=bicubic[top]",
     "[v_pts]crop=282:251:319:36,scale=1080:960:flags=bicubic[bottom]",
@@ -4045,7 +4187,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -4112,11 +4254,32 @@
  "mixed_14": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=0.5625, split=True",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
+    "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
+    "[trimmed]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
+    "[shot_source_2]trim=start=2.000000:end=4.000000[trimmed_2]",
+    "[trimmed_2]split[first][second]",
+    "[first]crop=224:200:10:10,scale=1080:960[above]",
+    "[second]crop=224:200:240:20,scale=1080:960[below]",
+    "[above][below]vstack,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_2]",
+    "[shot_source_3]trim=start=4.000000:end=6.000000[trimmed_3]",
+    "[trimmed_3]crop=202:360:x='154':y=(ih-oh)/2,scale=1080:1920,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot_3]",
+    "[shot][shot_2][shot_3]concat=n=3:v=1:a=0[framed]",
+    "[framed]exposure=-0.20,hue=s=0.5[graded]",
+    "[graded]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -4198,7 +4361,10 @@
  },
  "mixed_16": {
   "decisions": [
-   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0"
+   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -4280,7 +4446,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[framed]",
     "[framed]exposure=-0.20,hue=s=0.5[graded]",
@@ -4417,7 +4583,10 @@
  "mixed_22": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -4554,7 +4723,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -filter_complex_threads 2 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=282:251:38:36,scale=1080:960:flags=bicubic[top]",
     "[v_pts]crop=282:251:319:36,scale=1080:960:flags=bicubic[bottom]",
@@ -4578,7 +4747,10 @@
  },
  "mixed_26": {
   "decisions": [
-   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0"
+   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -4622,7 +4794,10 @@
  "mixed_27": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -4644,14 +4819,14 @@
     "[1:v]scale=200:-1[logo]",
     "[opened][logo]overlay=40:H-h-260:shortest=1[with_logo]",
     "[with_logo]split[clean][to_write]",
-    "[to_write]ass='<ass 9d593ab006f1ab38>':fontsdir='<shorty>/assets/fonts'[written]",
+    "[to_write]ass='<ass 05b9afa25c1fdce9>':fontsdir='<shorty>/assets/fonts'[written]",
     "[clean][written]blend=all_mode=normal:all_opacity=0:enable='not(gte(t,1.000)*lt(t,2.000))'[with_captions]",
     "[with_captions]format=yuv420p[v]",
     "[0:a]aresample=async=1:first_pts=0[a_clean]",
     "[a_clean]highpass=f=80,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=11[a_norm]",
     "[a_norm]afade=t=in:st=0:d=0.035,afade=t=out:st=5.940:d=0.060[a_faded]",
     "[2:a]atrim=duration=0.72,asetpts=PTS-STARTPTS,highpass=f=110,volume=-16dB,afade=t=out:st=0.68:d=0.04,adelay=0:all=1[accent]",
-    "[3:a]atrim=duration=0.32,asetpts=PTS-STARTPTS,highpass=f=110,volume=-16dB,afade=t=out:st=0.28:d=0.04,adelay=2300:all=1[accent_2]",
+    "[3:a]atrim=duration=0.32,asetpts=PTS-STARTPTS,highpass=f=110,volume=-16dB,afade=t=out:st=0.28:d=0.04,adelay=3400:all=1[accent_2]",
     "[a_faded][accent][accent_2]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:level=0:latency=1[a_accented]",
     "-map [v] -map [a_accented] -t 6.000 -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart -shortest <work>/.clip.*.part.mp4"
    ]
@@ -4668,7 +4843,7 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[first][second]",
     "[first]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=35:5,eq=brightness=-0.35:contrast=0.85[back]",
@@ -4778,7 +4953,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png f57ec35ba835d8e8> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex_threads 2 -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png cccdb7f902765e60> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=3[shot_source][shot_source_2][shot_source_3]",
     "[shot_source]trim=start=0.000000:end=2.000000[trimmed]",
@@ -4815,7 +4990,7 @@
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png f57ec35ba835d8e8> -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png cccdb7f902765e60> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]trim=start=0.000000:end=6.000000[trimmed]",
     "[trimmed]crop=360:360:x='140':y=(ih-oh)/2,scale=1080:1080,pad=1080:1920:0:420,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[shot]",
@@ -4952,7 +5127,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[first][second]",
     "[first]scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,boxblur=35:5,eq=brightness=-0.35:contrast=0.85[back]",
@@ -5007,7 +5182,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[action][camera]",
     "[action]crop=302:ih:168:0,scale=1080:1280:force_original_aspect_ratio=increase,crop=1080:1280,setsar=1[top]",
@@ -5036,7 +5211,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/kenney/pluck_001.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[action][camera]",
     "[action]crop=302:ih:168:0,scale=1080:1280:force_original_aspect_ratio=increase,crop=1080:1280,setsar=1[top]",
@@ -5105,7 +5280,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=2[action][camera]",
     "[action]crop=302:ih:168:0,scale=1080:1280:force_original_aspect_ratio=increase,crop=1080:1280,setsar=1[top]",
@@ -5206,7 +5381,10 @@
  },
  "mixed_44": {
   "decisions": [
-   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0"
+   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -5248,11 +5426,32 @@
  },
  "mixed_45": {
   "decisions": [
-   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0"
+   "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -filter_complex_threads 2 -filter_complex",
+    "-v error -nostdin -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -filter_complex_threads 2 -filter_complex",
+    "[0:v]setpts=PTS-STARTPTS[v_pts]",
+    "[v_pts]split=4[base_source][shot_source][shot_source_2][shot_source_3]",
+    "[base_source]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]",
+    "[shot_source]crop=202:360:x='if(lt(t,0.0),90,if(lt(t,2.5),(90+(256)*(t-0.000)/2.500),346))':y=(ih-oh)/2,scale=1080:1920,setsar=1[shot]",
+    "[framed][shot]overlay=eof_action=pass:enable='gte(t,0.000000)*lt(t,2.000000)'[with_shot]",
+    "[shot_source_2]split[first][second]",
+    "[first]crop=404:360:x='0':y=(ih-oh)/2,scale=1080:960[above]",
+    "[second]crop=404:360:x='236':y=(ih-oh)/2,scale=1080:960[below]",
+    "[above][below]vstack,setsar=1[shot_2]",
+    "[with_shot][shot_2]overlay=eof_action=pass:enable='gte(t,2.000000)*lt(t,4.000000)'[with_shot_2]",
+    "[shot_source_3]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[shot_3]",
+    "[with_shot_2][shot_3]overlay=eof_action=pass:enable='gte(t,4.000000)*lt(t,6.000000)'[with_shot_3]",
+    "[with_shot_3]exposure=-0.20[graded]",
+    "[graded]fps=2.0000:round=up,scale=270:480:flags=area,format=rgb24[look]",
+    "-map [look] -f rawvideo -"
+   ],
+   [
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -filter_complex_threads 2 -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]split=4[base_source][shot_source][shot_source_2][shot_source_3]",
     "[base_source]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]",
@@ -5318,7 +5517,10 @@
  "mixed_47": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -5365,7 +5567,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[framed]",
     "[framed]unsharp=5:5:0.80:5:5:0.0[graded]",
@@ -5458,7 +5660,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png e5fdd0b9472686e7> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 34dd762f086b40c2> -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]crop=282:251:38:36,scale=1080:960:flags=bicubic[top]",
     "[v_pts]crop=282:251:319:36,scale=1080:960:flags=bicubic[bottom]",
@@ -5513,7 +5715,10 @@
  "mixed_53": {
   "decisions": [
    "sous-titres source : <inputs>/source.mp4, 1.0, 7.0",
-   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False"
+   "cadreur : <inputs>/source.mp4, 1.0, 7.0, ratio=1, split=False",
+   "hauteur du texte source : <inputs>/source.mp4, 2.3, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.5, (640, 360)",
+   "hauteur du texte source : <inputs>/source.mp4, 2.7, (640, 360)"
   ],
   "commands": [
    [
@@ -5594,7 +5799,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[framed]",
     "[framed]unsharp=5:5:0.80:5:5:0.0,hue=s=0.5[graded]",
@@ -5678,7 +5883,7 @@
   "decisions": [],
   "commands": [
    [
-    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 4f6764e907417cb7> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
+    "-y -ss 1.000 -t 6.000 -i <inputs>/source.mp4 -loop 1 -i <png 43c2238a451364c2> -loop 1 -i <inputs>/logo.png -i <shorty>/assets/audio/pixel_resolve.wav -filter_complex",
     "[0:v]setpts=PTS-STARTPTS[v_pts]",
     "[v_pts]scale=1080:-2:flags=bicubic,pad=1080:1080:0:(1080-ih)/2:color=black[framed]",
     "[framed]exposure=-0.20[graded]",

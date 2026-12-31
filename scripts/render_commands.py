@@ -469,6 +469,7 @@ def trace(case, inputs):
             patch("tools.decide.framer.choose", _framer(options, found)),
             patch("tools.subtitles_detector.detect_caption_intervals",
                   found.decision("sous-titres source", tuple(options.get("_source_captions", ())))),
+            patch("tools.decide.source_text._top", found.decision("hauteur du texte source", None)),
             patch("tools.decide.passage.prepare",
                   found.decision("podcast", (None, None, _resolved(options.get("_podcast"), inputs)))),
             patch("tools.bleeper.get_or_create_elastic_duck", lambda length, **_: ROOT / f"canard de {length:.3f} s"),
