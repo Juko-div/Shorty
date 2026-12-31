@@ -9,7 +9,7 @@ import re
 import textwrap
 from pathlib import Path
 from typing import Optional, List, Tuple, Set
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from config import (
     CANVAS_WIDTH,
@@ -62,8 +62,32 @@ STOP_WORDS: Set[str] = {
     "EST", "SONT", "ET", "OU", "MAIS", "DONC", "POUR", "AVEC", "DANS", "SUR", "PAR", "SANS"
 }
 
-TITLE_SIZES = (66, 60, 54, 48, 44, 40, 36)
-TITLE_COLOR = (255, 214, 10, 255)  # Jaune avec un contour noir : lisible aussi sur un fond blanc.
+# Choisi par l'utilisateur le 31 décembre 2026 : Advercase plus grand, lettres serrées, jaune beurre, sans bordure.
+TITLE_SIZES = (88, 82, 76, 70, 64, 58, 52, 46, 40, 36)
+TITLE_COLOR = (255, 233, 138, 255)
+TITLE_TIGHT = -0.025              # Entre les lettres, en part de la taille. À -0.04, elles se touchent.
+TITLE_SHADOW = (0.10, 0.03, 190)  # Flou et décalage en part de la taille, force. Sans elle, le jaune se perd sur un mur blanc.
+
+
+def letters(text, font, size):
+    """Chaque lettre et sa place depuis le début du mot, puis la largeur du mot. L'approche de la police est gardée."""
+    ends = [font.getlength(text[:index]) for index in range(1, len(text) + 1)]
+    placed = [(letter, end - font.getlength(letter) + index * TITLE_TIGHT * size) for index, (letter, end) in enumerate(zip(text, ends))]
+    return placed, (ends[-1] if ends else 0.0) + max(0, len(text) - 1) * TITLE_TIGHT * size
+
+
+def _write(picture, words, font, size):
+    """Écrit des mots (texte, x, y, couleur) sur une image, avec une ombre douce et sans bordure."""
+    placed = [(letter, x + left, y, color) for word, x, y, color in words for letter, left in letters(word, font, size)[0]]
+    (blur, shift, strength), shadow = TITLE_SHADOW, Image.new("L", picture.size, 0)
+    under = ImageDraw.Draw(shadow)
+    for letter, x, y, _ in placed:
+        under.text((x, y + shift * size), letter, font=font, fill=strength)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(blur * size)).point(lambda value: min(255, round(value * 1.5)))
+    picture.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", picture.size).split(), shadow)))
+    over = ImageDraw.Draw(picture)
+    for letter, x, y, color in placed:
+        over.text((x, y), letter, font=font, fill=color)
 
 
 def bold_font_paths() -> tuple[Path, ...]:
@@ -343,7 +367,7 @@ def create_title_overlay(
         for idx, (t, is_em) in enumerate(toks):
             if idx > 0:
                 w += sp_w
-            w += measure_token_width(t, is_em, f, draw, em_size)
+            w += measure_token_width(t, is_em, f, draw, em_size) if is_em else letters(t, f, f.size)[1]
         return w
 
     # Demandé par l'utilisateur : deux lignes au plus, à la taille et à la marge habituelles. On réduit la marge, puis la taille,
@@ -418,7 +442,7 @@ def create_title_overlay(
                 clean_w = re.sub(r"[^\w]", "", t).upper()
                 is_kw = clean_w in kw_tokens
                 w_color = kw_col if is_kw else white_col
-                t_w = draw.textlength(t, font=font)
+                t_w = letters(t, font, font_size)[1]
                 line_items.append((t, False, cur_x, w_color, t_w))
                 cur_x += t_w
 
@@ -464,6 +488,13 @@ def create_title_overlay(
         box_y1 = box_y0 + box_h
         draw.rounded_rectangle([box_x0, box_y0, box_x1, box_y1], radius=16, fill=(0, 0, 0, 235))
 
+    placed, y = [], start_y
+    for items, wide, high in prepared_lines:
+        placed += [(word, (canvas_w - wide) // 2 + left, y + (high - (bbox_sample[3] - bbox_sample[1])) // 2, color)
+                   for word, emoji, left, color, _ in items if not emoji]
+        y += high + line_spacing
+    _write(img, placed, font, font_size)
+
     current_y = start_y
     for line_items, line_w, lh in prepared_lines:
         line_start_x = (canvas_w - line_w) // 2
@@ -481,16 +512,6 @@ def create_title_overlay(
                     img.paste(em_img, (int(token_x), int(emoji_y)), em_img)
                 else:
                     draw.text((token_x, current_y), t, font=font, fill=white_col)
-            else:
-                text_y = current_y + (lh - (bbox_sample[3] - bbox_sample[1])) // 2
-                draw.text(
-                    (token_x, text_y),
-                    t,
-                    font=font,
-                    fill=col,
-                    stroke_width=max(2, round(font_size * 0.075)),
-                    stroke_fill=(0, 0, 0, 255)
-                )
 
         current_y += lh + line_spacing
 

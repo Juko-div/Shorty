@@ -27,7 +27,7 @@ DEFAULT_PREVIEWS_DIR = Path("experiments/previews")
 
 # Polices par défaut
 FONTS_DIR = Path(__file__).parent / "assets" / "fonts"
-DEFAULT_TITLE_FONT = FONTS_DIR / "Montserrat-ExtraBold.ttf"
+DEFAULT_TITLE_FONT = FONTS_DIR / "Advercase-Bold.otf"
 BELGIANO_FONT = FONTS_DIR / "BelgianoSerif-Regular.ttf"
 MELODRAME_FONT = FONTS_DIR / "RelationshipOfMelodrame.ttf"
 

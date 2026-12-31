@@ -119,5 +119,6 @@ Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisa
   - Zoom qui écarte le texte de la source : le cadre se déplace pour garder le visage entier, sinon le texte reste.
   - Trouvé en regardant le lot refait : le cadre changeait une image après la caméra à la plupart des coupes, donc un éclair mal cadré. La lecture et le rendu n'avaient pas la même horloge. Clips 3 et 4 refaits sans texte : 0 éclair sur 18 changements, contre 16 dans `blind_dating_test_4`.
   - Coupe de la source dans les quatre premières images d'un clip : elle était ignorée, donc mal cadrée. Vu au début du clip 4 de `blind_dating_test_5`, corrigé, couvert par un test.
+- Titre choisi par l'utilisateur le 31 décembre 2026 : Advercase, plus grand, lettres serrées, jaune beurre, sans bordure. Fond des sous-titres à l'essai (`captions.animated.background` : `box` ou `shadow`), sur le clip 3 de `blind_dating_test_6` par `clip edit`, environ 20 s par version. Le choix du fond attend l'utilisateur.
 - Restent : temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
 - Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.

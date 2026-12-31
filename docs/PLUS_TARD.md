@@ -51,6 +51,7 @@ Toute idée hors du chantier en cours est notée ici, puis on reprend le chantie
 | Reprendre un ancien lot peut refaire des clips validés | Le code de transcription compte dans l'empreinte du rendu. Critique du 31 décembre 2026, à reproduire |
 | `clip board` absent du serveur MCP | Un agent doit donner un numéro de plan qu'il ne peut pas voir. Vérifié dans `mcp_server.py` |
 | Droits de l'assistant de l'application : filtre de `publish` sur le texte exact | Supposé par la critique du 31 décembre 2026, à tester avant de conclure |
+| Hauteur du titre gardée par une retouche | Changer le texte ou le style du titre garde la hauteur calculée avant, même si le nouveau est plus grand. En attendant : `--set overlay.title.top=null`. Vu le 31 décembre 2026 |
 
 ## Questions ouvertes
 

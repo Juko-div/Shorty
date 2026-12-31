@@ -44,6 +44,19 @@ class Captions(unittest.TestCase):
         self.assertEqual(_steady(STEADY, groups, [(second, close if 5 < second < 9 else far) for second in range(20)]), 0.62)
         self.assertEqual(_steady(STEADY, groups, ()), 0.54)
 
+    def test_a_background_covers_the_words_of_a_group(self):
+        from tools.caption_styles import Piece, _behind, font
+
+        used = font(("SF-Pro-Display-Bold.otf", "Helvetica-Bold.ttf"))
+        shadow, one, two = (Piece(text, x, 1000, 90, 1, 2, "#FFFFFF", layer=layer) for text, x, layer in (("only", 400, 0), ("only", 400, 1), ("fair.", 650, 1)))
+        self.assertEqual((_behind("none", [one], used), _behind("box", [shadow], used)), ([], []))
+        for kind in ("box", "shadow"):
+            behind, = _behind(kind, [shadow, one, two], used)
+            wide, high, _ = behind.box
+            self.assertLess(behind.x - wide / 2, 400 - used.width("only", 90) / 2)
+            self.assertGreater(behind.x + wide / 2, 650 + used.width("fair.", 90) / 2)
+            self.assertEqual((behind.start, behind.end, behind.y, behind.layer, high > 90), (1, 2, 1000, 0, True))
+
     def test_a_missing_font_is_told(self):
         self.assertEqual(subtitles.missing_font("duo"), "")
         with patch.dict(subtitles.SUBTITLE_TEMPLATES, {"x": {"font_name": "No Such Font"}, "y": {"font_name": "Montserrat ExtraBold"}}):
@@ -58,15 +71,23 @@ class Title(unittest.TestCase):
 
     def test_it_is_large_and_can_be_read_on_white(self):
         (left, top, right, bottom), colors = self.drawn("Her Pet Crashed the Date")
-        self.assertTrue(left >= 30 and right <= 1050 and bottom - top > 50)
+        self.assertTrue(left >= 30 and right <= 1050 and bottom - top > 80)
         solid = {color[:3] for count, color in colors if color[3] == 255 and count > 500}
-        self.assertTrue({(0, 0, 0), title.TITLE_COLOR[:3]} <= solid)
+        self.assertEqual(solid, {title.TITLE_COLOR[:3]})  # No outline: a soft shadow keeps it apart from a white wall.
+        self.assertGreater(sum(count for count, color in colors if color[:3] == (0, 0, 0) and color[3] > 90), 5000)
+
+    def test_its_letters_are_tight_and_never_touch_more_than_in_the_font(self):
+        font = title.get_bold_font(80)
+        placed, wide = title.letters("Read", font, 80)
+        self.assertAlmostEqual(wide, font.getlength("Read") + 3 * title.TITLE_TIGHT * 80)
+        self.assertEqual([letter for letter, _ in placed], list("Read"))
+        self.assertEqual((placed[0][1], title.letters("", font, 80)), (0, ([], 0.0)))
 
     def test_two_lines_at_most_and_never_out_of_the_picture(self):
         for text in ("Short", "He Did Not Read The Fine Print Before Saying Yes To Her", "Word " * 14):
             (left, top, right, bottom), _ = self.drawn(text.strip())
             with self.subTest(text=text):
-                self.assertTrue(left >= 0 and right <= 1080 and bottom - top < 200)
+                self.assertTrue(left >= 0 and right <= 1080 and bottom - top < 260)
 
     def test_it_leaves_the_faces(self):
         self.assertEqual(picture.clear_of([()]), 0.125)

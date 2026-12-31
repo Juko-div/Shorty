@@ -264,6 +264,23 @@ def _line(piece, used):
             f"{{{tags}}}{text}")
 
 
+BACKGROUNDS = {"box": (0.34, 0.14, 0.24, r"\alpha&H59&"), "shadow": (0.55, 0.20, 0.60, r"\blur{blur}\alpha&H40&")}  # Sides, height, corners, look.
+
+
+def _behind(kind, pieces, used):
+    """What is laid behind the words of a group: around all of them, for as long as they show."""
+    words = [piece for piece in pieces if isinstance(piece, Piece) and piece.text and piece.layer > 0 and not piece.inverted]
+    if kind == "none" or not words:
+        return []
+    sides, high, corners, look = BACKGROUNDS[kind]
+    size = max(piece.size for piece in words)
+    half = [((piece.font or used).width(piece.text, piece.size) + piece.spacing * piece.size * len(piece.text)) / 2 for piece in words]
+    left, right = min(piece.x - wide for piece, wide in zip(words, half)), max(piece.x + wide for piece, wide in zip(words, half))
+    top, bottom = min(piece.y for piece in words) - size * (0.5 + high), max(piece.y for piece in words) + size * (0.5 + high)
+    return [Piece("", (left + right) / 2, (top + bottom) / 2, size, min(piece.start for piece in words), max(piece.end for piece in words), "#000000",
+                  look.replace("{blur}", str(round(size * 0.35))), layer=0, box=(right - left + 2 * sides * size, bottom - top, corners * size))]
+
+
 def _steady(heights, groups, subject):
     """One height for the whole clip: the first that leaves the faces alone, or the one that covers the fewest of them."""
     def covering(height):
@@ -314,7 +331,7 @@ def write(file, inverted, effect, words, size, duration, areas=(), subject=(), f
             pieces = list(style.draw(scene))
         else:
             pieces, last = clear(style, scene, seen, last)
-        for piece in pieces:
+        for piece in [*_behind(effect.background, pieces, used), *pieces]:
             if isinstance(piece, Grey):
                 grey.append((piece.start, piece.end))
             elif piece.start < piece.end:
