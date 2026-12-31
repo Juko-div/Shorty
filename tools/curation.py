@@ -392,7 +392,7 @@ def prepare_captions_handoff(
         "",
         "## 3. Règles impératives",
         "- Conserver **100 % des mots** prononcés, sans rien inventer ni anticiper avant l'attaque vocale.",
-        "- Examiner la vidéo source et les indices `visual_evidence`. Un locuteur connu peut être hors champ. Un contrechamp utile peut rester à l'image pendant la parole.",
+        "- Examiner la vidéo source. Un locuteur connu peut être hors champ. Un contrechamp utile peut rester à l'image pendant la parole.",
         '- Pour un montage explicite, utiliser `{"schema_version":"shorty.edit/v1","timebase":"clip_relative","source_start":0.0,"intervals":[{"start":0.0,"end":2.0,"frame":"auto"}]}` en remplaçant source_start et les intervalles par les valeurs du clip.',
         "- Couvrir toute la durée. Choisir `auto`, `wide`, `focus` (+ `x` normalisé), `split` (+ `x` et `second_x`), `areas` (+ `top` et `bottom`, deux zones `[gauche, haut, largeur, hauteur]` en pixels de la source), ou `broll` (+ `media` local relatif au plan et éventuellement `motion`: `pan_left` ou `pan_right`). Les captions portent le texte animé.",
         "- Inclure `\"timebase\": \"clip_relative\"` et `\"source_start\": <start_source>` dans chaque fichier `editorial/clip_XX.json`.",

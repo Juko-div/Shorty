@@ -191,7 +191,7 @@ class MediaPipeline(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sans trou", result.stdout)
 
-    def test_director_handoff_contains_clip_relative_visual_evidence(self):
+    def test_director_handoff_counts_from_the_start_of_the_clip(self):
         self.write_plan([{"start": 0, "end": 4, "frame": "auto"}])
         result = self.run_cli("prepare-captions", self.approved, "--video", self.source, "--style", "motion", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -200,9 +200,6 @@ class MediaPipeline(unittest.TestCase):
         self.assertEqual(entry["edit_plan_reference"], "editorial/edit_01.json")
         handoff = json.loads(Path(entry["words_file"]).read_text(encoding="utf-8"))
         self.assertEqual(handoff["source_start"], 0.5)
-        evidence, = handoff["visual_evidence"]
-        self.assertEqual((evidence["start"], evidence["end"]), (0.0, 4.0))
-        self.assertIsNone(evidence["speaker"])
         self.assertAlmostEqual(handoff["words"][0]["start"], 0.3)
 
     def test_compact_shortens_silences(self):

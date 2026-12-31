@@ -101,4 +101,9 @@ Le format streaming, les clips déjà rendus, les posts.
 
 ## Résultats
 
-À remplir.
+Provisoires, 31 décembre 2026. Étapes 1 à 4 codées, à valider par l'utilisateur à l'image et au son.
+
+- Même lot Blind Dating, même plan, sans retouche, `output/blind_dating_test_2`. Regardé en images : les erreurs 1, 2, 3, 6 et 9 ne se voient plus, 10 corrigée sur l'extrait Nixxi. Erreur 4 couverte par un test, clip Lacy pas refait. Erreur 5 : le titre évite les visages, pas le chat d'un live.
+- Montage des cinq clips : 4 min 42, contre 5 min 53 au premier essai.
+- Restent : personnes interdites (7), temps morts (8), textes de l'épisode en haut de l'image, encore coupés.
+- Six références d'image attendent l'accord de l'utilisateur : nouveau titre et cadre au centre. `check.py full` échoue d'ici là.
