@@ -74,4 +74,4 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 - Commandes FFmpeg : sur 171 combinaisons, le cadrage, les titres et la couleur ne changent pas. Seuls changent les sous-titres et les sons calés sur eux. Référence enregistrée.
 - Relecture par un agent sans contexte : profil refusé trop tard et quatre textes dépassés, corrigés.
 - Format `card` : la lecture d'image qui place les sous-titres ne finissait jamais, et le rendu échouait après cinq minutes. Le défaut existait avant pour les styles actuels, et l'ancien `simple` l'évitait. Corrigé, avec un test.
-- Images de référence : planches ancien et nouveau dans `output/references_chantier_24/`, à accepter par l'utilisateur avant remplacement.
+- Images de référence : planches ancien et nouveau dans `output/references_chantier_24/`, acceptées par l'utilisateur le 1er janvier 2027 et remplacées.

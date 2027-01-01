@@ -4,7 +4,7 @@ Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 
 
 ## Avant un usage continu
 
-- [ ] **1. Images de référence.** Six tests de `tests/test_render_references.py` échouent, donc `check.py full` aussi : ils comparent à l'ancien style. L'utilisateur a accepté les clips. Lui montrer l'ancien et le nouveau des six, puis les remplacer.
+- [x] **1. Images de référence.** Les six clips témoins montrent les styles actuels, avec l'accord de l'utilisateur ([chantier 24](chantiers/24-menage-sous-titres.md)).
 - [ ] **2. Essai complet, de zéro.** Une vidéo jamais montée, sans corriger les clips à la main. Noter le temps, les tokens et les défauts. Les derniers lots reprenaient tous les mêmes passages. Demande des crédits ElevenLabs : attendre l'accord et la vidéo.
 - [ ] **3. Coût du choix des passages.** Environ 167 000 tokens pour cinq clips, mesuré une fois. La vue à lire fait 1 920 lignes, avec l'heure écrite deux fois.
 - [ ] **4. Vitesse.** 6 min 50 pour cinq clips, contre 4 min 42 avant. La reconnaissance des visages prend 32 s. Le reste n'est pas expliqué. La batterie n'y est pour rien.
