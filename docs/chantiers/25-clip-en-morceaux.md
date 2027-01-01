@@ -64,8 +64,8 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 - [x] L'utilisateur regarde ces deux clips, avant et après, avant l'étape 2.
 - [x] Étape 2 : un clip qui ouvre sur son moment fort, et un clip fait de deux passages éloignés.
 - [x] Une retouche de titre et de cadrage marche ensuite sur un clip en morceaux.
-- [ ] Les images de référence ne changent pas.
-- [ ] `scripts/check.py full` réussit, une seule fois à la fin. Il sert aussi à clore le [chantier 24](24-menage-sous-titres.md).
+- [x] Les images de référence ne changent pas.
+- [x] `scripts/check.py full` réussit, une seule fois à la fin. Il sert aussi à clore le [chantier 24](24-menage-sous-titres.md).
 - [x] Relecture par un agent sans contexte.
 
 ## Résultats
@@ -81,3 +81,4 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 - Relecture par un agent sans contexte : huit défauts trouvés, tous corrigés avec un test. Le plus grave faisait disparaître des sous-titres quand le dernier morceau venait du début de la source.
 - Limite : un recadrage vaut pour toutes les fois où un passage est joué. Shorty le signale.
 - Refusé sur un clip en morceaux : un son remplacé et des sous-titres faits pour le clip entier.
+- `scripts/check.py full` réussi le 1er janvier 2027 : 580 tests, images de référence inchangées.

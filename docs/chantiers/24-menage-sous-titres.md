@@ -61,7 +61,7 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 - [x] Les 13 styles rendus après le retrait donnent les mêmes images que cette vidéo.
 - [x] Aucun ancien nom ne reste dans le code, l'aide, l'application, les profils ou les consignes des agents.
 - [x] Chaque profil de campagne se charge, avec un style gardé.
-- [ ] `scripts/check.py full` réussit, et une relecture par un agent sans contexte.
+- [x] `scripts/check.py full` réussit, et une relecture par un agent sans contexte.
 
 ## Résultats
 
@@ -76,3 +76,4 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 - Format `card` : la lecture d'image qui place les sous-titres ne finissait jamais, et le rendu échouait après cinq minutes. Le défaut existait avant pour les styles actuels, et l'ancien `simple` l'évitait. Corrigé, avec un test.
 - Images de référence : planches ancien et nouveau dans `output/references_chantier_24/`, acceptées par l'utilisateur le 1er janvier 2027 et remplacées.
 - Mis sur `main` le 1er janvier 2027. `scripts/check.py full` a été arrêté en cours de route à la demande de l'utilisateur : c'est la seule preuve qui manque. Contrôle rapide réussi, 521 tests, et relecture faite. Cinq des six modules de rendu réussis avant le remplacement des images. Le sixième, qui les compare, n'a pas été relancé.
+- La preuve qui manquait est venue avec le chantier 25 : `scripts/check.py full` réussi, 580 tests, images comparées comprises.
