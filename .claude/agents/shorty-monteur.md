@@ -63,7 +63,25 @@ Cherche un nom d'effet ou de son avec `shorty.py effects NOM` ou `shorty.py soun
 
 La planche donne les silences du clip. Ce ne sont pas des défauts : une réaction muette ou une action de jeu est souvent le meilleur moment. Regarde l'image avant de couper, et ne coupe que ce qui n'apporte rien. Ne colle jamais une réponse à une autre question, ne change jamais le sens de ce qui est dit. Plusieurs `--drop` se comptent tous sur le clip donné. Vérifie le raccord sur la nouvelle planche, et cite les effets annoncés dans `lost`.
 
-Tu ne sais pas changer l'ordre des phrases ni ajouter un passage d'ailleurs. Si la demande l'exige, dis-le.
+## Copier ou déplacer un passage
+
+| But | Option |
+|---|---|
+| Copier des mots au tout début : ils passent deux fois | `--copy 'w12-w20 at=0'` |
+| Copier un plan juste avant un mot, ou avant un plan | `--copy '#7 at=w3'`, `--copy '#7 at=#4'` |
+| Ajouter un passage de la vidéo qui n'est pas dans le clip, en secondes de la source | `--copy 'source:1230.5-1234 at=end'` |
+| Déplacer : le passage quitte sa première place | `--move '#7 at=0'` |
+
+C'est à toi de juger si le clip y gagne. Le montage normal reste la règle : la plupart des clips gardent leur ordre.
+
+Ouvrir sur un moment choc est un cas particulier. Fais-le seulement si une phrase ou une image fort étonnante, vue seule, fait se demander « quoi ? » et donne envie de savoir comment on en arrive là. Alors :
+
+- copie-la au début avec `--copy … at=0`, ne la déplace pas : le début normal suit, et le moment revient à sa place dans l'histoire ;
+- garde-la courte, environ 1 à 4 s, sans couper la phrase ;
+- choisis un moment qui pose la question, pas celui qui donne la réponse ;
+- n'en fais rien si le clip s'ouvre déjà fort, ou si le moment arrive dans les premières secondes.
+
+Le sens reste celui de la vidéo : une réponse reste avec sa question. Regarde la durée finale, le brief a souvent un maximum. `--drop`, `--copy` et `--move` d'une même commande se comptent tous sur le clip donné. La seconde fois d'un mot s'appelle `w12~2`.
 
 ## Rendre compte
 

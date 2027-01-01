@@ -49,7 +49,9 @@ class Graph:
         """Written last: only then is it known how many effects read the source as it was."""
         names = [f"[piece_{index}]" for index in range(len(self.pieces))]
         outputs = ["[joined]", *self._copies]
-        return [*(f"[{index}:v]setpts=PTS-STARTPTS{name}" for index, name in enumerate(names)),
+        # FFmpeg can read one picture too many at the end of a piece: what follows would be late on the sound.
+        ends = [f",trim=end={end - start - 0.002:.6f}" for start, end in self.pieces[:-1]] + [""]
+        return [*(f"[{index}:v]setpts=PTS-STARTPTS{end}{name}" for index, (name, end) in enumerate(zip(names, ends))),
                 f"{''.join(names)}concat=n={len(names)}:v=1:a=0" + ("[joined]" if len(outputs) == 1 else f",split={len(outputs)}{''.join(outputs)}")]
 
     def before(self, start, seconds):

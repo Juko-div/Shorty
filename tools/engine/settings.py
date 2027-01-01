@@ -402,6 +402,8 @@ class Clock:
     def word(self, name):
         """The word, or None when it is outside the cut."""
         if name not in self.known:
+            if name.partition("~")[0] in self.known:  # It was the second time of a word that is now heard once.
+                return None
             raise EngineError("unknown_word", f"Unknown word: {name}", word=name)
         word = self.known[name]
         return word if word["end"] >= self.start and word["start"] <= self.end else None
@@ -459,7 +461,7 @@ class PiecesClock(Clock):
 
     def heard(self, name):
         """The word each time it is heard in the clip."""
-        if name not in self._all and name not in self.known:
+        if name.partition("~")[0] not in self._all:
             raise EngineError("unknown_word", f"Unknown word: {name}", word=name)
         return tuple(self._names.get(name, (name,) if name in self.known else ()))
 

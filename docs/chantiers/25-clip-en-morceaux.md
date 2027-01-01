@@ -29,6 +29,7 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 
 - Ajouter un passage de la même vidéo source, et changer l'ordre des morceaux.
 - Un même passage peut passer deux fois : ouvrir sur un moment clé, revenir au début normal, puis retrouver ce moment.
+- Précisé par l'utilisateur le 1er janvier 2027 : Shorty donne la **capacité** de couper un passage, de le copier et de le placer ailleurs. L'agent monteur décide, vidéo par vidéo. Ouvrir sur un moment choc n'est pas une règle, et ce moment revient ensuite à sa place.
 - Le curateur peut donner plusieurs morceaux pour un clip dans son plan. `campaign run` les monte directement.
 
 **Pour les deux étapes**
@@ -76,4 +77,6 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 - GTA (lot Caylus 3, clip 5, rendu à nouveau avec le style `duo`) : 5,5 s retirées avec `--drop 26.1-31.6`, de 42,3 à 36,8 s.
 - `tests/test_pieces.py` vérifie les mots, les effets, les cadres et les refus. `tests/test_recut_render.py` mesure sur de vraies vidéos un passage retiré et un passage entendu deux fois.
 - Au raccord, mesuré sur ces deux clips : pas de clic, aucun sous-titre à cheval, son et image calés à moins d'une image.
+- Étape 2, le même jour : `--copy` et `--move`. Blind Dating (`source_01_001_v4`) ouvre sur « I am very fertile. I'm ready to breed. », reprend au début, et la phrase revient à 24 s. Un passage pris 140 s plus loin dans la source a été vérifié en aperçu : seules ses 2,5 s ont été analysées.
+- Reste à décider avec l'utilisateur : des morceaux écrits dans le plan du curateur, pour `campaign run`.
 - Refusé sur un clip en morceaux : un son remplacé et des sous-titres faits pour le clip entier.

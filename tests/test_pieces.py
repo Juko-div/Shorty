@@ -5,9 +5,11 @@ import unittest
 from argparse import Namespace
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.clip_files import prepare
 from tools.commands.clip import _asked, _numbered
+from tools.decide import widen as widening
 from tools.engine.capabilities import node
 from tools.engine.corrections import correct
 from tools.engine.errors import EngineError
@@ -96,7 +98,7 @@ class Pieces(unittest.TestCase):
         self.assertEqual(graph.inputs, ["-ss", "10.000", "-t", "2.000", "-i", "source.mp4", "-ss", "13.500", "-t", "6.500", "-i", "source.mp4"])
         self.assertEqual(graph.before(cut.start, cut.duration), [])
         self.assertIn("[piece_0][piece_1]concat=n=2:v=1:a=0[joined]", graph.text)
-        self.assertNotIn("[0:v]trim", graph.text)
+        self.assertIn("[0:v]setpts=PTS-STARTPTS,trim=end=1.998000[piece_0]", graph.text)
         with tempfile.TemporaryDirectory() as folder:
             window = node("frame.window", shape=sorted(WINDOWS)[0], during=[[1, 2], [3, 4]])
             panels = len(WINDOWS[window.shape].panels)
@@ -127,6 +129,84 @@ class Pieces(unittest.TestCase):
         self.assertEqual(next(word["text"] for word in found.placed().words if word["id"] == "w4"), "cinq")
         self.assertEqual(len(self.drop(cut, start=6.0, end=6.4).montage.pieces), 3)
 
+    def place(self, clip, **edit):
+        return correct(clip, [{"action": "place-passage", **edit}])
+
+    def test_a_copied_passage_plays_at_both_places(self):
+        clip = montage(node("audio.bleep", words=["w2"]))
+        found = self.place(clip, start={"word": "w2"}, end={"word": "w3"}, at=0).montage
+        self.assertEqual([word["text"] for word in found.placed().words], ["shit", "four", "One", "two", "shit", "four", "five", "six"])
+        self.assertAlmostEqual(found.duration, 10 + 1.3, delta=0.04)
+        self.assertEqual(len(placed(found)["audio.bleep"].intervals), 2)
+        self.assertAlmostEqual(found.joins[0], found.pieces[0][1] - found.pieces[0][0])
+        middle = self.place(clip, start=8, end=9, at={"word": "w2"}).montage  # Just before a word, the one before stays whole.
+        self.assertEqual([round(edge, 2) for piece in middle.pieces for edge in piece], [10.0, 13.87, 18.0, 19.0, 13.87, 20.0])
+
+    def test_a_moved_passage_leaves_its_first_place(self):
+        found = self.place(montage(), start=3, end=7, at=0, move=True).montage
+        self.assertEqual(found.pieces, ((13.0, 17.0), (10.0, 13.0), (17.0, 20.0)))
+        self.assertEqual([shot["x"] for shot in placed(found)["frame.shots"].shots], [0.8, 0.2, 0.4])
+        back = self.place(found, start=0, end=4, at=7, move=True).montage
+        self.assertEqual(back, montage())  # In one block again, as if nothing had been done.
+
+    def test_passages_in_a_row_all_count_from_the_same_clip(self):
+        edits = [{"action": "place-passage", "start": 7, "end": 9, "at": 0}, {"action": "remove-passage", "start": 1.5, "end": 3.5}]
+        for asked in (edits, edits[::-1]):
+            self.assertEqual(correct(montage(), asked).montage.pieces, ((17.0, 19.0), (10.0, 11.5), (13.5, 20.0)))
+
+    def test_the_second_time_of_a_word_can_be_named(self):
+        twice = self.place(montage(node("audio.bleep", words=["w0"])), start=3, end=7, at=0).montage
+        ready = correct(twice, [{"action": "set-effect", "effect": "audio.bleep", "settings": {"words": ["w2~2"]}},
+                                {"action": "set-word", "word": "w2~2", "text": "ship"}]).montage
+        self.assertEqual(len(placed(ready)["audio.bleep"].intervals), 1)
+        self.assertEqual([word["text"] for word in ready.placed().words].count("ship"), 2)
+        self.assertNotIn("audio.bleep", placed(correct(ready, [{"action": "remove-passage", "start": 0, "end": 4}]).montage))
+
+    def test_a_far_passage_is_analysed_alone(self):
+        asked = []
+
+        class Camera:
+            whole = False
+
+            def __init__(self, *_):
+                pass
+
+            def choose(self, start, end):
+                asked.append((round(start, 2), round(end, 2)))
+                return [{"start": 0.0, "end": end - start, "frame": "focus", "x": 0.6}]
+
+        far = [{"id": "w900", "text": "far", "start": 300.5, "end": 301.0, "segment": 40}]
+        choices = {"mode": "full", "duo_mode": "auto", "bleep": False, "bleep_sound": "duck", "money_sfx": False, "heard": [0, 30], "transcript": {"path": "t"}}
+        kept = [choices]
+
+        def longer(before, start, end):
+            wider, kept[0], notes = widening.widen(before, start, end, kept[0])
+            return wider, notes
+
+        with patch.object(widening, "get_video_metadata", return_value={"duration": 400.0, "width": 1920, "height": 1080}), \
+                patch.object(widening, "_transcript", return_value="t"), patch.object(widening, "heard", return_value=(far, "en")) as heard, \
+                patch.object(widening.framing, "Camera", Camera):
+            found = correct(montage(), [{"action": "place-passage", "source": [300, 302], "at": 0}], longer).montage
+            self.assertEqual((asked, heard.call_args.args), ([(300.0, 302.0)], ("t", 300.0, 302.0)))
+            self.assertEqual((found.known, found.apart), ((10.0, 20.0), ((300.0, 302.0),)))
+            self.assertEqual([shot["x"] for shot in placed(found)["frame.shots"].shots], [0.6, 0.2, 0.8, 0.4])
+            self.assertEqual(found.placed().words[0]["text"], "far")
+            self.assertEqual(Montage.from_json(found.to_json()), found)
+            again = correct(found, [{"action": "place-passage", "source": [300.5, 303], "at": "end"}], longer).montage
+            self.assertEqual((asked[1:], again.apart), ([(302.0, 303.0)], ((300.0, 303.0),)))  # Only what was never seen.
+            with self.assertRaises(EngineError):
+                correct(montage(), [{"action": "place-passage", "source": [399, 405], "at": 0}], longer)
+        with self.assertRaises(EngineError) as caught:
+            self.place(montage(), source=[300, 302], at=0)
+        self.assertEqual(caught.exception.code, "not_analysed")
+
+    def test_refused_places(self):
+        for edit in ({"start": 1, "end": 2, "at": 11}, {"at": 0}, {"start": 1, "end": 1.02, "at": 0}, {"source": [5, 4], "at": 0},
+                     {"source": [12, 14], "start": 1, "at": 0}, {"start": 1, "end": 2, "at": None}, {"start": 1, "end": 2, "at": 0, "move": "yes"}):
+            with self.subTest(edit=edit), self.assertRaises(EngineError) as caught:
+                self.place(montage(), **edit)
+            self.assertEqual(caught.exception.code, "invalid_edit")
+
     def test_refusals(self):
         for edit, code in (({}, "invalid_edit"), ({"start": 3, "end": 3.02}, "invalid_edit"), ({"start": 0.5}, "invalid_edit"),
                            ({"pause": "w5"}, "unknown_word"), ({"pause": "w1", "start": 2}, "invalid_edit"), ({"start": {"word": "w99"}}, "unknown_word")):
@@ -141,12 +221,16 @@ class Pieces(unittest.TestCase):
                 Montage.from_json(json.dumps({**data, "pieces": pieces}))
 
     def test_the_options_keep_the_times_of_the_clip_that_was_given(self):
-        empty = dict(edits=None, title=None, word=[], set=[], add=[], remove=[], start=None, end=None, reframe=[])
+        empty = dict(edits=None, title=None, word=[], set=[], add=[], remove=[], copy=[], move=[], start=None, end=None, reframe=[])
         asked = _asked(Namespace(**empty, drop=["1-2", "6-7.5", "w2-w3", "pause:w4", "#2", "#1-#2"]))
         self.assertEqual([edit["shot"] for edit in asked if "shot" in edit], [2, [1, 2]])
-        found = _numbered(montage(), asked[3:4] + asked[:3])
-        self.assertEqual([edit.get("start") for edit in found], [6, 1, None, {"word": "w2"}])  # A word is found wherever it goes.
         self.assertEqual(_numbered(montage(), asked[4:]), [{"action": "remove-passage", "start": 3.0, "end": 7.0}, {"action": "remove-passage", "start": 0.0, "end": 7.0}])
+        self.assertEqual(correct(montage(), asked[:2]).montage.pieces, ((10.0, 11.0), (12.0, 16.0), (17.5, 20.0)))
+        self.assertEqual(correct(montage(), asked[1::-1]).montage.pieces, ((10.0, 11.0), (12.0, 16.0), (17.5, 20.0)))
+        asked = _asked(Namespace(**{**empty, "copy": ["#2 at=0", "source:31.5-33 at=end"], "move": ["w2-w3 at=#3"]}, drop=[]))
+        self.assertEqual(asked, [{"action": "place-passage", "shot": 2, "at": 0}, {"action": "place-passage", "source": [31.5, 33], "at": "end"},
+                                 {"action": "place-passage", "start": {"word": "w2"}, "end": {"word": "w3"}, "move": True, "at": {"shot": 3}}])
+        self.assertEqual([edit["at"] for edit in _numbered(montage(), asked)], [0, "end", 7.0])
         for shot in (4, 0, [1, 9], []):
             with self.subTest(shot=shot), self.assertRaises(EngineError):
                 _numbered(montage(), [{"action": "remove-passage", "shot": shot}])

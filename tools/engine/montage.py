@@ -43,11 +43,12 @@ class Montage:
     known: Optional[tuple] = None    # Start and end, in the source, of what was analysed. A cut stays inside.
     passage: Optional[tuple] = None  # First start and duration, once the cut has moved.
     pieces: Optional[tuple] = None   # Parts of the source, in the order they play, when the clip is not one block.
+    apart: Optional[tuple] = None    # Other parts of the source that were analysed, away from `known`.
 
     def __post_init__(self):
         if not all(finite(value) for value in (self.start, self.duration)) or self.duration <= 0:
             raise EngineError("invalid_cut", "Invalid montage bounds: expected a start and a positive duration in seconds")
-        for name in ("nodes", "words", "known", "passage", "pieces"):
+        for name in ("nodes", "words", "known", "passage", "pieces", "apart"):
             object.__setattr__(self, name, freeze(getattr(self, name)))
         for word in self.words:
             try:
@@ -117,6 +118,15 @@ class Montage:
             length += right - left
         return found
 
+    @property
+    def seen(self):
+        """Every part of the source that was analysed."""
+        return tuple(sorted((self.known, *(self.apart or ())))) if self.known else ()
+
+    def covers(self, start, end, margin=_TOLERANCE):
+        """Whether this part of the source was analysed."""
+        return not self.known or any(left - margin <= start and end <= right + margin for left, right in self.seen)
+
     def in_pieces(self, pieces):
         """Same decisions, on other parts of the source. They play in the order given, and one can come back."""
         pieces = [(float(start), float(end)) for start, end in pieces]
@@ -124,8 +134,9 @@ class Montage:
             pieces = [(start if start in (self.start, self.known and self.known[0]) else round(start * rate) / rate, end) for start, end in pieces]
             pieces = [(start, start + max(1, round((end - start) * rate)) / rate) for start, end in pieces[:-1]] + pieces[-1:]
         pieces = tuple((round(start, 6), round(end, 6)) for start, end in pieces)
-        if self.known and any(start < self.known[0] - 0.05 or end > self.known[1] + 0.05 for start, end in pieces):
-            raise EngineError("not_analysed", f"The source was analysed from {self.known[0]:.3f} to {self.known[1]:.3f} s", allowed=list(self.known))
+        if not all(self.covers(*piece, margin=0.05) for piece in pieces):
+            raise EngineError("not_analysed", "The source was analysed " + ", ".join(f"from {start:.3f} to {end:.3f} s" for start, end in self.seen),
+                              allowed=list(self.known))
         passage = self.passage or (self.start, self.duration)
         if len(pieces) == 1:
             start, duration = pieces[0][0], round(pieces[0][1] - pieces[0][0], 6)
@@ -144,21 +155,13 @@ class Montage:
         return tuple(lost)
 
     def recut(self, start, duration):
-        """Move the cut. What follows a word stays on it, what follows an end of the clip stays there.
-
-        With pieces, the first one starts at `start` and the last one stops `duration` later in the source."""
+        """Move the cut. What follows a word stays on it, what follows an end of the clip stays there."""
         if not finite(start) or not finite(duration) or start < 0 or duration <= 0:
             raise EngineError("invalid_cut", "Expected a start and a positive duration in seconds")
-        if self.known and (start < self.known[0] - _TOLERANCE or start + duration > self.known[1] + _TOLERANCE):
+        if not self.covers(start, start + duration):
             raise EngineError(
                 "not_analysed", f"The source was analysed from {self.known[0]:.3f} to {self.known[1]:.3f} s, "
                 f"the cut goes from {start:.3f} to {start + duration:.3f} s", allowed=list(self.known))
-        if self.pieces:
-            pieces = [list(piece) for piece in self.pieces]
-            pieces[0][0], pieces[-1][1] = start, round(start + duration, 6)
-            if any(left >= right for left, right in pieces):
-                raise EngineError("invalid_cut", "The cut would remove a whole piece. Use remove-passage")
-            return self.in_pieces(pieces)
         passage = self.passage or (self.start, self.duration)
         cut = replace(self, start=start, duration=duration, passage=None if passage == (start, duration) else passage)
         return Recut(cut, self._lost(cut))
@@ -229,7 +232,8 @@ FIELDS = {
     "language": Text("Language of the words, such as en or fr."),
     "known": _Pair("Start and end, in seconds of the source, of what was analysed. A cut cannot leave it. Null when nothing was."),
     "passage": _Pair("Written when the cut moves. Leave null."),
-    "pieces": _List("[start, end] parts of the source, in the order they play, when the clip is not one block. Written by « remove-passage ». Leave null."),
+    "pieces": _List("[start, end] parts of the source, in the order they play, when the clip is not one block. Written by « remove-passage » and « place-passage ». Leave null."),
+    "apart": _List("[start, end] parts of the source that were analysed away from « known ». Written with « pieces ». Leave null."),
 }
 MANDATORY = ("source", "start", "duration", "nodes")
 

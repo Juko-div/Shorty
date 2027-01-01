@@ -9,7 +9,6 @@ import time
 import traceback
 from contextlib import redirect_stdout
 from functools import cached_property
-from itertools import groupby
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,7 +18,7 @@ from config import DEFAULT_TEMP_DIR
 from tools.decide.widen import widen
 from tools.decide.picture import complete
 from tools.engine.capabilities import files_of
-from tools.engine.corrections import correct, named, settings_of
+from tools.engine.corrections import PASSAGES, correct, named, settings_of
 from tools.engine.errors import EngineError
 from tools.engine.pieces import pauses
 from tools.engine.settings import finite
@@ -159,32 +158,30 @@ def _numbered(montage, edits):
     """Remplace le numéro d'un plan par ses instants. Les numéros sont ceux du clip donné, même après une autre correction."""
     from tools.source_view import spans
 
-    if not isinstance(edits, list):
+    if not isinstance(edits, list) or not any(isinstance(item, dict) and ("shot" in item or _at_a_shot(item)) for item in edits):
         return edits
-    if any(isinstance(item, dict) and "shot" in item for item in edits):
-        limits = spans(montage)
-        edits = [_timed(item, limits) if isinstance(item, dict) and item.get("action") in ("reframe", "remove-passage") and "shot" in item else item
-                 for item in edits]
-    return _last_first(edits)
+    limits = spans(montage)
+    return [_timed(item, limits) if isinstance(item, dict) else item for item in edits]
+
+
+def _at_a_shot(item):
+    return isinstance(item.get("at"), dict) and set(item["at"]) == {"shot"}
 
 
 def _timed(item, limits):
-    numbers = item["shot"] if isinstance(item["shot"], list) and item["action"] == "remove-passage" else [item["shot"]]
-    if not numbers or any(type(number) is not int or not 1 <= number <= len(limits) for number in numbers) or {"start", "end", "pause"} & set(item):
-        raise EngineError("invalid_edit", f"{item['action']} : « shot » va de 1 à {len(limits)}, sans start ni end", allowed=[1, len(limits)])
-    return {**{key: value for key, value in item.items() if key != "shot"}, "start": limits[min(numbers) - 1][0], "end": limits[max(numbers) - 1][1]}
+    def moments(asked):
+        numbers = asked if isinstance(asked, list) and item["action"] != "reframe" else [asked]
+        if not numbers or any(type(number) is not int or not 1 <= number <= len(limits) for number in numbers):
+            raise EngineError("invalid_edit", f"{item['action']} : « shot » va de 1 à {len(limits)}", allowed=[1, len(limits)])
+        return {"start": limits[min(numbers) - 1][0], "end": limits[max(numbers) - 1][1]}
 
-
-def _last_first(edits):
-    """Passages retirés à la suite : leurs instants sont tous ceux du clip avant eux. Le dernier part d'abord, il ne déplace pas les autres."""
-    def rank(edit):
-        start = edit.get("start", 0.0) if "pause" not in edit else None
-        return -start if isinstance(start, (int, float)) else 1.0  # Un mot se retrouve où qu'il soit.
-
-    found = []
-    for removed, group in groupby(edits, lambda item: isinstance(item, dict) and item.get("action") == "remove-passage"):
-        found += sorted(group, key=rank) if removed else group
-    return found
+    if item.get("action") == "place-passage" and _at_a_shot(item):
+        item = {**item, "at": moments(item["at"]["shot"])["start"]}
+    if item.get("action") not in ("reframe", *PASSAGES) or "shot" not in item:
+        return item
+    if {"start", "end", "pause", "source"} & set(item):
+        raise EngineError("invalid_edit", f"{item['action']} : « shot » va seul, sans start ni end")
+    return {**{key: value for key, value in item.items() if key != "shot"}, **moments(item["shot"])}
 
 
 def board(clip):
@@ -329,21 +326,37 @@ def _asked(args):
     edits += [{"action": "add-effect", "effect": _json(item, "--add")} for item in args.add]
     edits += [{"action": "remove-effect", "effect": item} for item in args.remove]
     cut = {key: value for key, value in (("start", args.start), ("end", args.end)) if value is not None}
-    return edits + [_passage(item) for item in args.reframe] + [_dropped(item) for item in args.drop] + ([{"action": "move-cut", **cut}] if cut else [])
+    return edits + [_passage(item) for item in args.reframe] + [_dropped(item) for item in args.drop] + [
+        _placed(item, move) for items, move in ((args.copy, False), (args.move, True)) for item in items] + ([{"action": "move-cut", **cut}] if cut else [])
 
 
 def _dropped(text):
     """« #5 » ou « #5-#6 » pour des plans, « w12-w20 » pour des mots, « 6.2-9 » en secondes du clip, « pause:w11 » pour un silence."""
     if text.startswith("pause:"):
         return {"action": "remove-passage", "pause": text.removeprefix("pause:")}
+    return {"action": "remove-passage", **_bounds(text, "--drop")}
+
+
+def _placed(text, move):
+    """« #7 at=0 », « w12-w20 at=w3 », « 6.2-9 at=#4 », ou « source:1230.5-1234 at=end » pour un passage hors du clip."""
+    passage, *settings = text.split()
+    given = {name: value for name, value in (_pair(item, "--move" if move else "--copy", "at=0") for item in settings)}
+    at = given.get("at", "")
+    if set(given) != {"at"} or not at:
+        raise EngineError("invalid_edit", "--copy et --move attendent un passage puis sa nouvelle place, comme « #7 at=0 » ou « w12-w20 at=w3 »")
+    found = {"source": [_value(part) for part in passage.removeprefix("source:").split("-")]} if passage.startswith("source:") else _bounds(passage, "--copy")
+    return {"action": "place-passage", **found, **({"move": True} if move else {}),
+            "at": {"word": at} if at.startswith("w") else {"shot": _value(at[1:])} if at.startswith("#") else _value(at)}
+
+
+def _bounds(text, option):
     start, dash, end = text.partition("-")
     if text.startswith("#"):
         numbers = [_value(part.removeprefix("#")) for part in text.split("-")]
-        return {"action": "remove-passage", "shot": numbers if len(numbers) > 1 else numbers[0]}
+        return {"shot": numbers if len(numbers) > 1 else numbers[0]}
     if not dash:
-        raise EngineError("invalid_edit", "--drop attend « #5 », « #5-#6 », « w12-w20 », « 6.2-9 » ou « pause:w11 »")
-    return {"action": "remove-passage", **{name: {"word": value} if value.startswith("w") else _value(value)
-                                          for name, value in (("start", start), ("end", end)) if value}}
+        raise EngineError("invalid_edit", f"{option} attend « #5 », « #5-#6 », « w12-w20 » ou « 6.2-9 »")
+    return {name: {"word": value} if value.startswith("w") else _value(value) for name, value in (("start", start), ("end", end)) if value}
 
 
 def _passage(text):
@@ -426,7 +439,7 @@ def add_parser(subparsers):
     lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
                                                for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
-            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, recadrages, passages retirés, coupe.\n"
+            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, recadrages, passages retirés, copiés ou déplacés, coupe.\n"
             '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
             '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --add \'{"type": "image.color", "look": "warm"}\'\n'
             '  --add \'{"type": "audio.sfx", "sound": "cha_ching", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
@@ -442,6 +455,9 @@ def add_parser(subparsers):
         child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
         child.add_argument("--drop", action="append", default=[], metavar="PASSAGE",
                            help="Retire un passage au milieu du clip : « #5 » ou « #5-#6 » pour des plans de la planche, « w12-w20 », « 6.2-9 » en secondes du clip, ou « pause:w11 » pour resserrer le silence après un mot")
+        child.add_argument("--copy", action="append", default=[], metavar="'PASSAGE at=PLACE'",
+                           help="Copie un passage à un autre moment du clip, il passe alors deux fois : '#7 at=0', 'w12-w20 at=w3', ou 'source:1230.5-1234 at=end' pour un passage hors du clip")
+        child.add_argument("--move", action="append", default=[], metavar="'PASSAGE at=PLACE'", help="Comme --copy, mais le passage quitte sa première place")
         child.add_argument("--reframe", action="append", default=[], metavar="'PASSAGE REGLAGES'",
                            help="Recadre un passage, par le numéro d'un plan, en secondes ou par des mots : '#7 x=0.66', '6-9 move=0.1 zoom=1.3', 'w12-w20 frame=wide', '6-9 frame=auto'")
         child.add_argument("--start", type=float, help="Nouveau début, en secondes de la vidéo source")
