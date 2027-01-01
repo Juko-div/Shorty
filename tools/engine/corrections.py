@@ -5,7 +5,8 @@ from dataclasses import dataclass, fields, replace
 from .capabilities import moments_of, node, place, read, thaw, words_of
 from .errors import EngineError
 from .montage import Montage
-from .reframing import reframe
+from .pieces import without
+from .reframing import reframe, reframe_pieces
 from .settings import Prepared, finite, shown
 
 # Fields of each correction. A star marks those that can be left out.
@@ -30,6 +31,12 @@ ACTIONS = {
                  "top*": "For areas: [left, top, width, height] in pixels of the source.", "bottom*": "For areas, like top."},
                 "Change the framing of one passage. The rest of the clip does not change."),
     "remove-effect": ({"effect": "Name given by show."}, "Remove an effect."),
+    "remove-passage": ({"shot*": "Number of a shot on the board of the clip, or the first and the last one: [5, 6]. In place of start and end.",
+                        "start*": "Seconds of the clip, or {\"word\": \"w12\"}: the first word removed. The start of the clip when absent.",
+                        "end*": "Seconds of the clip, or the last word removed. The end of the clip when absent.",
+                        "pause*": "Id of a word: only tighten the silence that follows it. In place of start and end."},
+                       "Take out a passage in the middle of the clip. Several in a row all count from the clip before them. What comes after moves up, with its captions, sounds and framing. "
+                       "Look at the picture first: a silence can be the best moment of the clip."),
     "move-cut": ({"start*": "Seconds in the source.", "end*": "Seconds in the source."},
                  "Move the start, the end or both. Captions, sounds and framing follow."),
 }
@@ -145,7 +152,7 @@ class _Work:
 
     def _reframe(self, **edit):
         old = self.montage.nodes[0]
-        frame, passage, notes = reframe(self.montage, edit, self.camera)
+        frame, passage, notes = (reframe_pieces if self.montage.pieces else reframe)(self.montage, edit, self.camera)
         self.montage = replace(self.montage, nodes=(frame, *self.montage.nodes[1:]))
         self.touched = [entry for entry in self.touched if entry[1] is not old]
         self.touched.append(("passage", passage))
@@ -157,6 +164,13 @@ class _Work:
             raise EngineError("invalid_edit", "A clip cannot do without its framing", effect=effect)
         self.touched.append(("gone", place(old, self.montage.clock)))
         self._put(old, None)
+
+    def _remove_passage(self, start=None, end=None, pause=None):
+        cut, join, notes = without(self.montage, start, end, pause)
+        self.montage = cut.montage
+        self.lost += cut.lost
+        self.warnings += notes
+        self.touched.append(("join", join))
 
     def _move_cut(self, start=None, end=None):
         montage = self.montage
@@ -197,11 +211,14 @@ class _Work:
         for kind, what in self.touched:
             if kind == "cut":
                 times += [0.0, montage.duration]
+            elif kind == "join":  # Just before and just after, where the picture can jump.
+                near = min(montage.joins, key=lambda time: abs(time - what), default=None)
+                times += [near - 0.15, near + 0.15] if near is not None else [0.0]
             elif kind == "passage":
                 times += [what[0] + (what[1] - what[0]) * part for part in (0.1, 0.5, 0.9)]
             elif kind == "word":
                 word = clock.word(what)
-                times += [(word["start"] + word["end"]) / 2 - montage.start] if word else []
+                times += [(word["start"] + word["end"]) / 2 - clock.start] if word else []
             else:
                 item = place(what, clock) if kind == "effect" else what
                 found = moments_of(item) if item else []

@@ -145,7 +145,7 @@ def _animated(item, montage, busy, file, inverted):
     subject = [(time - montage.start, *seen) for time, *seen in item.subject]
     matrix = "TV.601" if _matrix(montage.source) == "bt601" else "TV.709"
     size, settings = canvas(item.layout), {"fonts": _fonts(), "hidden": item.hidden}
-    grey = caption_styles.write(file, inverted, item, words, size, montage.duration, areas, subject, _card(montage), busy, matrix)
+    grey = caption_styles.write(file, inverted, item, words, size, montage.duration, areas, subject, _card(montage), busy, matrix, montage.joins)
     nodes = [node("image.grey", during=grey)] if grey else []
     nodes.append(node("captions.ass", files=[str(file.resolve())], **settings))
     if inverted.is_file():

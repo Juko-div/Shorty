@@ -29,8 +29,8 @@ Un seul chantier à la fois, dans l'ordre. L'ordre et le périmètre ne changent
 | 21 | [Shorty cadre seul, et l'agent retouche une zone](chantiers/21-un-seul-cadreur.md) | Les mêmes extraits, mieux cadrés qu'aujourd'hui, et cinq consignes de l'utilisateur faites chacune en une commande | À faire |
 | 22 | [Du volume et de la qualité : Shorty voit et monte, l'agent choisit](chantiers/22-montage-sans-bricolage.md) | Dix clips d'une vidéo, validés, sans script à côté | À faire |
 | 23 | [Finir le montage : un seul parcours, un code propre](chantiers/23-finir-le-montage.md) | Les cinq clips du test refaits sans les défauts notés | À faire |
-| 24 | [Garder seulement les sous-titres actuels](chantiers/24-menage-sous-titres.md) | Les 13 styles identiques, plus aucun ancien nom dans l'outil | En cours |
-| 25 | [Un clip en plusieurs morceaux](chantiers/25-clip-en-morceaux.md) | Un passage retiré, ajouté ou déplacé en une commande, et l'utilisateur valide les clips | À faire |
+| 24 | [Garder seulement les sous-titres actuels](chantiers/24-menage-sous-titres.md) | Les 13 styles identiques, plus aucun ancien nom dans l'outil | À faire |
+| 25 | [Un clip en plusieurs morceaux](chantiers/25-clip-en-morceaux.md) | Un passage retiré, ajouté ou déplacé en une commande, et l'utilisateur valide les clips | En cours |
 
 Chantiers 0 à 7 : réarchitecture, terminée le 23 décembre 2026. Chantiers 8 à 11 : ordre donné par l'utilisateur le même jour, après la [critique complète](CRITIQUE_DECEMBRE_2026.md). Le 24 décembre 2026, l'utilisateur a mis les sons de côté et demandé l'étape A du chantier 12 tout de suite. Elle est codée, il reste à l'essayer sur une vraie campagne.
 

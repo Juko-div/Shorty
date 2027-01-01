@@ -5,15 +5,22 @@ wider or narrower, and going back gives exactly the first clip.
 """
 import json
 from dataclasses import dataclass, fields, replace
+from itertools import accumulate
 from typing import NamedTuple, Optional
 
 from .capabilities import freeze, place, read, thaw, words_of
 from .errors import EngineError
 from .graph import SOURCE_AUDIO_FILTER, Graph
-from .settings import WORD, Clock, Flag, Kind, Number, Text, finite
+from .settings import WORD, Clock, Flag, Kind, Number, PiecesClock, Text, finite
 
 _TOLERANCE = 1e-6
 RETIRED = ("captions.written", "captions.drawn")  # Effects of older clips.
+
+
+def _rate(fps):
+    """The exact rate behind a rounded one: 23.98 is 24000/1001. Far in a source, the difference makes several pictures."""
+    exact = round(fps or 0) * 1000 / 1001
+    return exact if fps and abs(exact - fps) < 0.006 else fps
 
 
 class Recut(NamedTuple):
@@ -35,11 +42,12 @@ class Montage:
     language: Optional[str] = None
     known: Optional[tuple] = None    # Start and end, in the source, of what was analysed. A cut stays inside.
     passage: Optional[tuple] = None  # First start and duration, once the cut has moved.
+    pieces: Optional[tuple] = None   # Parts of the source, in the order they play, when the clip is not one block.
 
     def __post_init__(self):
         if not all(finite(value) for value in (self.start, self.duration)) or self.duration <= 0:
             raise EngineError("invalid_cut", "Invalid montage bounds: expected a start and a positive duration in seconds")
-        for name in ("nodes", "words", "known", "passage"):
+        for name in ("nodes", "words", "known", "passage", "pieces"):
             object.__setattr__(self, name, freeze(getattr(self, name)))
         for word in self.words:
             try:
@@ -48,14 +56,30 @@ class Montage:
                 raise EngineError("invalid_montage", f"words: {error}") from None
         if len({word["id"] for word in self.words}) < len(self.words):
             raise EngineError("invalid_montage", "words: an id is used twice")
+        if self.pieces is not None:
+            self._check_pieces()
         self._placed()  # Refuse now a time that names an unknown word.
 
     @property
     def end(self):
-        return round(self.start + self.duration, 6)
+        """Where the clip stops in the source."""
+        return self.pieces[-1][1] if self.pieces else round(self.start + self.duration, 6)
+
+    def _check_pieces(self):
+        pieces = self.pieces
+        if not isinstance(pieces, tuple) or not pieces or any(
+                not isinstance(piece, tuple) or len(piece) != 2 or not all(map(finite, piece)) or not 0 <= piece[0] < piece[1] for piece in pieces):
+            raise EngineError("invalid_cut", "pieces: expected a list of [start, end], in seconds of the source")
+        if abs(self.duration - sum(end - start for start, end in pieces)) > 0.001:
+            raise EngineError("invalid_cut", "pieces: their lengths do not add up to the duration of the clip")
+        fixed = [item.type for item in self.nodes if item.type in ("audio.replace", "captions.ass", "captions.difference")]
+        if self.passage and fixed:  # Made for one cut, in one block.
+            raise EngineError("invalid_cut", f"{', '.join(fixed)} comes from a file made for the whole clip: it cannot be cut in pieces")
 
     @property
     def clock(self):
+        if self.pieces and self.passage:
+            return PiecesClock(self.pieces, self.words, self.passage[0])
         return Clock(self.start, self.duration, self.words, self.passage)
 
     def _placed(self):
@@ -64,29 +88,86 @@ class Montage:
 
     def placed(self):
         """Same clip, with every time written in seconds of the clip."""
+        if self.pieces and self.passage:
+            clock = self.clock
+            return replace(self, start=0.0, nodes=self._placed(), words=tuple(clock.words), passage=None)
         return replace(self, nodes=self._placed(), passage=None)
 
+    @property
+    def joins(self):
+        """Moments of the clip where a piece gives way to the next one."""
+        lengths = accumulate(end - start for start, end in self.pieces or ())
+        return tuple(round(length, 6) for length in lengths)[:-1]
+
+    def source_time(self, time):
+        """Where a moment of the clip is in the source."""
+        for start, end in self.pieces or ():
+            if time < end - start:
+                return start + time
+            time -= end - start
+        return self.pieces[-1][1] + time if self.pieces else self.start + time
+
+    def parts_of(self, start, end):
+        """What a moment of the clip takes in each piece: where it begins in the clip, then its limits in the source."""
+        found, length = [], 0.0
+        for left, right in self.pieces or ((self.start, self.end),):
+            first, last = max(start, length), min(end, length + right - left)
+            if last - first > _TOLERANCE:
+                found.append((first, left + first - length, left + last - length))
+            length += right - left
+        return found
+
+    def in_pieces(self, pieces):
+        """Same decisions, on other parts of the source. They play in the order given, and one can come back."""
+        pieces = [(float(start), float(end)) for start, end in pieces]
+        if rate := _rate(self.fps):  # Whole pictures, so that the sound never slides away from them.
+            pieces = [(start if start in (self.start, self.known and self.known[0]) else round(start * rate) / rate, end) for start, end in pieces]
+            pieces = [(start, start + max(1, round((end - start) * rate)) / rate) for start, end in pieces[:-1]] + pieces[-1:]
+        pieces = tuple((round(start, 6), round(end, 6)) for start, end in pieces)
+        if self.known and any(start < self.known[0] - 0.05 or end > self.known[1] + 0.05 for start, end in pieces):
+            raise EngineError("not_analysed", f"The source was analysed from {self.known[0]:.3f} to {self.known[1]:.3f} s", allowed=list(self.known))
+        passage = self.passage or (self.start, self.duration)
+        if len(pieces) == 1:
+            start, duration = pieces[0][0], round(pieces[0][1] - pieces[0][0], 6)
+            cut = replace(self, start=start, duration=duration, pieces=None, passage=None if passage == (start, duration) else passage)
+        else:
+            cut = replace(self, start=pieces[0][0], duration=round(sum(end - start for start, end in pieces), 6), pieces=pieces, passage=passage)
+        return Recut(cut, self._lost(cut))
+
+    def _lost(self, cut):
+        """What followed a word that the other cut leaves out."""
+        before, after, lost = self.clock, cut.clock, []
+        for item in self.nodes:
+            for word in dict.fromkeys(words_of(item)):
+                if (found := before.word(word)) and not after.word(word):
+                    lost.append(freeze({"effect": item.type, "word": word, "text": found["text"]}))
+        return tuple(lost)
+
     def recut(self, start, duration):
-        """Move the cut. What follows a word stays on it, what follows an end of the clip stays there."""
+        """Move the cut. What follows a word stays on it, what follows an end of the clip stays there.
+
+        With pieces, the first one starts at `start` and the last one stops `duration` later in the source."""
         if not finite(start) or not finite(duration) or start < 0 or duration <= 0:
             raise EngineError("invalid_cut", "Expected a start and a positive duration in seconds")
         if self.known and (start < self.known[0] - _TOLERANCE or start + duration > self.known[1] + _TOLERANCE):
             raise EngineError(
                 "not_analysed", f"The source was analysed from {self.known[0]:.3f} to {self.known[1]:.3f} s, "
                 f"the cut goes from {start:.3f} to {start + duration:.3f} s", allowed=list(self.known))
+        if self.pieces:
+            pieces = [list(piece) for piece in self.pieces]
+            pieces[0][0], pieces[-1][1] = start, round(start + duration, 6)
+            if any(left >= right for left, right in pieces):
+                raise EngineError("invalid_cut", "The cut would remove a whole piece. Use remove-passage")
+            return self.in_pieces(pieces)
         passage = self.passage or (self.start, self.duration)
         cut = replace(self, start=start, duration=duration, passage=None if passage == (start, duration) else passage)
-        before, after, lost = self.clock, cut.clock, []
-        for item in self.nodes:
-            for word in dict.fromkeys(words_of(item)):
-                if before.word(word) and not after.word(word):
-                    lost.append(freeze({"effect": item.type, "word": word, "text": before.known[word]["text"]}))
-        return Recut(cut, tuple(lost))
+        return Recut(cut, self._lost(cut))
 
     def graph(self):
         """Write the FFmpeg graph. No file is opened and nothing is analysed."""
-        graph = Graph(self.source, self.duration)
-        graph.sound(f"[0:a]{SOURCE_AUDIO_FILTER}", "a_clean")
+        graph = Graph(self.source, self.duration, self.pieces or ())
+        if not self.pieces:
+            graph.sound(f"[0:a]{SOURCE_AUDIO_FILTER}", "a_clean")
         for item in self._placed():
             item.compile(graph)
         return graph
@@ -148,6 +229,7 @@ FIELDS = {
     "language": Text("Language of the words, such as en or fr."),
     "known": _Pair("Start and end, in seconds of the source, of what was analysed. A cut cannot leave it. Null when nothing was."),
     "passage": _Pair("Written when the cut moves. Leave null."),
+    "pieces": _List("[start, end] parts of the source, in the order they play, when the clip is not one block. Written by « remove-passage ». Leave null."),
 }
 MANDATORY = ("source", "start", "duration", "nodes")
 

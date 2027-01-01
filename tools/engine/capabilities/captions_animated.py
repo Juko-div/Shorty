@@ -16,6 +16,16 @@ class Colour(Text):
         return value
 
 
+class Seen(Prepared):
+    """What was seen at some moments of the source."""
+
+    def place(self, value, clock):
+        if not clock.parts:
+            return value
+        timed = [(clock.passage(source), seen) for source, *seen in value]
+        return tuple((part.slide(time), *seen) for part in clock.parts for time, seen in timed if part.left <= time < part.right)
+
+
 @capability("captions.animated")
 class AnimatedCaptions:
     """Animated captions, a few words at a time. They come from the words of the montage and follow the cut."""
@@ -31,7 +41,7 @@ class AnimatedCaptions:
     strong: Several(WordId(), help="Words that stand out. By default the style decides.") = ()
     masked: Flag("Hide swear words behind stars.") = False
     hidden: HIDDEN = ()
-    subject: Prepared("Where the person stands, in seconds of the source.") = ()
+    subject: Seen("Where the person stands, in seconds of the source.") = ()
     framed: Prepared("The framing seen when `subject` was measured.") = None
 
     def arrange(self, clock):  # A cut that removes every strong word keeps the captions.

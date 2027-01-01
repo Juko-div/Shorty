@@ -296,12 +296,13 @@ def _steady(heights, groups, subject):
     return min(heights, key=lambda height: (covering(height) > 0.04 * len(groups) and covering(height), heights.index(height)))
 
 
-def write(file, inverted, effect, words, size, duration, areas=(), subject=(), frame=None, busy=(), matrix="TV.709"):
+def write(file, inverted, effect, words, size, duration, areas=(), subject=(), frame=None, busy=(), matrix="TV.709", joins=()):
     """Write the subtitle file of an animated style, and the `inverted` one for letters that invert the picture.
 
     `areas` are the windows of the clip: the text follows them. `subject` is what the picture shows, as
     (seconds of the clip, face, bands, light, edges): the text stays off it. `frame` is the place of the picture in the clip,
     `busy` what the title and the logo take, as (start, end, box), and `matrix` how the video writes its colours: without it, they come out wrong.
+    `joins` are the moments when one piece of the source gives way to another: no text stays over them.
     Return the moments when the picture is grey.
     """
     style = import_module(f"{__name__}.{effect.style}")
@@ -320,7 +321,7 @@ def write(file, inverted, effect, words, size, duration, areas=(), subject=(), f
     last, text, under, grey = None, [], [], []
     groups = planned(style, words, rules, duration, areas) if hasattr(style, "plan") else (
         Group(*group) for group in grouped(words, rules, duration, areas))
-    groups = list(groups)
+    groups = [replace(group, end=min([group.end, *(join for join in joins if join > group.start)])) for group in groups]
     steady = None if effect.position or not hasattr(style, "STEADY") else _steady(style.STEADY, groups, subject)
     for number, group in enumerate(groups):
         area = _area(areas, group.start)

@@ -18,7 +18,7 @@ def draw(montage, pictures, moments):
     size = get_video_metadata(montage.source)
     frame = montage.placed().nodes[0]
     for path, time in zip(pictures, moments):
-        source = _picture(montage.source, montage.start + time, size)
+        source = _picture(montage.source, montage.source_time(time), size)
         clip = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
         view = _marked(source, shown(frame, time), size)
         clip = cv2.resize(clip, (round(clip.shape[1] * view.shape[0] / clip.shape[0]), view.shape[0]), interpolation=cv2.INTER_AREA)
@@ -35,13 +35,13 @@ def board(montage, path):
     One small picture replaces a video for whoever checks the framing.
     """
     size, frame = get_video_metadata(montage.source), montage.placed().nodes[0]
-    parts, shots = _spans(frame, montage.duration), spans(montage)
+    parts, shots = _spans(frame, montage.duration, joins=montage.joins), spans(montage)
     tall = round(THUMB * size["height"] / size["width"])
     rows = -(-len(parts) // COLUMNS)
     sheet = np.zeros((rows * (tall + 22), COLUMNS * THUMB, 3), np.uint8)
     moments = [(start + end) / 2 for start, end in parts]
     with ThreadPoolExecutor(3) as pool:
-        pictures = list(pool.map(lambda moment: _picture(montage.source, montage.start + moment, size), moments))
+        pictures = list(pool.map(lambda moment: _picture(montage.source, montage.source_time(moment), size), moments))
     for rank, ((start, end), moment, picture) in enumerate(zip(parts, moments, pictures)):
         view = _marked(picture, shown(frame, moment), size, names=False)
         left, top = rank % COLUMNS * THUMB, rank // COLUMNS * (tall + 22)
@@ -54,12 +54,12 @@ def board(montage, path):
 
 def spans(montage):
     """First and last moments of each shot, in the order of their numbers."""
-    return _spans(montage.placed().nodes[0], montage.duration, None)
+    return _spans(montage.placed().nodes[0], montage.duration, None, montage.joins)
 
 
-def _spans(frame, duration, longest=LONG):
+def _spans(frame, duration, longest=LONG, joins=()):
     """The shots of the clip, the long ones in several parts."""
-    limits = [0.0, *sorted({edge for shot in getattr(frame, "shots", ()) for edge in (shot["start"], shot["end"]) if 0.05 < edge < duration - 0.05}),
+    limits = [0.0, *sorted({edge for edge in (*joins, *(shot[side] for shot in getattr(frame, "shots", ()) for side in ("start", "end"))) if 0.05 < edge < duration - 0.05}),
               duration]
     found = []
     for start, end in zip(limits, limits[1:]):

@@ -49,7 +49,7 @@ def preview(montage: Montage, folder: Path, moments=(), excerpt=None) -> list[Pa
         montage, files = prepare(montage, folder, uuid4().hex)
         graph = montage.graph()
         picture, sound, filters = graph.video, graph.audio, [graph.text]
-        before = ["-ss", f"{montage.start:.3f}", "-t", f"{montage.duration:.3f}", *graph.inputs]
+        before = [*graph.before(montage.start, montage.duration), *graph.inputs]
         if excerpt:
             output = folder / "excerpt.mp4"
             filters.append(f"{picture}scale=540:-2,format=yuv420p[small]")
@@ -79,7 +79,7 @@ def _encode(montage, target):
     graph.picture(f"{graph.video}format=yuv420p", "v")
     encoder = get_optimal_encoder(montage.encoder)
     print(f"[Shorty] ⚡ Encodeur : {encoder[0]}")
-    encode(["-y", "-ss", f"{montage.start:.3f}", "-t", duration, *graph.inputs,
+    encode(["-y", *graph.before(montage.start, montage.duration), *graph.inputs,
             *(["-filter_complex_threads", "2"] if montage.planned else []), "-filter_complex", graph.text,
             "-map", graph.video, "-map", graph.audio, "-t", duration],
            encoder,

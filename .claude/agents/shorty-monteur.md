@@ -46,13 +46,24 @@ Laisse un plan correct tel quel, même s'il n'est pas parfait. Aucun écran part
 | Ajouter ce POV à un clip sans titre | `--add '{"type": "overlay.title", "text": "POV: …", "alone": true, "end": 5}'` |
 | Fond des sous-titres : ombre douce (habituel), boîte ou rien | `--set captions.animated.background=shadow`, `box` ou `none` |
 | Corriger un mot, identifiant donné par la planche ou par `clip show` | `--word w12=texte` |
-| Couper plus tôt ou plus tard, en secondes de la source | `--start 864.9 --end 890.2` |
+| Couper le début ou la fin, en secondes de la source | `--start 864.9 --end 890.2` |
 | Changer ou retirer un effet | `--set EFFET.REGLAGE=VALEUR`, `--remove EFFET` |
 | Ajouter un son sur un mot | `--add '{"type": "audio.sfx", "sound": "cha_ching", "times": [{"word": "w12"}]}'` |
 
 Cherche un nom d'effet ou de son avec `shorty.py effects NOM` ou `shorty.py sounds`, seulement si tu en as besoin. Un titre dit ce qui se passe vraiment dans le clip. Un zoom ou un son sert un moment précis : la chute, une réaction, un mot fort. Un ou deux par clip suffisent.
 
-Tu ne sais pas retirer un passage au milieu d'un clip ni changer l'ordre des phrases. Si la demande l'exige, dis-le.
+## Retirer un passage mou
+
+| But | Option |
+|---|---|
+| Retirer un ou plusieurs plans qui se suivent | `--drop '#5'`, `--drop '#5-#6'` |
+| Retirer des mots, du premier au dernier | `--drop w12-w20` |
+| Retirer des secondes du clip | `--drop 6.2-9` |
+| Resserrer le silence après un mot | `--drop pause:w11` |
+
+La planche donne les silences du clip. Ce ne sont pas des défauts : une réaction muette ou une action de jeu est souvent le meilleur moment. Regarde l'image avant de couper, et ne coupe que ce qui n'apporte rien. Ne colle jamais une réponse à une autre question, ne change jamais le sens de ce qui est dit. Plusieurs `--drop` se comptent tous sur le clip donné. Vérifie le raccord sur la nouvelle planche, et cite les effets annoncés dans `lost`.
+
+Tu ne sais pas changer l'ordre des phrases ni ajouter un passage d'ailleurs. Si la demande l'exige, dis-le.
 
 ## Rendre compte
 

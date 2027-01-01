@@ -79,6 +79,23 @@ class RecutOnRealClips(unittest.TestCase):
                         for real, wanted in zip(found[key], times):
                             self.assertAlmostEqual(real, wanted, delta=1 / FPS + 0.002, msg=f"{key} {found}")
             self.assertEqual([item["text"] for item in first.recut(3.6, 3.0).lost], ["shit"])
+            self._pieces(made[0], folder)
+
+    def _pieces(self, clip, folder):
+        """Without the middle, then opening on a passage that comes back: everything is where its word is heard."""
+        for pieces, expected in (
+                (((2.0, 3.6), (4.2, 7.5)), {"shot": [2.4], "captions": [1.0, 1.9, 3.4], "sounds": [0.92, 1.9]}),
+                (((4.2, 5.5), (1.0, 7.5)), {"shot": [0.8, 5.3], "captions": [0.3, 3.3, 4.8, 6.3], "sounds": [0.3, 3.22, 4.8]})):
+            with self.subTest(pieces=pieces):
+                cut = clip.in_pieces(pieces).montage
+                render(cut, folder / "pieces.mp4", folder)
+                with av.open(str(folder / "pieces.mp4")) as made:
+                    self.assertAlmostEqual(made.streams.video[0].frames / FPS, cut.duration, delta=1.1 / FPS)
+                found = measure(folder / "pieces.mp4")
+                self.assertEqual({key: len(times) for key, times in found.items()}, {key: len(times) for key, times in expected.items()}, found)
+                for key, times in expected.items():
+                    for real, wanted in zip(found[key], times):
+                        self.assertAlmostEqual(real, wanted, delta=1 / FPS + 0.012, msg=f"{key} {found}")
 
 
 if __name__ == "__main__":

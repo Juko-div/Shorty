@@ -1,4 +1,6 @@
 """Change the framing of one passage. The rest of the clip stays exactly as it is."""
+from dataclasses import replace
+
 from .capabilities import node, thaw
 from .capabilities.frame_shots import NEEDS
 from .crops import position_at
@@ -29,7 +31,7 @@ def reframe(montage, edit, camera):
     if old.type == "frame.square":
         raise _wrong("the framing of a square clip cannot be changed by passage")
 
-    start, end = (_seconds(montage, edit.get(name), edge) for name, edge in (("start", 0.0), ("end", montage.duration)))
+    start, end = (seconds_of(montage, edit.get(name), edge) for name, edge in (("start", 0.0), ("end", montage.duration)))
     if not -1e-6 <= start < end <= montage.duration + 0.01:
         raise EngineError("invalid_cut", f"reframe: the passage goes from {start:.2f} to {end:.2f} s, the clip lasts {montage.duration:.2f} s",
                           allowed=[0, montage.duration])
@@ -69,24 +71,46 @@ def reframe(montage, edit, camera):
     return frame, (round(max(0.0, first), 3), round(last, 3)), moved
 
 
+def reframe_pieces(montage, edit, camera):
+    """The same, on a clip made of several pieces: each piece is a cut of its own, which shares the framing of the source."""
+    start, end = (seconds_of(montage, edit.get(name), edge) for name, edge in (("start", 0.0), ("end", montage.duration)))
+    if not -1e-6 <= start < end <= montage.duration + 0.01:
+        raise EngineError("invalid_cut", f"reframe: the passage goes from {start:.2f} to {end:.2f} s, the clip lasts {montage.duration:.2f} s",
+                          allowed=[0, montage.duration])
+    seen, length = [], 0.0
+    for left, right in montage.pieces:
+        first, last = max(0.0, start - length), min(right - left, end - length)
+        if last - first >= SHORTEST:
+            alone = replace(montage, start=left, duration=round(right - left, 6), pieces=None)
+            frame, passage, _ = reframe(alone, {**edit, "start": first, "end": last}, camera)
+            montage = replace(montage, nodes=(frame, *montage.nodes[1:]))
+            seen.append((length + passage[0], length + passage[1]))
+        length += right - left
+    if not seen:
+        raise _wrong(f"a passage lasts at least {SHORTEST} s")
+    found = round(seen[0][0], 3), round(seen[-1][1], 3)
+    moved = abs(found[0] - start) > 0.02 or abs(found[1] - min(end, montage.duration)) > 0.02
+    return montage.nodes[0], found, [f"reframe: the passage goes from {found[0]:.2f} to {found[1]:.2f} s, on the changes of shot"] if moved else []
+
+
 def _wrong(text):
     return EngineError("invalid_edit", f"reframe: {text}")
 
 
-def _seconds(montage, value, edge):
+def seconds_of(montage, value, edge):
     """A moment of the clip, given in seconds or by a word."""
     if value is None:
         return edge
     if isinstance(value, dict) and "word" in value and "edge" not in value:
         value = {**value, "edge": "end" if edge else "start"}
     if isinstance(value, dict) and value.get("word") not in {word["id"] for word in montage.words}:
-        raise EngineError("unknown_word", "reframe: no word has this id. « show » lists them", word=value.get("word"))
+        raise EngineError("unknown_word", "No word has this id. « show » lists them", word=value.get("word"))
     try:
         found = montage.clock.instant(Instant().read(value))
     except ValueError as error:
         raise _wrong(str(error)) from None
     if found is GONE:
-        raise EngineError("unknown_word", "reframe: this word is outside the cut", word=value["word"])
+        raise EngineError("unknown_word", "This word is not in the clip", word=value["word"])
     return found
 
 

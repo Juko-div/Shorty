@@ -1,6 +1,6 @@
 # Chantier 25 · Un clip en plusieurs morceaux
 
-Validée par l'utilisateur le : à remplir avant de commencer.
+Validée par l'utilisateur le : 1 janvier 2027, dans la conversation (« Il ne suffit pas que ça marche. Il faut que ça marche en cohérence avec l'outil […] Tu peux commencer. »).
 
 Demandé par l'utilisateur, point 7 de [À régler](../A_REGLER.md).
 
@@ -28,6 +28,7 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 **Étape 2 : ajouter et déplacer**
 
 - Ajouter un passage de la même vidéo source, et changer l'ordre des morceaux.
+- Un même passage peut passer deux fois : ouvrir sur un moment clé, revenir au début normal, puis retrouver ce moment.
 - Le curateur peut donner plusieurs morceaux pour un clip dans son plan. `campaign run` les monte directement.
 
 **Pour les deux étapes**
@@ -54,7 +55,7 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 ## Risques
 
 - **Saut d'image** au raccord quand la personne a bougé. À juger à l'œil, c'est courant en clipping.
-- **Point technique à trancher en premier** : coller les morceaux dans une vidéo intermédiaire, comme le fait déjà `tools/silence_cutter.py`, ou les lire directement au rendu. La première voie est plus simple, mais encode l'image deux fois. Un essai sur un clip décidera, avant d'écrire le reste.
+- **Point technique à trancher en premier** : coller les morceaux dans une vidéo intermédiaire, comme le fait déjà `tools/silence_cutter.py`, ou les lire directement au rendu. Tranché : ils sont lus directement dans la source, pour n'encoder qu'une fois. Le montage garde la liste des morceaux, et chaque décision y retrouve sa place.
 
 ## Preuve attendue
 
@@ -69,4 +70,10 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 
 ## Résultats
 
-À remplir.
+Étape 1, le 1er janvier 2027, en attente de l'avis de l'utilisateur :
+
+- Blind Dating (`source_01_001`) : 1,5 s retirée avec `--drop '#5-#6'`, de 45,4 à 43,9 s.
+- GTA (lot Caylus 3, clip 5, rendu à nouveau avec le style `duo`) : 5,5 s retirées avec `--drop 26.1-31.6`, de 42,3 à 36,8 s.
+- `tests/test_pieces.py` vérifie les mots, les effets, les cadres et les refus. `tests/test_recut_render.py` mesure sur de vraies vidéos un passage retiré et un passage entendu deux fois.
+- Au raccord, mesuré sur ces deux clips : pas de clic, aucun sous-titre à cheval, son et image calés à moins d'une image.
+- Refusé sur un clip en morceaux : un son remplacé et des sous-titres faits pour le clip entier.

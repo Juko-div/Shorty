@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping
 from math import isfinite
 from numbers import Real
+from typing import NamedTuple
 
 from .errors import EngineError
 
@@ -40,6 +41,11 @@ class Kind:
     def place(self, value, clock):
         """Return the value in seconds of the clip, or GONE."""
         return value
+
+    def copies(self, value, clock):
+        """Every place that an item of a list takes in a clip made of several pieces: none, one, or more when a passage is heard twice."""
+        placed = self.place(value, clock)
+        return () if placed is GONE else (placed,)
 
     def words(self, value):
         """Identifiers of the words that the value follows."""
@@ -156,7 +162,10 @@ class Several(Kind):
         return tuple(self.kind.read(item) for item in value)
 
     def place(self, value, clock):
-        kept = tuple(item for item in (self.kind.place(item, clock) for item in value) if item is not GONE)
+        if clock.parts and self.count is None:
+            kept = tuple(found for item in value for found in self.kind.copies(item, clock))
+        else:
+            kept = tuple(item for item in (self.kind.place(item, clock) for item in value) if item is not GONE)
         return GONE if value and not kept else kept
 
     def words(self, value):
@@ -224,6 +233,9 @@ class WordId(Text):
     def place(self, value, clock):
         return value if clock.word(value) else GONE
 
+    def copies(self, value, clock):
+        return clock.heard(value)
+
     def words(self, value):
         return (value,)
 
@@ -247,6 +259,11 @@ class Instant(Kind):
 
     def place(self, value, clock):
         return clock.instant(value)
+
+    def copies(self, value, clock):
+        if not isinstance(value, Mapping) or "word" not in value:
+            return super().copies(value, clock)
+        return tuple(clock.instant({**value, "word": name}) for name in clock.heard(value["word"]))
 
     def moments(self, value):
         return (value,)
@@ -272,6 +289,11 @@ class Span(Kind):
         end = min(end, clock.duration)
         return (start, end) if start < end else GONE
 
+    def copies(self, value, clock):
+        starts, ends = (Instant().copies(item, clock) for item in value)
+        found = ((start, min((end for end in ends if end > start), default=start)) for start in starts)
+        return tuple((start, min(end, clock.duration)) for start, end in found if start < min(end, clock.duration))
+
     def moments(self, value):
         return ((value[0] + value[1]) / 2,)
 
@@ -296,8 +318,19 @@ class PassageSpan(Several):
     def __init__(self, help=""):
         super().__init__(PassageTime(), 2, help)
 
+    def copies(self, value, clock):
+        return tuple((part.slide(start), part.slide(end)) for part, start, end in clock.within(*value))
+
     def describe(self):
         return {**Kind.describe(self), "type": "passage_span"}
+
+
+class Filmed(Fields):
+    """Something seen in the source from its « start » to its « end »."""
+
+    def copies(self, value, clock):
+        return tuple({**self.place(value, part), "start": part.slide(start), "end": part.slide(end)}
+                     for part, start, end in clock.within(value["start"], value["end"]))
 
 
 class Moving(Kind):
@@ -315,7 +348,27 @@ class Moving(Kind):
     def place(self, value, clock):
         if not isinstance(value, tuple):
             return value
+        if clock.parts:  # Each piece holds its own positions, up to the next one.
+            return tuple((part.slide(start), part.slide(end), *_between(shot, start, end))
+                         for part in clock.parts for shot, start, end in _held(value, part))
         return tuple((clock.slide(shot[0]), clock.slide(shot[1]), *shot[2:]) for shot in value)
+
+
+def _held(shots, part):
+    """Shots during a piece. The first one holds before it starts, and the last one after its end."""
+    last = len(shots) - 1
+    for index, shot in enumerate(shots):
+        start = part.left if index == 0 else max(part.left, shots[index - 1][1])
+        end = part.right if index == last else min(part.right, shot[1])
+        if start < end:
+            yield shot, start, end
+
+
+def _between(shot, start, end):
+    """Position of a shot, or those where its move stands when a piece begins and stops."""
+    if len(shot) == 3 or shot[1] - shot[0] <= 1e-3:
+        return (shot[2],)
+    return tuple(shot[2] + (shot[3] - shot[2]) * min(1.0, max(0.0, (time - shot[0]) / (shot[1] - shot[0]))) for time in (start, end))
 
 
 WORD = Fields(
@@ -337,6 +390,7 @@ def kind_of(annotation):
 
 class Clock:
     """Turns the times of a montage into seconds of its clip."""
+    parts = ()  # Filled when the clip is made of several pieces.
 
     def __init__(self, start, duration, words=(), passage=None):
         self.start, self.duration = start, duration
@@ -363,3 +417,58 @@ class Clock:
             return max(0.0, (self.duration if value["from"] == "end" else 0.0) + offset)
         word = self.word(value["word"])
         return max(0.0, round(word[value.get("edge", "start")] - self.start + offset, 6)) if word else GONE
+
+
+class Part(NamedTuple):
+    """One piece of a clip: what it takes, in seconds from the start of the passage, and how far it moves."""
+    left: float
+    right: float
+    shift: float
+    parts = ()
+
+    def slide(self, seconds):
+        return round(seconds + self.shift, 6)
+
+
+class PiecesClock(Clock):
+    """The clock of a clip made of several pieces of the source, in the order they play. A piece can play twice."""
+
+    def __init__(self, pieces, words, origin):
+        super().__init__(0.0, round(sum(end - start for start, end in pieces), 6))
+        self.origin = origin
+        self.moved, self.parts, self.words, self._all = True, [], [], {word["id"] for word in words}
+        self._names, length = {}, 0.0
+        for rank, (start, end) in enumerate(pieces):
+            self.parts.append(Part(start - origin, end - origin, round(length - start + origin, 9)))
+            for word in words:
+                if start <= (word["start"] + word["end"]) / 2 < end:
+                    self._hear(word, rank, max(start, word["start"]) - start + length, min(end, word["end"]) - start + length)
+            length += end - start
+        self.known = {word["id"]: word for word in self.words}
+
+    def _hear(self, word, rank, start, end):
+        names = self._names.setdefault(word["id"], [])
+        names.append(word["id"] if not names else f"{word['id']}~{len(names) + 1}")
+        # Two pieces are two sentences: a caption never joins them.
+        self.words.append({**word, "id": names[-1], "start": round(start, 6), "end": round(end, 6),
+                           "segment": rank * 1_000_000 + word.get("segment", 0)})
+
+    def passage(self, source):
+        """Seconds of the source, counted from the start of the passage."""
+        return source - self.origin
+
+    def heard(self, name):
+        """The word each time it is heard in the clip."""
+        if name not in self._all and name not in self.known:
+            raise EngineError("unknown_word", f"Unknown word: {name}", word=name)
+        return tuple(self._names.get(name, (name,) if name in self.known else ()))
+
+    def word(self, name):
+        names = self.heard(name)
+        return self.known[names[0]] if names else None
+
+    def within(self, start, end):
+        """What each piece takes of a moment of the passage."""
+        for part in self.parts:
+            if max(start, part.left) < min(end, part.right):
+                yield part, max(start, part.left), min(end, part.right)

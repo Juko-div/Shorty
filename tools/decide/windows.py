@@ -84,12 +84,20 @@ def complete(montage):
     for item, placed in _with_places(montage):
         if item.type == "frame.window" and not item.positions:
             spans = placed.during if placed and placed.during else ((0.0, montage.duration),)
-            start, end = (montage.start + value for value in (min(span[0] for span in spans), max(span[1] for span in spans)))
+            start, end = _in_source(montage, min(span[0] for span in spans), max(span[1] for span in spans))
             start = max(0.0, start - max(0.0, LONG_ENOUGH - (end - start)) / 2)
             end = min(meta.get("duration") or end, max(end, start + LONG_ENOUGH))
             item = replace(item, **_frozen(item.shape, montage.source, start, end, meta["width"], meta["height"], start - origin))
         nodes.append(item)
     return replace(montage, nodes=tuple(nodes))
+
+
+def _in_source(montage, start, end):
+    """First and last seconds of the source seen during a moment of the clip."""
+    if not montage.pieces:
+        return montage.start + start, montage.start + end
+    seen = [(left, right) for _, left, right in montage.parts_of(start, end)]
+    return min(left for left, _ in seen), max(right for _, right in seen)
 
 
 def _frozen(shape, *where):

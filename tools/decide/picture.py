@@ -51,7 +51,7 @@ def complete(montage):
         faces = [found[0] for found in people(pictures[:max(1, math.ceil(until / step))], whole=False)]
         changes[id(titles[0])] = replace(titles[0], top=clear_of(faces, title_height(titles[0]), ALONE_TOPS if titles[0].alone else TITLE_TOPS))
     if captions:
-        seen = tuple((round(montage.start + index * step, 3), *found, brightness(picture), edges(picture))
+        seen = tuple((round(montage.source_time(index * step), 3), *found, brightness(picture), edges(picture))
                      for index, (found, picture) in enumerate(zip(people(pictures, whole=any(_whole(item) for item in captions)), pictures)))
         for item in captions:
             changes[id(item)] = replace(item, subject=seen, framed=key)
@@ -97,6 +97,10 @@ def _known(item, montage, key):
     if item.framed != key or not item.subject or _whole(item) and not any(seen[2] for seen in item.subject):
         return False
     times = [seen[0] for seen in item.subject]
+    if montage.pieces:  # Something must have been seen near both ends of each piece.
+        gaps = sorted(after - before for before, after in zip(times, times[1:]) if after > before) or [1 / RATE]
+        near = max(1 / RATE, gaps[len(gaps) // 2]) + 0.1
+        return all(any(abs(time - edge) <= near for time in times) for piece in montage.pieces for edge in piece)
     step = max(1 / RATE, (times[-1] - times[0]) / max(1, len(times) - 1)) + 0.1
     return times[0] <= montage.start + step and times[-1] >= montage.end - step
 
@@ -116,7 +120,7 @@ def _pictures(montage):
         # The first picture of each step, and not the one in the middle.
         text = f"{graph.picture_text};{graph.video}fps={rate:.4f}:round=up,scale={WIDTH}:{height}:flags=area,format=rgb24[look]"
         done = subprocess.run(
-            [get_ffmpeg_exe(), "-v", "error", "-nostdin", "-ss", f"{montage.start:.3f}", "-t", f"{montage.duration:.3f}", *graph.inputs,
+            [get_ffmpeg_exe(), "-v", "error", "-nostdin", *graph.before(montage.start, montage.duration), *graph.inputs,
              "-filter_complex_threads", "2", "-filter_complex", text, "-map", "[look]", "-t", f"{montage.duration:.3f}", "-f", "rawvideo", "-"],  # The black behind a card never ends.
             capture_output=True, timeout=300)
     if done.returncode:
