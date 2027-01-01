@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from tools.clip_files import prepare
 from tools.commands.clip import _asked, _numbered
-from tools.decide import widen as widening
+from tools.decide import picture, widen as widening
 from tools.engine.capabilities import node
 from tools.engine.corrections import correct
 from tools.engine.errors import EngineError
@@ -242,6 +242,14 @@ class Pieces(unittest.TestCase):
         self.assertEqual([(edit["action"], edit["start"]) for edit in edits], [("reframe", 3.0), ("remove-passage", 0.0)])
         with self.assertRaises(EngineError):
             _numbered(montage(), [{"action": "move-cut", "start": 11}, {"action": "remove-passage", "shot": 2}])
+
+    def test_a_passage_put_back_is_looked_at_again(self):
+        seen = [[10 + index / 2, None, [0.1], None, None] for index in range(21)]
+        for times, known in ((seen, True), (seen[:4] + seen[-3:], False)):
+            clip = replace(montage(node("captions.animated", style="duo")), passage=(10.5, 9.0))
+            item = Namespace(framed="key", subject=times)
+            with self.subTest(known=known), patch.object(picture, "_whole", return_value=False):
+                self.assertEqual(picture._known(item, clip, "key"), known)
 
     def test_refused_places(self):
         for edit in ({"start": 1, "end": 2, "at": 11}, {"at": 0}, {"start": 1, "end": 1.02, "at": 0}, {"source": [5, 4], "at": 0},
