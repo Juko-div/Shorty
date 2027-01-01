@@ -75,3 +75,4 @@ Seulement ceux de l'ancien dessin et des scènes écrites à la main. Ceux qui u
 - Relecture par un agent sans contexte : profil refusé trop tard et quatre textes dépassés, corrigés.
 - Format `card` : la lecture d'image qui place les sous-titres ne finissait jamais, et le rendu échouait après cinq minutes. Le défaut existait avant pour les styles actuels, et l'ancien `simple` l'évitait. Corrigé, avec un test.
 - Images de référence : planches ancien et nouveau dans `output/references_chantier_24/`, acceptées par l'utilisateur le 1er janvier 2027 et remplacées.
+- Mis sur `main` le 1er janvier 2027. `scripts/check.py full` a été arrêté en cours de route à la demande de l'utilisateur : c'est la seule preuve qui manque. Contrôle rapide réussi, 521 tests, et relecture faite. Cinq des six modules de rendu réussis avant le remplacement des images. Le sixième, qui les compare, n'a pas été relancé.

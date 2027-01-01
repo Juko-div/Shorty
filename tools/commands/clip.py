@@ -255,7 +255,7 @@ def _write_manifest(clip, output, montage, edits):
         "identity_hash": hashlib.sha256((source["sha256"] + text).encode("utf-8")).hexdigest(), "source": source,
         "clip": {**parent.get("clip", {}), "start": round(montage.start, 3), "end": round(montage.end, 3), "hook_title": title or ""},
         "render_params": parent.get("render_params", {}), "assets": parent.get("assets", {})}
-    metadata = {key: value for key, value in parent.get("metadata", {}).items() if key != "preparation_hash"}
+    metadata = {key: value for key, value in parent.get("metadata", {}).items() if key not in ("preparation_hash", "request_hash")}
     old, metadata = metadata.get("title"), {**metadata, "slug": output.stem, "title": title or metadata.get("title")}
     write_export_manifest(output, identity, {**metadata, "corrects": clip.name, "edits": edits})
     if not metadata.get("caption"):

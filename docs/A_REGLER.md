@@ -1,6 +1,6 @@
 # À régler, un point à la fois
 
-Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 23](chantiers/23-finir-le-montage.md) sur `main`. On prend les points un par un, avec son accord, une branche par sujet. L'ordre est une proposition. Cocher ici quand c'est fait et vérifié.
+Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 23](chantiers/23-finir-le-montage.md) sur `main`. On prend les points un par un, avec son accord. Une branche seulement pour un gros sujet, les petites corrections vont directement sur `main` (demande de l'utilisateur, 1er janvier 2027). L'ordre est une proposition. Cocher ici quand c'est fait et vérifié.
 
 ## Avant un usage continu
 
@@ -24,9 +24,10 @@ Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 
 ## Outil
 
 - [ ] **14. Mêmes bornes partout.** `render` ne pose pas le début et la fin comme une campagne.
-- [ ] **15. Panne d'ElevenLabs** : le repli vers un autre service n'est dit que dans le journal.
+- [x] **15. Panne d'ElevenLabs** : l'attente était de 2 minutes, trop court pour une longue vidéo. Elle suit maintenant la durée du son, 5 minutes au moins. `campaign run` signale une panne dans `transcription`. Testé avec une fausse panne, pas encore avec une vraie longue vidéo.
 - [ ] **16. Contrôle qualité** : il ne voit ni visage coupé, ni éclair, ni texte coupé.
-- [ ] **17. Reprise d'un ancien lot** : elle peut refaire des clips déjà validés. À reproduire.
+- [x] **17. Reprise d'un ancien lot** : un clip prêt est gardé tant que son passage, son titre et le profil du lot n'ont pas changé. `--refresh` les refait tous. Vérifié sans rendu sur cinq lots Blind Dating : 20 clips sur 25 gardés, 0 avant. Les 5 autres datent d'avant le choix des personnes.
+- [ ] **24. Lots avec un ancien style** : les reprendre est refusé depuis le chantier 24, car leur profil enregistré demande un style retiré. Leurs clips restent intacts.
 - [ ] **18. `clip board`** absent du serveur MCP.
 - [ ] **19. Droits de l'assistant de l'application** : le filtre de `publish` est à tester.
 - [ ] **20. Mode POV par `campaign run`** : couvert par des tests, pas encore par un vrai lot.

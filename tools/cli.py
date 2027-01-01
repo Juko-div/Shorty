@@ -920,17 +920,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_camp_show = p_camp_sub.add_parser("show", help="Détails d'une campagne")
     p_camp_show.add_argument("name", help="Nom campagne")
     p_camp_show.add_argument("--json", action="store_true", help="Sortie JSON")
-    p_camp_show.set_defaults(func=cmd_campaign)
     from tools.commands.campaign_run import campaign_status, read_campaign_words, run_campaign
 
     p_camp_run = p_camp_sub.add_parser("run", help="Lance ou reprend une production de campagne.")
     p_camp_run.add_argument("profile", help="Profil de campagne")
-    p_camp_run.add_argument("run_id", help="Identifiant du lot")
     p_camp_run.add_argument("--source", action="append", help="Vidéo ou URL, répétable")
     p_camp_run.add_argument("--count", type=int, help="Nombre minimal d’exports")
+    p_camp_run.add_argument("--refresh", action="store_true", help="Refait aussi les clips déjà prêts, avec la version actuelle de Shorty")
     p_camp_run.set_defaults(func=run_campaign, json=True)
     p_status = p_camp_sub.add_parser("status", help="Lit la dernière étape enregistrée pour chaque source.")
-    p_status.add_argument("run_id", help="Identifiant du lot")
+    for command in (p_camp_run, p_status):
+        command.add_argument("run_id", help="Identifiant du lot")
     p_status.set_defaults(func=campaign_status, json=True)
     p_camp_words = p_camp_sub.add_parser("words", help="Affiche les mots horodatés d’une fenêtre de curation.")
     p_camp_words.add_argument("request", help="Chemin vers request.json")

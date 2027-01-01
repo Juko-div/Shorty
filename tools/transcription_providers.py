@@ -74,6 +74,11 @@ def _segment(words, index):
     }
 
 
+def _patience(duration):
+    """Seconds to wait for the answer. The service reads the whole sound first, so a long video needs longer."""
+    return max(300, duration)
+
+
 def _request(wav, provider, key, duration, language, prompt):
     import httpx
 
@@ -101,13 +106,14 @@ def _request(wav, provider, key, duration, language, prompt):
         if audio.stat().st_size > 25_000_000:
             raise ValueError("Fichier au-dessus de la limite Groq de 25 Mo")
     with audio.open("rb") as stream:
-        response = httpx.post(url, headers=headers, data=fields, files={"file": (audio.name, stream, mime)}, timeout=120)
+        response = httpx.post(url, headers=headers, data=fields, files={"file": (audio.name, stream, mime)},
+                              timeout=httpx.Timeout(60, read=_patience(duration)))
     response.raise_for_status()
     return _normalize(response.json(), provider, model, duration, language)
 
 
-def transcribe_cloud(wav, keys, duration, language=None, prompt=None):
-    """Try configured APIs in priority order without retrying billed requests."""
+def transcribe_cloud(wav, keys, duration, language=None, prompt=None, failures=None):
+    """Try configured APIs in priority order without retrying billed requests. `failures` receives those that did not answer."""
     import httpx
 
     for provider, name in (("elevenlabs", "ELEVENLABS_API_KEY"), ("groq", "GROQ_API_KEY")):
@@ -119,5 +125,7 @@ def transcribe_cloud(wav, keys, duration, language=None, prompt=None):
             detail = f"HTTP {exc.response.status_code}"
         except (httpx.RequestError, ValueError, TypeError, AttributeError, OSError, RuntimeError) as exc:
             detail = type(exc).__name__
+        if failures is not None:
+            failures.append(f"{provider} ({detail})")
         print(f"[Shorty Transcriber] {provider} indisponible ({detail}), passage à la source suivante.")
     return None
