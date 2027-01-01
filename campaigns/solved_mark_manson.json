@@ -12,7 +12,7 @@
   "max_duration": 60.0,
   "default_mode": "full",
   "duo_mode": "speaker",
-  "sub_template": "gadzhi_white",
+  "sub_template": "duo",
   "no_title": false,
   "title_duration": 5.0,
   "guest_name": null,

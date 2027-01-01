@@ -182,8 +182,6 @@ def build_clip_identity(
     end: float,
     hook_title: Optional[str],
     render_params: Dict[str, Any],
-    editorial_plan: Optional[Dict[str, Any]] = None,
-    style_guide_path: Optional[Union[str, Path]] = None,
     extra_assets: Optional[Dict[str, Union[str, Path]]] = None,
     edit_plan: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -201,23 +199,6 @@ def build_clip_identity(
     else:
         src_size = 0
         src_digest = hashlib.sha256(str(src_path).encode("utf-8")).hexdigest()
-
-    editorial_plan_hash = None
-    if editorial_plan is not None:
-        plan_str = json.dumps(editorial_plan, sort_keys=True, ensure_ascii=False)
-        editorial_plan_hash = hashlib.sha256(plan_str.encode("utf-8")).hexdigest()
-
-    style_guide_hash = None
-    sub_t = str(render_params.get("sub_template", "")).lower()
-    if sub_t.startswith(("kinetic", "belmar")):
-        default_sg = "styles/kinetic.json"
-    elif sub_t in ("motion", "motion_broll", "broll", "typo_broll"):
-        default_sg = "styles/motion.json"
-    else:
-        default_sg = "styles/editorial.json"
-    sg_p = Path(style_guide_path or default_sg)
-    if sg_p.is_file():
-        style_guide_hash = get_cached_file_digest(sg_p)
 
     assets_hashes = {}
     if extra_assets:
@@ -286,11 +267,9 @@ def build_clip_identity(
             "start": round(float(start), 3),
             "end": round(float(end), 3),
             "hook_title": str(hook_title or "").strip(),
-            "editorial_plan_hash": editorial_plan_hash,
         },
         "render_params": sanitized_params,
         "assets": {
-            "style_guide_hash": style_guide_hash,
             "extra_assets": assets_hashes,
         },
     }

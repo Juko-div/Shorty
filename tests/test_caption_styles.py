@@ -10,12 +10,14 @@ from unittest.mock import patch
 
 from tests.test_recut import WORDS, montage
 from tools import caption_styles as drawing
+from tools import cutter
 from tools.clip_files import canvas, prepare
 from tools.engine import caption_styles
 from tools.engine.capabilities import node
 from tools.engine.catalogue import catalogue
 from tools.engine.corrections import correct
 from tools.engine.errors import EngineError
+from tools.engine.montage import Montage
 from tools.ffmpeg import run_ffmpeg
 
 STYLE = '''"""Un style d'essai."""
@@ -148,13 +150,13 @@ class CaptionStyles(unittest.TestCase):
         self.assertEqual(len({line[3] for line in found}), 1)  # Always on one line, at the same height.
         self.assertLessEqual(max(sum(other[0] <= line[0] < other[1] for other in found) for line in found), 2)
 
-    def test_composed_names_use_the_animated_drawing(self):
-        from tools import cutter
-        from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
+    def test_editorial_opens_without_a_key_word(self):
+        words = [dict(id=f"w{i}", text=text, start=0.2 + i * 0.4, end=0.5 + i * 0.4) for i, text in enumerate("so it is what you want".split())]
+        with tempfile.TemporaryDirectory() as folder:
+            file = prepare(Montage("s.mp4", 0.0, 4.0, (node("frame.blur"), node("captions.animated", style="editorial")), words=words), Path(folder), "x")[1][0]
+            self.assertIn("so", file.read_text(encoding="utf-8").split("[Events]")[1].lower())
 
-        self.assertEqual(set(ANIMATED), COMPOSED_CAPTION_STYLES)
-        self.assertLessEqual(set(ANIMATED.values()), set(caption_styles.names()))
-        plan = json.loads((Path(__file__).parent / "references" / "plan_kinetic.json").read_text(encoding="utf-8"))
+    def test_a_name_that_is_not_a_style_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             source, words = Path(folder, "source.mp4"), Path(folder, "words.json")
             source.touch()
@@ -164,17 +166,42 @@ class CaptionStyles(unittest.TestCase):
                 with (patch.object(cutter, "get_video_metadata", return_value={"width": 1080, "height": 1920, "fps": 30, "duration": 9.0}),
                       patch.object(cutter, "complete", side_effect=lambda montage: montage), patch.object(cutter, "render") as render, redirect_stdout(io.StringIO())):
                     cutter.cut_and_reframe(source, 0.0, 2.0, mode="blur", sub_template=name, output_path=Path(folder, "clip.mp4"),
-                                           snap_boundaries=False, **{"transcript_path": words, **options})
-                montage = render.call_args.args[0]
-                return montage.captions and montage.captions.style, [item.style for item in montage.nodes if item.type == "captions.animated"]
+                                           snap_boundaries=False, transcript_path=words, **options)
+                return [item.style for item in render.call_args.args[0].nodes if item.type == "captions.animated"]
 
-            for name, expected in ANIMATED.items():
-                with self.subTest(style=name):
-                    self.assertEqual(chosen(name), (None, [expected]))
-            self.assertEqual(chosen("kinetic", editorial_plan=plan), ("kinetic", []))  # A written plan keeps its drawing.
-            self.assertEqual(chosen("belmar_stack", caption_choices={"size": 1.1}), (None, ["kinetic"]))
-            with self.assertRaisesRegex(ValueError, "transcription"):
-                chosen("kinetic", transcript_path=None)
+            for name in caption_styles.names():
+                self.assertEqual(chosen(name), [name])
+            self.assertEqual((chosen("none"), chosen("kinetic", caption_choices={"size": 1.1})), ([], ["kinetic"]))
+            for old in ("simple", "karaoke", "gadzhi_yellow", "editorial_cinema"):
+                with self.subTest(old=old), self.assertRaisesRegex(ValueError, "cinema, duo, editorial"):
+                    chosen(old)
+
+    def test_a_campaign_with_an_old_style_is_refused_before_any_work(self):
+        from tools.campaign import load_campaign_profile
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "profile.json")
+            for style in ("duo", "none"):
+                file.write_text(json.dumps({"name": "Essai", "sub_template": style}), encoding="utf-8")
+                self.assertEqual(load_campaign_profile(str(file))["sub_template"], style)
+            file.write_text(json.dumps({"name": "Essai", "sub_template": "simple"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cinema, duo, editorial"):
+                load_campaign_profile(str(file))
+
+    def test_the_pictures_of_a_card_end_with_the_clip(self):
+        from tools.decide.picture import _pictures
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder, "source.mp4")
+            run_ffmpeg(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=1", "-c:v", "libx264", "-preset", "ultrafast", str(source)])
+            pictures, _ = _pictures(Montage(str(source), 0.0, 1.0, (node("frame.card", crop_size=180), node("captions.animated", style="duo", layout="card"))))
+        self.assertEqual(len(pictures), 2)
+
+    def test_spatial_starts_again_after_a_silence(self):
+        from tools.caption_styles._spatial import scenes
+
+        words = [{"word": text, "start": start, "end": start + 0.18} for text, start in (("Une", 0), ("idée.", 0.25), ("Encore", 1.8), ("une", 2.05))]
+        self.assertEqual([len(scene["words"]) for scene in scenes(words)], [2, 2])
 
     def test_colours_are_those_of_the_video(self):
         with tempfile.TemporaryDirectory() as folder:

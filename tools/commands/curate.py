@@ -27,7 +27,6 @@ from tools.curation import (
     prepare_curation,
     load_curated_plan,
     autofix_curated_plan,
-    prepare_captions_handoff,
 )
 from tools.curation_guard import validate_curated_plan_strict
 from tools.editorial_policy import read_editorial_preferences
@@ -316,7 +315,6 @@ def cmd_curate_check(args):
     report = validate_curated_plan_strict(
         plan_path_or_dict=args.plan,
         video_path=video_path,
-        require_editorial=args.require_editorial,
         min_duration=min_dur,
         max_duration=max_dur,
     )
@@ -345,7 +343,6 @@ def cmd_curate_check(args):
     clips, transcript = load_curated_plan(
         args.plan,
         video_path,
-        args.require_editorial,
         minimum=min_dur or 0,
         maximum=max_dur or float("inf"),
     )
@@ -358,42 +355,6 @@ def cmd_curate_check(args):
         for w in warnings:
             where = f"Clip {w['clip_index'] + 1} : " if isinstance(w.get("clip_index"), int) else ""
             print(f"   {where}{w.get('message')} [{w.get('code')}]")
-
-
-def cmd_prepare_captions(args):
-    """Prépare le dossier de délégation pour le sous-agent `shorty-editorial-director` (zéro API)."""
-    import tools.cli as cli
-
-    plan_path = Path(args.plan)
-    video_arg = getattr(args, "video", None)
-    if video_arg:
-        video_path = cli.resolve_video_path(video_arg)
-    else:
-        plan_data = json.loads(plan_path.read_text(encoding="utf-8"))
-        raw_source = plan_data.get("source_path") or plan_data.get("video_path")
-        if not raw_source:
-            raise ValueError("Spécifiez --video ou assurez-vous que source_path est renseigné dans plan.json.")
-        video_path = cli.resolve_video_path(raw_source)
-
-    result = prepare_captions_handoff(
-        plan_path=plan_path,
-        video_path=video_path,
-        style=getattr(args, "style", "editorial"),
-    )
-
-    if getattr(args, "json", False):
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-        return result
-
-    print("\n" + "=" * 62)
-    print(f"🎨 DÉLÉGATION CAPTIONS PRÊTE (`shorty-editorial-director` | style: {result['style']})")
-    print("=" * 62)
-    print(f"• Prompt prêt à déléguer : {result['director_prompt_path']}")
-    print(f"• Manifeste des clips    : {result['manifest_path']} ({result['clips_count']} clip(s))")
-    print(f"• Charte machine unique  : {result['style_charter_path']}")
-    print("👉 Déléguer au sous-agent `shorty-editorial-director` avec le prompt ci-dessus,")
-    print("   puis vérifier `curate-check --require-editorial` et lancer `batch`.\n")
-    return result
 
 
 def cmd_curate(args):
@@ -422,14 +383,9 @@ def cmd_curate(args):
 
         min_dur = campaign_data.get("min_duration") if campaign_data else None
         max_dur = campaign_data.get("max_duration") if campaign_data else None
-        require_editorial = (
-            getattr(args, "sub_template", "karaoke") in ("editorial_hybrid", "editorial", "editorial_cinema")
-            and not getattr(args, "no_subs", False)
-        )
         report = validate_curated_plan_strict(
             plan_path_or_dict=plan_path,
             video_path=video_path,
-            require_editorial=require_editorial,
             min_duration=min_dur,
             max_duration=max_dur,
         )

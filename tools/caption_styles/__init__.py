@@ -23,7 +23,6 @@ from PIL import ImageFont
 
 from tools.caption_placement import Seen, clear
 from tools.engine.errors import EngineError
-from tools.subtitles import format_ass_time
 
 FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 GROUPING = {"words": 4, "letters": 24, "pause": 0.5, "hold": 0.4}
@@ -246,6 +245,12 @@ def _halo(piece):
     return replace(piece, color="#000000", tags=rf"\blur{max(6, round(piece.size * 0.09))}{start}{tags}", layer=piece.layer - 1)
 
 
+def _clock(seconds):
+    """Seconds in the form of a subtitle file: H:MM:SS.cs."""
+    seconds = max(0.0, seconds)
+    return f"{int(seconds // 3600)}:{int(seconds % 3600 // 60):02d}:{seconds % 60:05.2f}"
+
+
 def _line(piece, used):
     used = piece.font or used
     text = piece.text.replace("\\", "＼").replace("{", "｛").replace("}", "｝")
@@ -261,7 +266,7 @@ def _line(piece, used):
     look = (rf"\fsp{piece.spacing * piece.size:.2f}" if piece.spacing else "") + (rf"\fscy{piece.stretch * 100:.0f}" if piece.stretch != 1 else "")
     look += rf"\bord{piece.bold}\3c{_color(piece.color)}" if piece.bold else ""
     tags = rf"\an{7 if piece.shape else 5}{place}{kind}\1c{_color(piece.color)}{look}{piece.tags}"
-    return (f"Dialogue: {piece.layer},{format_ass_time(piece.start)},{format_ass_time(piece.end)},Animated,,0,0,0,,"
+    return (f"Dialogue: {piece.layer},{_clock(piece.start)},{_clock(piece.end)},Animated,,0,0,0,,"
             f"{{{tags}}}{text}")
 
 
@@ -291,12 +296,13 @@ def _steady(heights, groups, subject):
     return min(heights, key=lambda height: (covering(height) > 0.04 * len(groups) and covering(height), heights.index(height)))
 
 
-def write(file, inverted, effect, words, size, duration, areas=(), subject=(), frame=None, busy=(), matrix="TV.709"):
+def write(file, inverted, effect, words, size, duration, areas=(), subject=(), frame=None, busy=(), matrix="TV.709", joins=()):
     """Write the subtitle file of an animated style, and the `inverted` one for letters that invert the picture.
 
     `areas` are the windows of the clip: the text follows them. `subject` is what the picture shows, as
     (seconds of the clip, face, bands, light, edges): the text stays off it. `frame` is the place of the picture in the clip,
     `busy` what the title and the logo take, as (start, end, box), and `matrix` how the video writes its colours: without it, they come out wrong.
+    `joins` are the moments when one piece of the source gives way to another: no text stays over them.
     Return the moments when the picture is grey.
     """
     style = import_module(f"{__name__}.{effect.style}")
@@ -315,7 +321,7 @@ def write(file, inverted, effect, words, size, duration, areas=(), subject=(), f
     last, text, under, grey = None, [], [], []
     groups = planned(style, words, rules, duration, areas) if hasattr(style, "plan") else (
         Group(*group) for group in grouped(words, rules, duration, areas))
-    groups = list(groups)
+    groups = [replace(group, end=min([group.end, *(join for join in joins if join > group.start)])) for group in groups]
     steady = None if effect.position or not hasattr(style, "STEADY") else _steady(style.STEADY, groups, subject)
     for number, group in enumerate(groups):
         area = _area(areas, group.start)

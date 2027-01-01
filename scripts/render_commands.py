@@ -17,7 +17,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import zlib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,7 +28,7 @@ REFERENCE = ROOT / "tests" / "references" / "commands.json"
 WORDS = (("Honestly", 1.10, 1.50), ("this", 1.55, 1.75), ("fucking", 1.80, 2.15), ("idea.", 2.20, 2.60),
          ("It", 2.75, 2.90), ("made", 2.95, 3.20), ("$5000", 3.30, 3.90), ("in", 4.00, 4.10), ("one", 4.15, 4.35),
          ("shit", 4.40, 4.70), ("week,", 4.75, 5.10), ("then", 5.30, 5.50), ("50k", 5.60, 6.00), ("more.", 6.10, 6.50))
-LONG, SHORT = (1.0, 7.0), (1.0, 1.9)  # Drawn captions are really drawn, so those clips stay short.
+LONG, SHORT = (1.0, 7.0), (1.0, 1.9)
 
 
 def shots(*intervals, start=1.0, **extra):
@@ -57,13 +56,6 @@ HYBRID = [dict(SOLO, st=0.0, et=2.0), dict(DUO, st=2.0, et=4.0), dict(SOLO, st=4
 LOGO = dict(watermark_path="<logo>")
 CARD = dict(end_cta=dict(file="<logo>", duration=2.0, vertical_crop=[0.1, 0.8]))
 TITLE = "Une idée à 5000 dollars"
-
-RUDE = {"scenes": [
-    {"type": "zigzag", "start": 0.05, "end": 0.45, "amorce": [dict(text="shit", start=0.05, end=0.15)],
-     "hero": dict(text="shit", start=0.15, end=0.35, font="serif"),
-     "resolution": dict(words=[dict(text="fucking", start=0.35, end=0.45)])},
-    {"type": "narrative_flow", "start": 0.5, "end": 0.85,
-     "words": [dict(text="fucking", start=0.5, end=0.65), dict(text="idea", start=0.65, end=0.85)]}]}
 
 # Keys starting with « _ » describe the situation. The others are options of cut_and_reframe.
 CASES = {
@@ -113,7 +105,7 @@ CASES = {
     "shots_broll_only": dict(mode="full", edit_plan=shots((0, 6, "broll", dict(media="<logo>")))),
     "shots_special": dict(mode="full", edit_plan=SPECIAL, hook_title=TITLE, bleep=True),
     "shots_special_card": dict(mode="card", edit_plan=SPECIAL),
-    "shots_special_difference": dict(mode="full", edit_plan=SPECIAL, sub_template="difference"),
+    "shots_special_difference": dict(mode="full", edit_plan=SPECIAL, sub_template="inversion"),
     "shots_anchored": dict(mode="full", edit_plan=ANCHORED),
     "focus_scene": dict(mode="full", framing_focus="scene", duo_mode="split", _podcast=CUTS),
     # Dressing.
@@ -121,7 +113,7 @@ CASES = {
     "sharpen_amount": dict(mode="full", sharpen=1.3, exposure=0.0),
     "title_details": dict(mode="full", hook_title=TITLE, guest_name="Invité", title_keywords=["idée"], title_duration=1.5,
                           title_font="assets/fonts/Inter-Bold.ttf"),
-    "title_advercase": dict(mode="full", hook_title=TITLE, sub_template="advercase_yellow"),
+    "title_advercase": dict(mode="full", hook_title=TITLE, sub_template="jaune"),
     "title_disabled": dict(mode="full", hook_title=TITLE, enable_title=False),
     "title_blank": dict(mode="full", hook_title="  "),
     "logo_top_right": dict(mode="full", hook_title=TITLE, **LOGO, **CARD,
@@ -155,66 +147,46 @@ CASES = {
     "podcast_sfx_talk": dict(mode="full", is_podcast=True, podcast_sfx=True, edit_plan=TALK),
     "podcast_sfx_and_text": dict(mode="blur", is_podcast=True, podcast_sfx=True, text_sfx="tick"),
     "podcast_sfx_refused": dict(mode="blur", podcast_sfx=True),
-    # Plain captions.
+    # Captions.
     "captions_off": dict(mode="blur", enable_subtitles=False),
     "captions_none": dict(mode="blur", sub_template="none"),
     "captions_no_words": dict(mode="blur", bleep=True, money_sfx=True, _transcript=False),
-    "captions_simple": dict(mode="blur", sub_template="simple"),
-    "captions_difference": dict(mode="square", sub_template="difference"),
+    "captions_net": dict(mode="blur", sub_template="net"),
+    "captions_inversion": dict(mode="square", sub_template="inversion"),
+    "captions_unknown": dict(mode="blur", sub_template="karaoke"),
     "captions_source_complement": dict(mode="blur", source_caption_policy="complement",
                                        _source_captions=[(0.5, 1.5), (3.0, 4.0)]),
-    "captions_source_difference": dict(mode="blur", source_caption_policy="complement", sub_template="difference",
+    "captions_source_inversion": dict(mode="blur", source_caption_policy="complement", sub_template="inversion",
                                        _source_captions=[(0.5, 1.5)]),
     "captions_source_preserve": dict(mode="blur", source_caption_policy="preserve", _source_captions=[(0.5, 1.5)]),
     "captions_source_nothing": dict(mode="blur", source_caption_policy="preserve"),
-    # Drawn captions, second encoding.
+    # Captions that compose their scenes.
     "editorial": dict(mode="full", sub_template="editorial", hook_title=TITLE, _clip=SHORT),
-    "editorial_podcast": dict(mode="crop_card_title", sub_template="editorial_hybrid", is_podcast=True, podcast_sfx=True,
+    "editorial_podcast": dict(mode="crop_card_title", sub_template="editorial", is_podcast=True, podcast_sfx=True,
                               bleep=True, _clip=(1.7, 2.7)),
-    "editorial_excluded": dict(mode="full", sub_template="editorial_cinema", source_caption_policy="complement",
+    "editorial_excluded": dict(mode="full", sub_template="editorial", source_caption_policy="complement",
                                _source_captions=[(0.2, 0.6)], _clip=SHORT),
-    "editorial_plan": dict(mode="full", sub_template="editorial", _plan="rude", bleep=True, _clip=SHORT),
-    "editorial_plan_kept": dict(mode="full", sub_template="editorial", _plan="rude", _clip=SHORT),
     "spatial": dict(mode="full", sub_template="spatial", _clip=SHORT),
-    "spatial_plan": dict(mode="full", sub_template="spatial", _plan="editorial", _clip=SHORT),
     "kinetic": dict(mode="full", sub_template="kinetic", text_sfx="keyboard", _clip=SHORT),
-    "kinetic_plan": dict(mode="card", sub_template="kinetic_stack", _plan="kinetic", bleep=True, _clip=(1.0, 2.2)),
-    "kinetic_excluded": dict(mode="full", sub_template="kinetic", _plan="kinetic", source_caption_policy="complement",
-                             _source_captions=[(0.2, 0.6)], _clip=SHORT),
     "motion": dict(mode="full", sub_template="motion", _clip=SHORT),
-    "motion_card": dict(mode="card", sub_template="motion_broll", source_caption_policy="complement",
+    "motion_card": dict(mode="card", sub_template="motion", source_caption_policy="complement",
                         _source_captions=[(0.2, 0.4)], _clip=SHORT),
-    "motion_shots": dict(mode="full", sub_template="motion", _plan="motion", _clip=SHORT,
+    "motion_shots": dict(mode="full", sub_template="motion", _clip=SHORT,
                          edit_plan=shots((0, 0.9, "focus", dict(x=0.4)), montage_version=6)),
-    "drawn_no_words": dict(mode="full", sub_template="kinetic", _transcript=False),
-    "drawn_wrong_plan": dict(mode="full", sub_template="motion", _plan="kinetic"),
+    "captions_kinetic_no_words": dict(mode="full", sub_template="kinetic", _transcript=False),
     # Bounds, files, encoders and failures.
     "snapped": dict(mode="blur", snap_boundaries=True, _clip=(1.3, 5.45)),
     "very_short": dict(mode="blur", _clip=(1.0, 1.1)),
     "default_folder": dict(mode="blur", _output=False),
     "kept_files": dict(mode="full", hook_title=TITLE, keep_intermediates=True, edit_plan=SPECIAL),
-    "kept_base": dict(mode="full", sub_template="kinetic", _plan="kinetic", keep_intermediates=True, _clip=SHORT),
     "source_in_input": dict(mode="blur", _source="input"),
     "missing_source": dict(mode="full", _source="absent"),
     "encoder_nvenc": dict(mode="blur", encoder="nvenc", _hardware=["h264_nvenc"]),
     "encoder_auto_none": dict(mode="full", encoder="auto", edit_plan=CUTS),
     "encoder_auto_qsv": dict(mode="full", encoder="auto", edit_plan=CUTS, _hardware=["h264_qsv"]),
     "encoder_refused": dict(mode="full", encoder="qsv", edit_plan=CUTS, _hardware=["h264_qsv"], _refused=["h264_qsv"]),
-    "encoder_refused_kinetic": dict(mode="full", sub_template="kinetic", _plan="kinetic", encoder="qsv", _hardware=["h264_qsv"],
-                                    _refused=["h264_qsv"], _clip=SHORT),
-    "encoder_refused_editorial": dict(mode="full", sub_template="editorial", _plan="editorial", encoder="nvenc", _hardware=["h264_nvenc"],
-                                      _refused=["h264_nvenc"], _clip=SHORT),
-    "encoder_refused_motion": dict(mode="full", sub_template="motion", _plan="motion", encoder="qsv", _hardware=["h264_qsv"],
-                                   _refused=["h264_qsv"], _clip=SHORT),
-    "encoding_fails_kinetic": dict(mode="full", sub_template="kinetic", _plan="kinetic", hook_title=TITLE, _refused_pictures=True,
-                                   _clip=SHORT),
-    "encoding_fails_motion": dict(mode="full", sub_template="motion", _plan="motion", _refused_pictures=True, _clip=SHORT),
     "encoding_fails": dict(mode="full", hook_title=TITLE, _refused=["libx264"]),
     "encoding_writes_nothing": dict(mode="full", _empty=True),
-    # The commands that caption a whole video.
-    "whole_editorial": dict(_whole="editorial", _shots=ONE_SHOT),
-    "whole_kinetic": dict(_whole="kinetic", _shots=TWO_SHOTS),
-    "whole_kinetic_unframed": dict(_whole="kinetic", reframe=False),
 }
 
 
@@ -225,7 +197,7 @@ def _mixed_cases(count=60):
         mode=("smart", "full", "split", "stream_split", "card", "crop_card_title", "blur", "square", "square_black"),
         _shots=(None, None, ONE_SHOT, TWO_SHOTS), _speakers=((None, None, None), (300.0, 150.0, 480.0)),
         duo_mode=("speaker", "split"), _hybrid=(None, HYBRID), hook_title=(None, TITLE), title_duration=(None, 2.5),
-        sub_template=("simple", "karaoke", "difference", "gadzhi_yellow", "none"), exposure=(None, -0.2),
+        sub_template=("duo", "jaune", "inversion", "pastille", "none"), exposure=(None, -0.2),
         sharpen=(False, True), video_filter=(None, "hue=s=0.5"), intro=("none", "none", "pixel"),
         text_sfx=("none", "none", "pop"), watermark_path=(None, "<logo>"), end_cta=(None, CARD["end_cta"]),
         bleep=(False, True), bleep_sound=("duck", "beep", "coin"), money_sfx=(False, True), loudnorm=(True, True, False),
@@ -283,7 +255,7 @@ class FakeProcess:
                 width, height = map(int, re.search(r"scale=(\d+):(\d+)(?::flags=area,format=rgb24)?\[(?:thumb|look)\]", " ".join(arguments)).groups())
                 count = int(arguments[arguments.index("-frames:v") + 1]) if "-frames:v" in arguments else 2
                 output = bytes(count * width * height * 3)
-            elif codecs[0] in trace.refused or (trace.refused_pictures and options.get("stdin") == subprocess.PIPE):
+            elif codecs[0] in trace.refused:
                 self.returncode = 1
             elif trace.empty:
                 Path(arguments[-1]).touch()
@@ -293,7 +265,6 @@ class FakeProcess:
         self.stdout = io.StringIO(output.decode()) if text else io.BytesIO(output)
         error = "refus simulé\n" if self.returncode else ""
         self.stderr = io.StringIO(error) if text else io.BytesIO(error.encode())
-        self.stdin = Pictures(trace) if options.get("stdin") == subprocess.PIPE else None
 
     def communicate(self, input=None, timeout=None):
         return self.stdout.read(), self.stderr.read()
@@ -314,28 +285,10 @@ class FakeProcess:
         pass
 
 
-class Pictures:
-    def __init__(self, trace):
-        self.trace, self.count, self.checksum, self.closed = trace, 0, 0, False
-
-    def write(self, data):
-        self.count += 1
-        self.checksum = zlib.crc32(data, self.checksum)  # Much faster than a hash on raw pictures.
-
-    def flush(self):
-        pass
-
-    def close(self):
-        if not self.closed:
-            self.closed = True
-            self.trace.commands.append([f"{self.count} images reçues, {self.checksum:08x}"])
-
-
 class Trace:
     def __init__(self, inputs, folder, options):
         self.inputs, self.folder, self.commands, self.decisions = inputs, folder, [], []
         self.hardware, self.refused = options.get("_hardware", ()), options.get("_refused", ())
-        self.refused_pictures = options.get("_refused_pictures", False)
         self.empty = options.get("_empty", False)
 
     def text(self, value):
@@ -400,21 +353,10 @@ def _resolved(value, inputs):
 
 
 def _render(options, inputs, folder):
-    from scripts.render_references import plan_file
-
     call = {key: value for key, value in _resolved(options, inputs).items() if not key.startswith("_")}
     source = inputs / f"{options.get('_source', 'source')}.mp4"
-    if options.get("_whole"):
-        from tools.editorial_subtitles import render_editorial_clip
-        from tools.kinetic_subtitles import render_kinetic_clip
-
-        words = [{"word": w, "start": a, "end": b} for w, a, b in WORDS]
-        whole = {"editorial": render_editorial_clip, "kinetic": render_kinetic_clip}[options["_whole"]]
-        return whole(str(source), str(folder / "clip.mp4"), words=words, start=1.0, duration=0.8, layout_mode="full", **call)
     from tools.cutter import cut_and_reframe
 
-    if options.get("_plan"):
-        call["editorial_plan"] = RUDE if options["_plan"] == "rude" else json.loads(plan_file(options["_plan"]).read_text(encoding="utf-8"))
     if options.get("_transcript", True):
         call["transcript_path"] = inputs / "transcript.json"
     if options.get("_output", True):
@@ -445,11 +387,6 @@ def trace(case, inputs):
             raise FileNotFoundError("Aucun modèle")
         return None, True
 
-    def occupancy(frame, *_):
-        maps = np.zeros((*frame.shape[:2], 4), np.float32)
-        maps[frame.shape[0] // 3:, :, 0] = 1
-        return maps
-
     real, executable = subprocess.Popen, ffmpeg.get_ffmpeg_exe()
 
     def launch(command, *args, **kwargs):
@@ -474,7 +411,6 @@ def trace(case, inputs):
                   found.decision("podcast", (None, None, _resolved(options.get("_podcast"), inputs)))),
             patch("tools.bleeper.get_or_create_elastic_duck", lambda length, **_: ROOT / f"canard de {length:.3f} s"),
             patch.object(clip_fx, "segmenter", segmenter), patch.object(clip_fx, "portrait_alpha", alpha),
-            patch("tools.spatial_subtitles.occupancy", occupancy),
         ):
             try:
                 result = str(_render(options, inputs, folder))

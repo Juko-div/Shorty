@@ -27,7 +27,7 @@ Ce qui tient les gens : un aveu, un désaccord, une question gênante et sa rép
 Ce qui ne marche pas : les présentations, les blagues qui demandent d'avoir vu le reste, une histoire sans sa fin, une publicité, deux clips avec la même blague.
 
 - **Le début.** En trois secondes, on comprend la situation, sans titre. Relis la première phrase seule. Si elle pourrait ouvrir n'importe quelle vidéo, commence plus loin. « Let's turn on our blinkers » ne dit rien. « Stop, get out of the car » lance une scène.
-- **Le milieu.** Quelque chose de nouveau arrive toutes les cinq secondes environ. Un clip est un seul bloc : on ne peut pas retirer un passage mou, il faut commencer après, finir avant, ou choisir autre chose.
+- **Le milieu.** Quelque chose de nouveau arrive toutes les cinq secondes environ. Un passage mou de quelques secondes n'empêche pas de choisir : le monteur peut le retirer. Signale-le dans ta réponse. Si le clip ne tient qu'en retirant beaucoup, choisis autre chose.
 - **La fin.** Juste après la chute ou la réaction. Pas la phrase d'après.
 
 À intérêt égal, prends le plus court. Mieux vaut trois bons clips que cinq moyens : dis-le si le nombre demandé n'y est pas. Cherche dans toute la vidéo, pas seulement au début.

@@ -72,7 +72,6 @@ class RenderPlan:
     render_library_sha256: str
     approved_bounds: tuple
     edit_plan: Optional[dict] = None
-    editorial_plan: Optional[dict] = None
     duo: Optional[DuoRevision] = None
 
     def __post_init__(self):

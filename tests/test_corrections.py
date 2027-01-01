@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.test_recut import WORDS, montage
+from tests.test_recut import montage
 from tools import manifest, mcp_server
 from tools.clip_files import prepare
 from tools.decide import widen as widening
@@ -22,7 +22,7 @@ CHOICES = dict(mode="full", is_podcast=False, duo_mode="split", square_bg="blur"
 
 def clip(**settings):
     return montage(node("overlay.title", text="Old title", layout="blur", end=2.0),
-                   node("captions.written", layout="blur"), node("audio.bleep", words=["w2", "w9"]), node("audio.loudness"), **settings)
+                   node("captions.animated", style="duo", layout="blur"), node("audio.bleep", words=["w2", "w9"]), node("audio.loudness"), **settings)
 
 
 def edit(action, **fields):
@@ -61,22 +61,11 @@ class Corrections(Refusing):
         self.assertEqual(two.words[0]["text"], "a Dialogue: b")
         self.assertNotIn("honestly", written)
 
-    def test_word_that_was_written_apart_or_is_muted(self):
-        apart = montage(node("captions.written", corrected=thaw(WORDS[:4])), node("audio.bleep", words=["w2"]))
-        found = correct(apart, [edit("set-word", word="w2", text="ducking")])
-        self.assertEqual(found.montage.nodes[1].corrected[2]["text"], "ducking")
+    def test_word_that_is_muted_or_not_shown(self):
+        found = correct(clip(), [edit("set-word", word="w2", text="ducking")])
+        self.assertEqual(found.montage.words[2]["text"], "ducking")
         self.assertIn("audio.bleep", found.warnings[0])
         self.assertIn("no captions", correct(montage(), [edit("set-word", word="w0", text="x")]).warnings[0])
-
-    def test_word_of_drawn_captions(self):
-        for name in ("editorial", "kinetic", "motion"):
-            plan = json.loads(Path(f"tests/references/plan_{name}.json").read_text(encoding="utf-8"))
-            drawn = montage(captions=node("captions.drawn", style=name, plan=plan))
-            text = json.dumps(thaw(correct(drawn, [edit("set-word", word="w0", text="Frankly")]).montage.captions.plan)).lower()
-            with self.subTest(style=name):
-                self.assertIn("frankly", text)
-                self.assertNotIn("honestly", text)
-        self.refused("invalid_edit", correct, drawn, [edit("set-word", word="w13", text="less")])
 
     def test_effect_set_added_and_removed(self):
         found = correct(clip(), [
@@ -86,7 +75,7 @@ class Corrections(Refusing):
             edit("remove-effect", effect="audio.loudness"),
         ]).montage
         self.assertEqual([item.type for item in found.nodes], [
-            "frame.blur", "image.exposure", "overlay.title", "captions.written", "audio.bleep", "audio.accents"])
+            "frame.blur", "image.exposure", "overlay.title", "captions.animated", "audio.bleep", "audio.accents"])
         self.assertEqual((found.nodes[4].sound, found.nodes[4].words), ("sine", ("w2", "w9")))
         back = correct(found, [edit("set-effect", effect="audio.bleep", settings={"sound": None})]).montage
         self.assertEqual(back.nodes[4].sound, "duck")
@@ -115,8 +104,7 @@ class Corrections(Refusing):
                 ("unknown_setting", [edit("add-effect", effect={"type": "image.sharpen", "name": "x"})]),
                 ("invalid_setting", [edit("add-effect", effect={"type": "image.exposure", "stops": 10 ** 400})]),
                 ("invalid_cut", [edit("move-cut", end=10 ** 400)]), ("invalid_edit", [edit("set-word", word="w0", text="{\\p1}")]),
-                ("invalid_setting", [edit("add-effect", effect={"type": "captions.drawn", "style": "kinetic", "plan": {"scenes": [
-                    {"start": 0, "end": 1, "lines": [{"words": [{"text": "a", "start": "0", "end": 1}]}]}]}})]), ("unknown_action", ["set-title"]), ("unknown_action", [edit("zoom")]),
+                ("unknown_effect", [edit("add-effect", effect={"type": "captions.drawn", "style": "kinetic"})]), ("unknown_action", ["set-title"]), ("unknown_action", [edit("zoom")]),
                 ("invalid_edit", [edit("set-title")]), ("invalid_edit", [edit("set-title", text="a", size=2)]),
                 ("invalid_setting", [edit("set-title", text=" ")]), ("invalid_edit", [edit("set-title", text="Old title")]),
                 ("unknown_word", [edit("set-word", word="w99", text="a")]), ("invalid_edit", [edit("set-word", word="w0", text="")]),
@@ -221,12 +209,12 @@ class Widening(Refusing):
                 {"words": [{"word": text, "start": at, "end": at + 0.4}]} for text, at in spoken]}), encoding="utf-8")
             words = [{"id": f"w{i}", "text": text, "start": at, "end": at + 0.4, "segment": i} for i, (text, at) in enumerate(spoken[:2])]
             words[0]["text"] = "corrected"
-            before = Montage("s.mp4", 10.0, 7.0, (node("frame.blur"), node("captions.written", corrected=words), node("audio.bleep", words=["w1"])),
+            before = Montage("s.mp4", 10.0, 7.0, (node("frame.blur"), node("audio.bleep", words=["w1"])),
                              words=words, language="en", known=(10.0, 17.0))
             options = dict(heard=[0.0, 27.0], transcript=manifest.file_identity(path))
             after, kept = self._blur(before, options)
             self.assertEqual([word["text"] for word in after.words], ["corrected", "shit", "$5000", "fuck", "end"])
-            self.assertEqual([word["id"] for word in after.nodes[1].corrected], ["w0", "w1", "w2", "w3", "w4"])
+            self.assertEqual([word["id"] for word in after.words], ["w0", "w1", "w2", "w3", "w4"])
             found = named(after)
             self.assertEqual(found["audio.bleep"].words, ("w1", "w3"))
             self.assertEqual(found["audio.money"].times, ({"word": "w2"},))
@@ -247,7 +235,7 @@ class Widening(Refusing):
         return after.recut(10.0, 23.0).montage, kept
 
     def test_source_captions_hide_ours(self):
-        before = montage(node("captions.written"), known=(1.0, 7.0))
+        before = montage(node("captions.animated", style="duo"), known=(1.0, 7.0))
         with (patch.object(widening, "get_video_metadata", lambda _: SOURCE),
               patch("tools.subtitles_detector.detect_caption_intervals", return_value=((0.5, 1.5),)) as detect):
             after, _, _ = widening.widen(before, 1.0, 9.0, {**CHOICES, "mode": "blur", "source_captions": True})

@@ -3,7 +3,7 @@ import concurrent.futures
 import json
 import threading
 import traceback
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -237,17 +237,22 @@ class _Batch:
                                     if self.transcript else "")
         return generate_social_caption(title=title, text=text, topic=clean_topic_name(self.stem), language=self.request.lang)
 
-    def _reusable(self, output, preparation):
-        """Whether the file already comes from the same decisions, and is intact."""
+    def _reusable(self, output, requested, clip):
+        """Whether the file already comes from the same decisions, and is intact.
+
+        A newer Shorty is not a reason to make a clip again: the user may have accepted it, or posted it."""
         from tools.manifest import get_manifest_path, verify_export_manifest
 
         if not self.request.skip_existing or not output.is_file() or output.name in self.request.retry_exports:
             return False
         try:
             saved = json.loads(get_manifest_path(output).read_text(encoding="utf-8"))
-            return (saved.get("metadata", {}).get("preparation_hash") == preparation and bool(saved.get("identity_hash"))
+            then = replace(requested, render_library_sha256=saved["render_params"]["render_library_sha256"])
+            same = saved["metadata"].get("preparation_hash") == campaign_render.identity(then)["identity_hash"] or (
+                self.request.campaign_run and campaign_render.same_request(saved, requested, clip, self.campaign))
+            return (same and bool(saved.get("identity_hash"))
                     and verify_export_manifest(output, saved)[0])
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
             return False
 
     def _render(self, task):
@@ -260,7 +265,7 @@ class _Batch:
                   "caption": self._caption(clip, title)}
         requested = self.batch.resolve(clip, title, directory=Path(self.request.clips).resolve().parent, destination=output)
         preparation = campaign_render.identity(requested)["identity_hash"]
-        if self._reusable(output, preparation):
+        if self._reusable(output, requested, clip):
             self._say(f"⏩ [{number}] {slug} déjà conforme au manifeste.")
             return record
 
@@ -275,7 +280,8 @@ class _Batch:
         campaign_render.execute(plan, output, cut_and_reframe)
         try:
             write_export_manifest(output, identity, {
-                "slug": slug, "index": record["index"], "title": title, "preparation_hash": preparation, "caption": record["caption"]})
+                "slug": slug, "index": record["index"], "title": title, "preparation_hash": preparation, "caption": record["caption"],
+                "request_hash": campaign_render.request_hash(requested, clip, self.campaign or {})})
         except Exception as error:
             if self.request.campaign_run or plan.duo:
                 raise RuntimeError(f"Manifeste non enregistré pour {output.name}: {error}") from error

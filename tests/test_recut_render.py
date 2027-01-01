@@ -64,7 +64,7 @@ class RecutOnRealClips(unittest.TestCase):
             with patch.object(cutter, "render", lambda montage, *_: made.append(montage)):
                 cutter.cut_and_reframe(folder / "source.mp4", 1.0, 9.0, mode="full", edit_plan=PLAN, snap_boundaries=False,
                                        transcript_path=folder / "words.json", output_path=folder / "clip.mp4", encoder="cpu",
-                                       sub_template="gadzhi_white", bleep=True, bleep_sound="beep", money_sfx=True, loudnorm=False)
+                                       sub_template="duo", bleep=True, bleep_sound="beep", money_sfx=True, loudnorm=False)
             first = made[0].recut(2.0, 5.0).montage
             for start in (2.0, 1.0, 2.8):  # A middle cut, one second earlier, then later.
                 with self.subTest(start=start):
@@ -79,6 +79,23 @@ class RecutOnRealClips(unittest.TestCase):
                         for real, wanted in zip(found[key], times):
                             self.assertAlmostEqual(real, wanted, delta=1 / FPS + 0.002, msg=f"{key} {found}")
             self.assertEqual([item["text"] for item in first.recut(3.6, 3.0).lost], ["shit"])
+            self._pieces(made[0], folder)
+
+    def _pieces(self, clip, folder):
+        """Without the middle, then opening on a passage that comes back: everything is where its word is heard."""
+        for pieces, expected in (
+                (((2.0, 3.6), (4.2, 7.5)), {"shot": [2.4], "captions": [1.0, 1.9, 3.4], "sounds": [0.92, 1.9]}),
+                (((4.2, 5.5), (1.0, 7.5)), {"shot": [0.8, 5.3], "captions": [0.3, 3.3, 4.8, 6.3], "sounds": [0.3, 3.22, 4.8]})):
+            with self.subTest(pieces=pieces):
+                cut = clip.in_pieces(pieces).montage
+                render(cut, folder / "pieces.mp4", folder)
+                with av.open(str(folder / "pieces.mp4")) as made:
+                    self.assertAlmostEqual(made.streams.video[0].frames / FPS, cut.duration, delta=1.1 / FPS)
+                found = measure(folder / "pieces.mp4")
+                self.assertEqual({key: len(times) for key, times in found.items()}, {key: len(times) for key, times in expected.items()}, found)
+                for key, times in expected.items():
+                    for real, wanted in zip(found[key], times):
+                        self.assertAlmostEqual(real, wanted, delta=1 / FPS + 0.012, msg=f"{key} {found}")
 
 
 if __name__ == "__main__":

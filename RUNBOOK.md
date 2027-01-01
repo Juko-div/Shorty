@@ -74,7 +74,7 @@ Une personne privilégiée passe avant une autre, même si l'autre parle. Si l'a
 ./.venv/Scripts/python.exe shorty.py campaign run hunter_vess hunter_vess_reels
 ~~~
 
-La seconde ligne reprend le lot : les clips valides sont gardés. Lancer en arrière-plan et attendre la fin, compter environ une minute et demie par clip. `campaign status LOT` donne l'étape en cours. Tout est dans `output/<lot>/`, le journal dans `.campaign.log`.
+La seconde ligne reprend le lot : un clip prêt est gardé tant que son passage et ses réglages n'ont pas changé. `--refresh` les refait tous avec la version actuelle. Lancer en arrière-plan et attendre la fin, compter environ une minute et demie par clip. `campaign status LOT` donne l'étape en cours. Tout est dans `output/<lot>/`, le journal dans `.campaign.log`.
 
 | Réponse | Que faire |
 |---|---|
@@ -99,7 +99,7 @@ Un clip fini se corrige sans refaire l'analyse, en 20 à 60 s. L'original reste 
 ./.venv/Scripts/python.exe shorty.py clip edit CLIP.mp4 --reframe '#7 x=0.66' --word w12=texte --end 890.2
 ~~~
 
-L'agent `shorty-monteur` connaît ces commandes : lui donner les clips, la demande mot pour mot et les règles utiles. `clip show` liste les mots et les effets, `clip preview` montre le résultat avant de rendre, `clip edit --help` donne le reste. Si le passage lui-même est mauvais, retourner au curateur.
+L'agent `shorty-monteur` connaît ces commandes : lui donner les clips, la demande mot pour mot et les règles utiles. `clip show` liste les mots et les effets, `clip preview` montre le résultat avant de rendre, `clip edit --help` donne le reste. `--drop`, `--copy` et `--move` retirent, copient ou déplacent un passage au milieu du clip. Si le passage lui-même est mauvais, retourner au curateur.
 
 `no_montage` : le clip est trop ancien ou modifié ailleurs, le refaire. `source_missing` ou `source_changed` : la vidéo source a bougé ou changé.
 
@@ -110,6 +110,5 @@ L'agent `shorty-monteur` connaît ces commandes : lui donner les clips, la deman
 | Vérifier l'installation et les modèles | `info` |
 | Contrôler un dossier de clips | `qa DOSSIER --campaign ID --contact-sheets` |
 | Voir styles, formats, effets, sons | `templates`, `formats`, `effects`, `sounds` |
-| Écrire soi-même chaque scène de sous-titres | `prepare-captions PLAN --style kinetic`, puis l'agent [shorty-editorial-director](docs/agents/shorty-editorial-director.md) |
 | Garder les sous-titres déjà dans la source | `--source-captions preserve`, ou `complement` par défaut |
 | Tout le reste | `--help`, puis `COMMANDE --help` |

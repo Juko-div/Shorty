@@ -18,37 +18,38 @@ from config import DEFAULT_TEMP_DIR
 from tools.decide.widen import widen
 from tools.decide.picture import complete
 from tools.engine.capabilities import files_of
-from tools.engine.corrections import correct, named, settings_of
+from tools.engine.corrections import PASSAGES, correct, named, settings_of
 from tools.engine.errors import EngineError
+from tools.engine.pieces import pauses
 from tools.engine.settings import finite
 from tools.manifest import get_cached_file_digest, get_manifest_path, get_montage_path, load_montage, save_montage, write_export_manifest, write_json
 
 FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
 MOST_PICTURES = 8
+CUTS = (*PASSAGES, "move-cut")
 
 
 def show(clip):
     """Montage d'un clip : mots, effets, réglages. Les temps des mots sont ceux de la vidéo source."""
     montage, _ = load_montage(clip)
     title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
+    heard = {word["id"] for word in montage.clock.words} if montage.pieces else {
+        word["id"] for word in montage.words if word["end"] >= montage.start and word["start"] <= montage.end}
     return {
         "clip": str(Path(clip).resolve()), "source": montage.source, "start": montage.start, "end": montage.end,
         "duration": round(montage.duration, 3), "analysed": list(montage.known) if montage.known else None, "title": title,
+        **({"pieces": [list(piece) for piece in montage.pieces]} if montage.pieces else {}), "pauses": pauses(montage),
         "effects": [{"effect": name, "settings": _readable(item)} for name, item in named(montage).items()],
         "words": {"columns": ["id", "text", "start", "end", "in_clip"],
-                  "rows": [[word["id"], word["text"], word["start"], word["end"],
-                            word["end"] >= montage.start and word["start"] <= montage.end] for word in montage.words]},
-        "clock": "start, end and words: seconds of the source. Moments, excerpts and instants: seconds of the clip.",
+                  "rows": [[word["id"], word["text"], word["start"], word["end"], word["id"] in heard] for word in montage.words]},
+        "clock": "start, end, pieces and words: seconds of the source. Moments, pauses, excerpts and instants: seconds of the clip.",
         "versions": [str(path) for path in _versions(clip)],
     }
 
 
 def _readable(effect):
     """Réglages d'un effet, sans recopier les mots, déjà listés avec leur identifiant."""
-    settings = settings_of(effect)
-    if effect.type == "captions.written" and "corrected" in settings:
-        settings["corrected"] = "Words of this clip, to change with set-word"
-    return settings
+    return settings_of(effect)
 
 
 def preview(clip, edits=None, start=None, duration=None, at=None, source=None):
@@ -158,18 +159,47 @@ def _numbered(montage, edits):
     """Remplace le numéro d'un plan par ses instants. Les numéros sont ceux du clip donné, même après une autre correction."""
     from tools.source_view import spans
 
-    if not isinstance(edits, list) or not any(isinstance(item, dict) and "shot" in item for item in edits):
+    if not isinstance(edits, list) or not any(isinstance(item, dict) and ("shot" in item or _at_a_shot(item)) for item in edits):
         return edits
-    limits, found = spans(montage), []
-    for item in edits:
-        if isinstance(item, dict) and item.get("action") == "reframe" and "shot" in item:
-            number = item["shot"]
-            if type(number) is not int or not 1 <= number <= len(limits) or "start" in item or "end" in item:
-                raise EngineError("invalid_edit", f"reframe : « shot » va de 1 à {len(limits)}, sans start ni end", allowed=[1, len(limits)])
-            start, end = limits[number - 1]
-            item = {**{key: value for key, value in item.items() if key != "shot"}, "start": start, "end": end}
-        found.append(item)
+    limits, edits = spans(montage), _shots_first(edits)
+    return [_timed(item, limits) if isinstance(item, dict) else item for item in edits]
+
+
+def _shots_first(edits):
+    """Un plan se recadre avant toute coupe, et se retire avec les autres passages : son numéro désigne toujours le bon plan."""
+    def action(item):
+        return item.get("action") if isinstance(item, dict) else None
+
+    first = next((index for index, item in enumerate(edits) if action(item) in CUTS), len(edits))
+    early = [item for item in edits[first:] if action(item) == "reframe" and "shot" in item]
+    found = [*edits[:first], *early, *(item for item in edits[first:] if item not in early)]
+    cut = broken = False
+    for item in found:
+        broken |= cut and action(item) not in PASSAGES or action(item) == "move-cut"
+        cut |= action(item) in CUTS
+        if broken and action(item) in PASSAGES and ("shot" in item or _at_a_shot(item)):
+            raise EngineError("invalid_edit", "Un numéro de plan se compte sur le clip donné : mettre ces passages à la suite, avant les autres corrections")
     return found
+
+
+def _at_a_shot(item):
+    return isinstance(item.get("at"), dict) and set(item["at"]) == {"shot"}
+
+
+def _timed(item, limits):
+    def moments(asked):
+        numbers = asked if isinstance(asked, list) and item["action"] != "reframe" else [asked]
+        if not numbers or any(type(number) is not int or not 1 <= number <= len(limits) for number in numbers):
+            raise EngineError("invalid_edit", f"{item['action']} : « shot » va de 1 à {len(limits)}", allowed=[1, len(limits)])
+        return {"start": limits[min(numbers) - 1][0], "end": limits[max(numbers) - 1][1]}
+
+    if item.get("action") == "place-passage" and _at_a_shot(item):
+        item = {**item, "at": moments(item["at"]["shot"])["start"]}
+    if item.get("action") not in ("reframe", *PASSAGES) or "shot" not in item:
+        return item
+    if {"start", "end", "pause", "source"} & set(item):
+        raise EngineError("invalid_edit", f"{item['action']} : « shot » va seul, sans start ni end")
+    return {**{key: value for key, value in item.items() if key != "shot"}, **moments(item["shot"])}
 
 
 def board(clip):
@@ -180,19 +210,20 @@ def board(clip):
     path = DEFAULT_TEMP_DIR / "clip_boards" / f"{Path(clip).stem}_{uuid4().hex[:6]}.jpg"
     path.parent.mkdir(parents=True, exist_ok=True)
     source_view.board(montage, path)
-    said, last = [], None
-    for word in montage.words:
-        if word["end"] < montage.start or word["start"] > montage.end:
+    said, last, placed = [], None, montage.placed()
+    for word in placed.words:
+        if word["end"] < placed.start or word["start"] > placed.start + placed.duration:
             continue
-        moment = max(0.0, word["start"] - montage.start)
+        moment = max(0.0, word["start"] - placed.start)
         if last is None or moment - last >= 2:  # Un repère de temps toutes les deux secondes suffit.
             said.append(f"[{moment:.1f} {word['id']}]")
             last = moment
         said.append(word["text"])
     title = next((item.text for item in montage.nodes if item.type == "overlay.title"), None)
     effects = ", ".join(name for name in named(montage) if not name.startswith("frame."))
-    return "\n".join((f"clip : {Path(clip).resolve()}", f"durée : {montage.duration:.1f} s, source {montage.start:.2f} à {montage.end:.2f}",
+    return "\n".join((f"clip : {Path(clip).resolve()}", f"durée : {montage.duration:.1f} s, source " + " + ".join(f"{start:.2f} à {end:.2f}" for start, end in montage.pieces or ((montage.start, montage.end),)),
                       f"titre : {title or 'aucun'}", f"effets : {effects or 'aucun'}", f"planche : {path.resolve()}",
+                      "silences : " + (", ".join(f"{one['seconds']:.1f} s à {one['at']:.1f} après {one['after']}" for one in pauses(montage)) or "aucun"),
                       "texte : " + (" ".join(said) or "non écouté")))
 
 
@@ -258,7 +289,7 @@ def _write_manifest(clip, output, montage, edits):
         "identity_hash": hashlib.sha256((source["sha256"] + text).encode("utf-8")).hexdigest(), "source": source,
         "clip": {**parent.get("clip", {}), "start": round(montage.start, 3), "end": round(montage.end, 3), "hook_title": title or ""},
         "render_params": parent.get("render_params", {}), "assets": parent.get("assets", {})}
-    metadata = {key: value for key, value in parent.get("metadata", {}).items() if key != "preparation_hash"}
+    metadata = {key: value for key, value in parent.get("metadata", {}).items() if key not in ("preparation_hash", "request_hash")}
     old, metadata = metadata.get("title"), {**metadata, "slug": output.stem, "title": title or metadata.get("title")}
     write_export_manifest(output, identity, {**metadata, "corrects": clip.name, "edits": edits})
     if not metadata.get("caption"):
@@ -313,7 +344,37 @@ def _asked(args):
     edits += [{"action": "add-effect", "effect": _json(item, "--add")} for item in args.add]
     edits += [{"action": "remove-effect", "effect": item} for item in args.remove]
     cut = {key: value for key, value in (("start", args.start), ("end", args.end)) if value is not None}
-    return edits + [_passage(item) for item in args.reframe] + ([{"action": "move-cut", **cut}] if cut else [])
+    return edits + [_passage(item) for item in args.reframe] + [_dropped(item) for item in args.drop] + [
+        _placed(item, move) for items, move in ((args.copy, False), (args.move, True)) for item in items] + ([{"action": "move-cut", **cut}] if cut else [])
+
+
+def _dropped(text):
+    """« #5 » ou « #5-#6 » pour des plans, « w12-w20 » pour des mots, « 6.2-9 » en secondes du clip, « pause:w11 » pour un silence."""
+    if text.startswith("pause:"):
+        return {"action": "remove-passage", "pause": text.removeprefix("pause:")}
+    return {"action": "remove-passage", **_bounds(text, "--drop")}
+
+
+def _placed(text, move):
+    """« #7 at=0 », « w12-w20 at=w3 », « 6.2-9 at=#4 », ou « source:1230.5-1234 at=end » pour un passage hors du clip."""
+    passage, *settings = text.split()
+    given = {name: value for name, value in (_pair(item, "--move" if move else "--copy", "at=0") for item in settings)}
+    at = given.get("at", "")
+    if set(given) != {"at"} or not at:
+        raise EngineError("invalid_edit", "--copy et --move attendent un passage puis sa nouvelle place, comme « #7 at=0 » ou « w12-w20 at=w3 »")
+    found = {"source": [_value(part) for part in passage.removeprefix("source:").split("-")]} if passage.startswith("source:") else _bounds(passage, "--copy")
+    return {"action": "place-passage", **found, **({"move": True} if move else {}),
+            "at": {"word": at} if at.startswith("w") else {"shot": _value(at[1:])} if at.startswith("#") else _value(at)}
+
+
+def _bounds(text, option):
+    start, dash, end = text.partition("-")
+    if text.startswith("#"):
+        numbers = [_value(part.removeprefix("#")) for part in text.split("-")]
+        return {"shot": numbers if len(numbers) > 1 else numbers[0]}
+    if not dash:
+        raise EngineError("invalid_edit", f"{option} attend « #5 », « #5-#6 », « w12-w20 » ou « 6.2-9 »")
+    return {name: {"word": value} if value.startswith("w") else _value(value) for name, value in (("start", start), ("end", end)) if value}
 
 
 def _passage(text):
@@ -396,7 +457,7 @@ def add_parser(subparsers):
     lines = [f"  {name:14} {text}\n" + "".join(f"  {'':14}   {key.rstrip('*')}{' (facultatif)' if key.endswith('*') else ''}: {what}\n"
                                                for key, what in fields.items()) for name, (fields, text) in ACTIONS.items()]
     note = ("Corrections de --edits, une liste JSON appliquée dans l'ordre :\n" + "".join(lines) +
-            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, recadrages, coupe.\n"
+            "\nLes options passent après --edits, dans cet ordre : titre, mots, réglages, ajouts, retraits, recadrages, passages retirés, copiés ou déplacés, coupe.\n"
             '\nExemples :\n  --set overlay.title.end=4 --set audio.bleep.sound=sine --word w12=texte\n'
             '  --add \'{"type": "image.exposure", "stops": 0.2}\'\n  --add \'{"type": "image.color", "look": "warm"}\'\n'
             '  --add \'{"type": "audio.sfx", "sound": "cha_ching", "times": [{"word": "w12"}]}\'\n  --edits FICHIER.json contenant [{"action": "set-title", "text": "Nouveau titre"}, {"action": "move-cut", "end": 42.5}]\n'
@@ -410,6 +471,11 @@ def add_parser(subparsers):
         child.add_argument("--set", action="append", default=[], metavar="EFFET.REGLAGE=VALEUR", help="Change un réglage. Valeur en JSON ou texte simple")
         child.add_argument("--add", action="append", default=[], metavar="JSON", help="Ajoute un effet")
         child.add_argument("--remove", action="append", default=[], metavar="EFFET", help="Retire un effet")
+        child.add_argument("--drop", action="append", default=[], metavar="PASSAGE",
+                           help="Retire un passage au milieu du clip : « #5 » ou « #5-#6 » pour des plans de la planche, « w12-w20 », « 6.2-9 » en secondes du clip, ou « pause:w11 » pour resserrer le silence après un mot")
+        child.add_argument("--copy", action="append", default=[], metavar="'PASSAGE at=PLACE'",
+                           help="Copie un passage à un autre moment du clip, il passe alors deux fois : '#7 at=0', 'w12-w20 at=w3', ou 'source:1230.5-1234 at=end' pour un passage hors du clip")
+        child.add_argument("--move", action="append", default=[], metavar="'PASSAGE at=PLACE'", help="Comme --copy, mais le passage quitte sa première place")
         child.add_argument("--reframe", action="append", default=[], metavar="'PASSAGE REGLAGES'",
                            help="Recadre un passage, par le numéro d'un plan, en secondes ou par des mots : '#7 x=0.66', '6-9 move=0.1 zoom=1.3', 'w12-w20 frame=wide', '6-9 frame=auto'")
         child.add_argument("--start", type=float, help="Nouveau début, en secondes de la vidéo source")

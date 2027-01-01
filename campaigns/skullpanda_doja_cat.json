@@ -5,7 +5,7 @@
   "min_duration": 10.0,
   "max_duration": 180.0,
   "default_mode": "smart",
-  "sub_template": "difference_inter",
+  "sub_template": "inversion",
   "no_title": false,
   "guest_name": "DOJA CAT & SKULLPANDA",
   "title_duration": 3.0,

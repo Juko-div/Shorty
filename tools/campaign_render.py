@@ -1,4 +1,6 @@
 """Resolve campaign settings before expensive analysis or media execution."""
+import hashlib
+import json
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -7,7 +9,6 @@ from typing import Optional
 from tools import clip_fx
 from tools.decide.people import fingerprint
 from tools.edit_plan import PODCAST_MODES
-from tools.editorial_plan import COMPOSED_CAPTION_STYLES
 from tools.engine.render_plan import Preparation, RenderPlan
 from tools.manifest import build_clip_identity
 
@@ -80,7 +81,7 @@ class CampaignBatch:
             hook_title=title if layout["enable_title"] else None,
             preparation=prep, options=deepcopy(options), transcript_sha256=self.transcript_sha256,
             render_library_sha256=self.render_library_sha256,
-            edit_plan=deepcopy(clip.get("_edit_plan")), editorial_plan=deepcopy(clip.get("_editorial_plan")),
+            edit_plan=deepcopy(clip.get("_edit_plan")),
         )
 
         if "duo_revision" in clip:
@@ -94,7 +95,7 @@ class CampaignBatch:
 def _prepare_bounds(plan, transcript_data, notify=None):
     p = plan.preparation
     start, end, edit = plan.start, plan.end, plan.edit_plan
-    align = not (plan.editorial_plan or p.visual_only)
+    align = not p.visual_only
     minimum = 0 if p.min_duration is None else p.min_duration
     maximum = float("inf") if p.max_duration is None else p.max_duration
     if p.micro_snap and align and not edit and plan.transcript and Path(plan.transcript).exists():
@@ -135,8 +136,33 @@ def prepare(plan, transcript_data, metadata, notify=None):
 def identity(plan):
     return build_clip_identity(
         plan.video, plan.start, plan.end, plan.hook_title, plan.manifest_params(),
-        editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
+        edit_plan=plan.edit_plan,
     )
+
+
+def request_hash(plan, clip, profile):
+    """What was asked for a clip: its passage in the plan, the profile of the lot, the words and the files. Never what Shorty deduced."""
+    files = sorted(identity(plan)["assets"]["extra_assets"].values())
+    asked = [clip, {key: value for key, value in profile.items() if key != "_file_path"}, plan.transcript_sha256, plan.preparation.people, files]
+    return hashlib.sha256(json.dumps(asked, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+KEPT_CHOICES = ("mode", "sub_template", "sfx", "color", "windows", "caption_choices")
+SNAP = 1.0  # The bounds of a finished clip follow the words: a little apart from those of the plan.
+
+
+def same_request(saved, plan, clip, profile):
+    """Whether a finished clip of a lot answers what is asked now. Lots made before `request_hash` are compared on their main choices."""
+    known = saved["metadata"].get("request_hash")
+    if known or plan.duo or plan.edit_plan:
+        return known == request_hash(plan, clip, profile)
+    now, then = identity(plan), saved["render_params"]
+    return (saved["source"]["sha256"] == now["source"]["sha256"]
+            and all(abs(saved["clip"][side] - now["clip"][side]) <= SNAP for side in ("start", "end"))
+            and now["clip"]["hook_title"] in ("", saved["clip"]["hook_title"])
+            and then["preparation"].get("people") == plan.preparation.people
+            and then["transcript_sha256"] == plan.transcript_sha256
+            and all(then.get(key) == now["render_params"].get(key) for key in KEPT_CHOICES))
 
 
 def cutter_args(plan, output):
@@ -145,7 +171,7 @@ def cutter_args(plan, output):
         video_path=plan.video, start_time=plan.start, end_time=plan.end,
         hook_title=plan.hook_title, transcript_path=plan.transcript, output_path=output,
         is_podcast=plan.preparation.podcast, source_caption_policy=plan.preparation.source_caption_policy,
-        snap_boundaries=False, editorial_plan=plan.editorial_plan, edit_plan=plan.edit_plan,
+        snap_boundaries=False, edit_plan=plan.edit_plan,
         **plan.options,
     )
 

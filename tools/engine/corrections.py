@@ -1,12 +1,13 @@
 """Small changes to a montage. Everything is checked here, before any rendering."""
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
-from numbers import Real
+from itertools import groupby
 
-from .capabilities import freeze, moments_of, node, place, read, thaw, words_of
+from .capabilities import moments_of, node, place, read, thaw, words_of
 from .errors import EngineError
 from .montage import Montage
-from .reframing import reframe
+from .pieces import assembled, change
+from .reframing import reframe, reframe_pieces
 from .settings import Prepared, finite, shown
 
 # Fields of each correction. A star marks those that can be left out.
@@ -31,12 +32,26 @@ ACTIONS = {
                  "top*": "For areas: [left, top, width, height] in pixels of the source.", "bottom*": "For areas, like top."},
                 "Change the framing of one passage. The rest of the clip does not change."),
     "remove-effect": ({"effect": "Name given by show."}, "Remove an effect."),
+    "remove-passage": ({"shot*": "Number of a shot on the board of the clip, or the first and the last one: [5, 6]. In place of start and end.",
+                        "start*": "Seconds of the clip, or {\"word\": \"w12\"}: the first word removed. The start of the clip when absent.",
+                        "end*": "Seconds of the clip, or the last word removed. The end of the clip when absent.",
+                        "pause*": "Id of a word: only tighten the silence that follows it. In place of start and end."},
+                       "Take out a passage in the middle of the clip. Several in a row all count from the clip before them. What comes after moves up, with its captions, sounds and framing. "
+                       "Look at the picture first: a silence can be the best moment of the clip."),
+    "place-passage": ({"at": "Where it goes: seconds of the clip, {\"word\": \"w12\"} or {\"shot\": 3} for just before it, or \"end\".",
+                       "shot*": "Number of a shot on the board, or the first and the last one: [5, 6]. In place of start and end.",
+                       "start*": "Seconds of the clip, or the first word of the passage.",
+                       "end*": "Seconds of the clip, or the last word of the passage.",
+                       "source*": "[start, end] in seconds of the source, for a passage that is not in the clip. In place of start and end.",
+                       "move*": "true takes the passage away from its first place. Absent: it is a copy, and the passage plays at both places."},
+                      "Copy or move a passage of the same video to another moment of the clip. In a row with remove-passage, all count from "
+                      "the clip before them. What people say must keep its meaning."),
     "move-cut": ({"start*": "Seconds in the source.", "end*": "Seconds in the source."},
-                 "Move the start, the end or both. Captions, sounds and framing follow."),
+                 "Move the start, the end or both. In a clip made of pieces: the start of the first one and the end of the last one. Captions, sounds and framing follow."),
 }
+PASSAGES = ("remove-passage", "place-passage")
 ORDER = ("frame.", "image.", "intro.", "overlay.", "captions.", "audio.replace", "audio.bleep", "audio.money", "audio.loudness",
          "audio.fades", "audio.accents")
-NEAR = 0.15  # Seconds between a word and its copy in a caption plan.
 
 
 @dataclass(frozen=True)
@@ -50,7 +65,7 @@ class Corrected:
 def named(montage):
     """Effects of a clip by name. The second of a kind is « type#2 »."""
     found = {}
-    for item in (*montage.nodes, *([montage.captions] if montage.captions else [])):
+    for item in montage.nodes:
         name, number = item.type, 1
         while name in found:
             number += 1
@@ -76,12 +91,19 @@ def correct(montage, edits, widen=None, camera=None):
     if not isinstance(edits, (list, tuple)) or not edits:
         raise EngineError("invalid_edit", "Expected a list with at least one correction", allowed=list(ACTIONS))
     work = _Work(montage, widen, camera)
-    for number, edit in enumerate(edits, 1):
-        try:
-            work.apply(edit)
-        except EngineError as error:
-            error.details.setdefault("edit", number)
-            raise
+    for together, group in groupby(enumerate(edits, 1), lambda item: isinstance(item[1], Mapping) and item[1].get("action") in PASSAGES):
+        changes = []
+        for number, edit in group:
+            try:
+                if together:  # Their times are all those of the clip before the first of them.
+                    changes.append(change(work.montage, *work.checked(edit)))
+                else:
+                    work.apply(edit)
+            except EngineError as error:
+                error.details.setdefault("edit", number)
+                raise
+        if together:
+            work.cut_to(assembled(work.montage, changes))
     result = work.montage
     if montage.to_json() == result.to_json():
         raise EngineError("invalid_edit", "These corrections change nothing")
@@ -94,6 +116,12 @@ class _Work:
         self.touched, self.lost, self.warnings = [], [], []
 
     def apply(self, edit):
+        action, given = self.checked(edit)
+        getattr(self, "_" + action.replace("-", "_"))(**given)
+
+    @staticmethod
+    def checked(edit):
+        """Name and fields of a correction, when they are the right ones."""
         name = edit.get("action") if isinstance(edit, Mapping) else edit
         if not isinstance(edit, Mapping) or not isinstance(name, str) or name not in ACTIONS:
             raise EngineError("unknown_action", f"Unknown correction: {shown(name)}", allowed=list(ACTIONS))
@@ -104,7 +132,23 @@ class _Work:
         wrong += [f"« {key} » is missing" for key, free in optional.items() if not free and key not in given]
         if wrong:
             raise EngineError("invalid_edit", f"{action}: {'; '.join(wrong)}", allowed=list(optional))
-        getattr(self, "_" + action.replace("-", "_"))(**given)
+        return action, given
+
+    def cut_to(self, pieces):
+        """Make the clip of these parts of the source. Those never seen are analysed first."""
+        montage = self.montage
+        for start, end in pieces:
+            if self.widen and not montage.covers(start, end, 0.05):
+                montage, warnings = self.widen(montage, start, end)
+                self.warnings += warnings
+        cut = montage.in_pieces(pieces)
+        old = {edge for piece in self.montage.pieces or ((self.montage.start, self.montage.end),) for edge in piece}
+        edges = {edge for piece in cut.montage.pieces or ((cut.montage.start, cut.montage.end),) for edge in piece}
+        self.warnings += [f"A cut falls inside « {word['text']} »" for edge in sorted(edges - old) for word in montage.words
+                          if word["start"] + 0.04 < edge < word["end"] - 0.04]
+        self.montage = cut.montage
+        self.lost += cut.lost
+        self.touched.append(("joins", None))
 
     def _set_title(self, text):
         names = [name for name, item in named(self.montage).items() if item.type == "overlay.title"]
@@ -118,26 +162,11 @@ class _Work:
             raise EngineError("invalid_edit", "set-word: « text » cannot be empty", word=word)
         if set(text) & set("{}\\"):  # They are commands in a subtitle file.
             raise EngineError("invalid_edit", "set-word: « text » cannot hold {, } or \\", word=word)
-        montage, text = self.montage, " ".join(text.split())
-        old = next((item for item in montage.words if item["id"] == word), None)
-        if old is None:
+        montage, text, word = self.montage, " ".join(text.split()), word.partition("~")[0] if isinstance(word, str) else word
+        if not any(item["id"] == word for item in montage.words):
             raise EngineError("unknown_word", f"Unknown word: {shown(word)}. The words and their ids are listed by show", word=word)
-        captions, drawn = montage.captions, False
-        if captions and captions.plan:
-            start = (montage.passage or (montage.start,))[0]
-            plan, drawn = _reworded(captions.plan, old, text, start)
-            if not drawn:
-                raise EngineError("invalid_edit", f"« {old['text']} » is not in the scenes of captions.drawn. Change its "
-                                  "setting « plan » with set-effect", word=word)
-            captions = node(captions.type, **{**_all(captions), "plan": plan})
-
-        def corrected(words):
-            return tuple({**item, "text": text} if item["id"] == word else item for item in words)
-
-        nodes = tuple(replace(item, corrected=freeze(corrected(item.corrected)))
-                      if item.type == "captions.written" and item.corrected else item for item in montage.nodes)
-        self.montage = replace(montage, words=corrected(montage.words), nodes=nodes, captions=captions)
-        if not captions and not any(item.type in ("captions.written", "captions.animated") for item in nodes):
+        self.montage = replace(montage, words=tuple({**item, "text": text} if item["id"] == word else item for item in montage.words))
+        if not any(item.type == "captions.animated" for item in montage.nodes):
             self.warnings.append("This clip has no captions: the corrected word is not shown.")
         for name, item in named(self.montage).items():
             if item.type == "audio.bleep" and word in words_of(item):
@@ -157,17 +186,12 @@ class _Work:
         if new.type.startswith("frame.") and not getattr(new, "during", ()):
             raise EngineError("invalid_edit", "The framing cannot be added. Change it with set-effect, or add a frame.window "
                               "with « during » for a moment only", effect=new.type)
-        if new.type == "captions.drawn":
-            if montage.captions:
-                raise EngineError("invalid_edit", "This clip already has drawn captions", effect=new.type)
-            self.montage = replace(montage, captions=new)
-        else:
-            self.montage = replace(montage, nodes=add(montage.nodes, new))
+        self.montage = replace(montage, nodes=add(montage.nodes, new))
         self.touched.append(("effect", new))
 
     def _reframe(self, **edit):
         old = self.montage.nodes[0]
-        frame, passage, notes = reframe(self.montage, edit, self.camera)
+        frame, passage, notes = (reframe_pieces if self.montage.pieces else reframe)(self.montage, edit, self.camera)
         self.montage = replace(self.montage, nodes=(frame, *self.montage.nodes[1:]))
         self.touched = [entry for entry in self.touched if entry[1] is not old]
         self.touched.append(("passage", passage))
@@ -187,6 +211,12 @@ class _Work:
         start, end = montage.start if start is None else start, montage.end if end is None else end
         if not finite(start) or not finite(end):
             raise EngineError("invalid_cut", "move-cut: expected seconds")
+        if montage.pieces:
+            pieces = [list(piece) for piece in montage.pieces]
+            pieces[0][0], pieces[-1][1] = start, end
+            if any(left >= right for left, right in pieces):
+                raise EngineError("invalid_cut", "move-cut: this would remove a whole piece. Use remove-passage")
+            return self.cut_to(pieces)
         duration = round(end - start, 6)
         try:
             recut = montage.recut(start, duration)
@@ -195,7 +225,7 @@ class _Work:
                 raise
             wider, warnings = self.widen(montage, start, end)
             self.warnings += warnings
-            recut = wider.recut(start, round(min(end, wider.known[1]) - start, 6))  # The source may end just before.
+            recut = wider.recut(start, round(min(end, max(right for left, right in wider.seen if left <= start)) - start, 6))  # The source may end just before.
         self.montage = recut.montage
         self.lost += recut.lost
         self.touched.append(("cut", None))
@@ -207,12 +237,8 @@ class _Work:
         return found[name]
 
     def _put(self, old, new):
-        montage = self.montage
-        if old is montage.captions:
-            self.montage = replace(montage, captions=new)
-        else:
-            nodes = [new if item is old else item for item in montage.nodes]
-            self.montage = replace(montage, nodes=tuple(item for item in nodes if item is not None))
+        nodes = [new if item is old else item for item in self.montage.nodes]
+        self.montage = replace(self.montage, nodes=tuple(item for item in nodes if item is not None))
         self.touched = [entry for entry in self.touched if entry[1] is not old]
         if new is not None:
             self.touched.append(("effect", new))
@@ -223,11 +249,13 @@ class _Work:
         for kind, what in self.touched:
             if kind == "cut":
                 times += [0.0, montage.duration]
+            elif kind == "joins":  # Just before and just after, where the picture can jump.
+                times += [0.0, *(join + side for join in montage.joins for side in (-0.15, 0.15))]
             elif kind == "passage":
                 times += [what[0] + (what[1] - what[0]) * part for part in (0.1, 0.5, 0.9)]
             elif kind == "word":
                 word = clock.word(what)
-                times += [(word["start"] + word["end"]) / 2 - montage.start] if word else []
+                times += [(word["start"] + word["end"]) / 2 - clock.start] if word else []
             else:
                 item = place(what, clock) if kind == "effect" else what
                 found = moments_of(item) if item else []
@@ -244,25 +272,3 @@ def _all(effect):
 
 def _rank(item):
     return next((index for index, prefix in enumerate(ORDER) if item.type.startswith(prefix)), len(ORDER))
-
-
-def _bare(text):
-    return "".join(letter for letter in str(text).casefold() if letter.isalnum())
-
-
-def _reworded(value, word, text, start):
-    """Copy a caption plan with another text for one word. Say whether the word was found."""
-    if isinstance(value, Mapping):
-        copy, found = dict(value), False
-        near = isinstance(value.get("start"), Real) and abs(value["start"] + start - word["start"]) <= NEAR
-        for key, item in value.items():
-            if near and key in ("text", "word") and isinstance(item, str) and _bare(item) == _bare(word["text"]):
-                copy[key], found = text.upper() if len(item) > 1 and item.isupper() else text, True
-            elif isinstance(item, (Mapping, tuple)):
-                copy[key], inside = _reworded(item, word, text, start)
-                found = found or inside
-        return copy, found
-    if isinstance(value, tuple):
-        parts = [_reworded(item, word, text, start) for item in value]
-        return tuple(part for part, _ in parts), any(found for _, found in parts)
-    return value, False

@@ -12,9 +12,10 @@ from tools.ffmpeg import get_video_metadata
 from tools.manifest import get_cached_file_digest
 
 SHOWN = ("start", "end", "frame", "x", "second_x", "seam", "track", "y", "zoom", "shape", "top", "bottom")
+FAR = 60.0      # Seconds: further than this, what is said between the clip and an added part is not read.
 SHORTEST = 1.0  # Seconds that the detectors need.
+NEAR = 0.5      # Seconds: a shot that stops this close to a limit stops on it.
 WHOLE = ("frame.stream", "frame.blur", "frame.vertical", "frame.window")  # Decided once for the whole source.
-WRITTEN = ("panels", "typography")  # Shots that show larger captions.
 
 
 def widen(montage, start, end, choices):
@@ -29,17 +30,34 @@ def widen(montage, start, end, choices):
     end, warnings = min(end, size["duration"]), []
     transcript = _transcript(choices)
     montage, choices = _more_words(montage, start, end, choices, transcript)
-    first, last = montage.known
-    for piece in ((start, first), (last, end)):
-        if piece[0] < piece[1]:
-            print(f"[Shorty] Analyse du morceau ajouté : {piece[0]:.2f} s -> {piece[1]:.2f} s")
-            montage = _framed(montage, piece, choices, size, warnings)
-            montage = _hidden(montage, piece, choices)
-            montage = replace(montage, known=(min(montage.known[0], piece[0]), max(montage.known[1], piece[1])))
-    if montage.captions and montage.captions.plan:
-        warnings.append("The scenes of captions.drawn were written for the first cut: the added part has no caption. "
-                        "Complete its setting « plan », in seconds from the first start.")
+    for piece in _never_seen(montage.seen, start, end):
+        print(f"[Shorty] Analyse du morceau ajouté : {piece[0]:.2f} s -> {piece[1]:.2f} s")
+        montage = _framed(montage, piece, choices, size, warnings)
+        montage = _hidden(montage, piece, choices)
+        montage = _with_seen(montage, piece)
     return montage, choices, warnings
+
+
+def _never_seen(seen, start, end):
+    """Parts of [start, end] that no range of `seen` holds."""
+    found = []
+    for left, right in seen:
+        if start < min(left, end):
+            found.append((start, min(left, end)))
+        start = max(start, right)
+    return [*found, (start, end)] if start < end else found
+
+
+def _with_seen(montage, piece):
+    """Add a part to what was analysed. Parts that touch become one, and « known » is the one of the first cut."""
+    ranges = []
+    for left, right in sorted((*montage.seen, piece)):
+        if ranges and left <= ranges[-1][1] + 1e-6:
+            ranges[-1] = (ranges[-1][0], max(ranges[-1][1], right))
+        else:
+            ranges.append((left, right))
+    known = next(item for item in ranges if item[0] <= montage.known[0] and montage.known[1] <= item[1])
+    return replace(montage, known=known, apart=tuple(item for item in ranges if item != known) or None)
 
 
 def _transcript(choices):
@@ -58,32 +76,24 @@ def _more_words(montage, start, end, choices, transcript):
     if "heard" not in choices:  # No effect of this clip listens to the words.
         return montage, choices
     first, last = choices["heard"]
-    if first - 0.001 <= start and end <= last + 0.001:
+    apart = not montage.covers(start, end) and (end < first - FAR or start > last + FAR)  # Too far to listen to all that is said between.
+    if any(left - 0.001 <= start and end <= right + 0.001 for left, right in (choices["heard"], *choices.get("heard_apart", ()))):
         added = ()
     elif transcript is None:
         raise EngineError("not_analysed", "The words of the added part are unknown: the transcript was moved or changed: "
                           f"{choices['transcript']['path']}", allowed=[max(0.0, first), last])
     else:
         # Everything up to the cut, so that no part of the analysed passage is left without its words.
-        around = heard(transcript, min(start, montage.known[0]), max(end, montage.known[1]))[0]
+        around = heard(transcript, *((start, end) if apart else (min(start, montage.known[0]), max(end, montage.known[1]))))[0]
         limits = (min(word["start"] for word in montage.words), max(word["end"] for word in montage.words)) \
             if montage.words else (start, start)
         ids = {word["id"] for word in montage.words}
         added = tuple(word for word in around if word["id"] not in ids
-                      and (word["start"] < limits[0] or word["end"] > limits[1] or not ids))
-        choices = {**choices, "heard": [min(first, start - MARGIN), max(last, end + MARGIN)]}
+                      and (apart or montage.apart or word["start"] < limits[0] or word["end"] > limits[1] or not ids))
+        choices = {**choices, "heard_apart": [*choices.get("heard_apart", ()), [start - MARGIN, end + MARGIN]]} if apart else {
+            **choices, "heard": [min(first, start - MARGIN), max(last, end + MARGIN)]}
     words = tuple(sorted((*montage.words, *freeze(added)), key=lambda word: int(word["id"][1:])))
-    nodes = []
-    for item in montage.nodes:
-        if item.type == "captions.written":
-            if item.corrected is not None:  # These words stop at the limits of the first cut.
-                spoken = {word["id"] for word in item.corrected}
-                outside = [word for word in words if word["id"] not in spoken
-                           and (word["end"] <= montage.known[0] or word["start"] >= montage.known[1])]
-                item = replace(item, corrected=tuple(sorted((*item.corrected, *outside), key=lambda word: word["start"])))
-            item = replace(item, until=None)
-        nodes.append(item)
-    montage = replace(montage, words=words, nodes=tuple(nodes))
+    montage = replace(montage, words=words)
     return (_more_sounds(montage, added, start, end, choices) if added else montage), choices
 
 
@@ -121,7 +131,7 @@ def _hidden(montage, piece, choices):
     def more(item):
         return replace(item, hidden=tuple(sorted((*item.hidden, *spans)))) if spans and hasattr(item, "hidden") else item
 
-    return replace(montage, nodes=tuple(map(more, montage.nodes)), captions=montage.captions and more(montage.captions))
+    return replace(montage, nodes=tuple(map(more, montage.nodes)))
 
 
 def _long_enough(piece, duration):
@@ -170,20 +180,17 @@ def _more_shots(montage, old, chosen, piece, choices, size):
             if "track" in shot:
                 shot["track"] = [(time + shift, x) for time, x in shot["track"]]
             shots.append({**shot, "start": left, "end": right})
-    # The shots follow each other without a hole, up to the one that was already there.
-    before = piece[0] < montage.known[0]
-    # The camera shot goes on past the old limit of the clip: a wide view or two chosen areas do not turn into a close-up in the middle of it.
-    beside = (min if before else max)(chosen, key=lambda shot: shot["start" if before else "end"], default=None)
-    touching = -1 if before else 0
-    if beside and beside["frame"] in ("wide", "areas") and abs((beside["start"] if before else beside["end"]) - (montage.known[0 if before else 1] - origin)) < 0.01:
-        shots[touching] = {**thaw(beside), "start": shots[touching]["start"], "end": shots[touching]["end"]}
-    # Where the clip has no shot, its base framing shows: that part was chosen too.
-    shots[0]["start"] = piece[0] - origin if before or old.base else max(shot["end"] for shot in chosen)
-    shots[-1]["end"] = piece[1] - origin if old.base or not before else min(shot["start"] for shot in chosen)
-    every = (*shots, *chosen) if before else (*chosen, *shots)
-    nodes = [node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every}), *montage.nodes[1:]]
-    special = [{key: shot[key] for key in ("start", "end", "frame")} for shot in shots if shot["frame"] in WRITTEN]
-    if special:
-        nodes = [replace(item, special=freeze(sorted((*item.special, *special), key=lambda shot: shot["start"])))
-                 if item.type == "captions.written" else item for item in nodes]
-    return replace(montage, nodes=tuple(nodes))
+    # The shots follow each other without a hole, up to those that were already there.
+    touched = [any(abs(seen[1 - side] - piece[side]) < 1e-6 for seen in montage.seen) for side in (0, 1)]
+    for side, edge, other, touching in ((0, "start", "end", 0), (1, "end", "start", -1)):
+        limit = piece[side] - origin
+        near = [shot for shot in chosen if (shot[other] < limit + NEAR if side == 0 else shot[other] > limit - NEAR)] if touched[side] else []
+        beside = (min if side else max)(near, key=lambda shot: shot[other], default=None)
+        # The camera shot goes on past the old limit of the clip: a wide view or two chosen areas do not turn into a close-up in the middle of it.
+        if beside and beside["frame"] in ("wide", "areas") and abs(beside[other] - limit) < 0.01:
+            shots[touching] = {**thaw(beside), "start": shots[touching]["start"], "end": shots[touching]["end"]}
+        # Where the clip has no shot, its base framing shows: that part was chosen too.
+        shots[touching][edge] = beside[other] if beside and not old.base else limit
+    every = sorted((*chosen, *shots), key=lambda shot: shot["start"])
+    framed = node("frame.shots", **{**{key: getattr(old, key) for key in old.kinds}, "shots": every})
+    return replace(montage, nodes=(framed, *montage.nodes[1:]))

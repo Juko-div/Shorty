@@ -64,7 +64,36 @@ Pas de titre, de son ni d'effet sans demande. Cherche un nom avec `shorty.py eff
 
 Un titre est une phrase simple qui dit de quoi parle la vidéo, comme à un ami : qui, et ce qui se passe, en minuscules, en 4 à 7 mots, avec un emoji de réaction à la fin, sauf pour un clip sérieux (podcast, motivation, business). « she times your calls with your mom 😳 », pas « Her Limit on Calling Mom ». Un POV seulement si on le demande.
 
-Tu ne sais pas retirer un passage au milieu d'un clip ni changer l'ordre des phrases. Si la demande l'exige, dis-le.
+## Retirer un passage mou
+
+| But | Option |
+|---|---|
+| Retirer un ou plusieurs plans qui se suivent | `--drop '#5'`, `--drop '#5-#6'` |
+| Retirer des mots, du premier au dernier | `--drop w12-w20` |
+| Retirer des secondes du clip | `--drop 6.2-9` |
+| Resserrer le silence après un mot | `--drop pause:w11` |
+
+La planche donne les silences du clip. Ce ne sont pas des défauts : une réaction muette ou une action de jeu est souvent le meilleur moment. Regarde l'image avant de couper, et ne coupe que ce qui n'apporte rien. Ne colle jamais une réponse à une autre question, ne change jamais le sens de ce qui est dit. Plusieurs `--drop` se comptent tous sur le clip donné. Vérifie le raccord sur la nouvelle planche, et cite les effets annoncés dans `lost`.
+
+## Copier ou déplacer un passage
+
+| But | Option |
+|---|---|
+| Copier des mots au tout début : ils passent deux fois | `--copy 'w12-w20 at=0'` |
+| Copier un plan juste avant un mot, ou avant un plan | `--copy '#7 at=w3'`, `--copy '#7 at=#4'` |
+| Ajouter un passage de la vidéo qui n'est pas dans le clip, en secondes de la source | `--copy 'source:1230.5-1234 at=end'` |
+| Déplacer : le passage quitte sa première place | `--move '#7 at=0'` |
+
+C'est à toi de juger si le clip y gagne. Le montage normal reste la règle : la plupart des clips gardent leur ordre.
+
+Ouvrir sur un moment choc est un cas particulier. Fais-le seulement si une phrase ou une image fort étonnante, vue seule, fait se demander « quoi ? » et donne envie de savoir comment on en arrive là. Alors :
+
+- copie-la au début avec `--copy … at=0`, ne la déplace pas : le début normal suit, et le moment revient à sa place dans l'histoire ;
+- garde-la courte, environ 1 à 4 s, sans couper la phrase ;
+- choisis un moment qui pose la question, pas celui qui donne la réponse ;
+- n'en fais rien si le clip s'ouvre déjà fort, ou si le moment arrive dans les premières secondes.
+
+Le sens reste celui de la vidéo : une réponse reste avec sa question. Regarde la durée finale, le brief a souvent un maximum. `--drop`, `--copy` et `--move` d'une même commande se comptent tous sur le clip donné. Un mot copié s'appelle `w12~2` dans la copie, et garde `w12` à sa place d'origine. Un recadrage vaut aux deux endroits. Sur un clip en morceaux, `--start` change le début du premier morceau et `--end` la fin du dernier.
 
 ## Rendre compte
 

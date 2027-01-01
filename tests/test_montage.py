@@ -15,8 +15,8 @@ from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 
 CASES = ("full_hybrid", "card_title_two_shots", "stream_split", "square", "shots_broll", "shots_special_card", "flash",
-         "logo_top_right", "bleep_beep", "bleep_coin", "text_sfx_title", "captions_source_difference", "colour",
-         "kinetic_excluded", "editorial_plan", "motion")
+         "logo_top_right", "bleep_beep", "bleep_coin", "text_sfx_title", "captions_source_inversion", "colour",
+         "editorial_excluded", "editorial", "motion")
 EFFECT = '''from . import capability
 
 

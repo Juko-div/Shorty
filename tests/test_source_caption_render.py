@@ -60,14 +60,14 @@ class SourceCaptionRender(unittest.TestCase):
         finally:
             cap.release()
 
-    def test_simple_and_difference_caption_exclusion_suppresses_crossing_cue(self):
-        for template in ("simple", "difference"):
+    def test_duo_and_inversion_caption_exclusion_suppresses_crossing_cue(self):
+        for template in ("duo", "inversion"):
             with self.subTest(template=template):
-                # The word midpoint is visible, and its final ASS cue continues through the exclusion.
-                self.check_coverage(template, template, 0.875)
+                # The word lasts longer than the exclusion, so it comes back after it.
+                self.check_coverage(template, template, 2.375)
 
     def test_montage_caption_also_respects_exclusion(self):
-        self.check_coverage("simple", "montage", 2.375, edit_plan={
+        self.check_coverage("duo", "montage", 2.375, edit_plan={
             "schema_version": "shorty.edit/v1", "timebase": "clip_relative",
             "source_start": 0.5, "montage_version": 3,
             "intervals": [{"start": 0.0, "end": 2.0, "frame": "typography"}],

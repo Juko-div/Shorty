@@ -12,7 +12,7 @@
   "genre": "podcast",
   "default_mode": "crop_card_title",
   "duo_mode": "speaker",
-  "sub_template": "advercase_yellow",
+  "sub_template": "jaune",
   "title_font": "assets/fonts/Advercase-Bold.otf",
   "no_title": false,
   "bleep": true,

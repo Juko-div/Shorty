@@ -47,7 +47,7 @@ Le dernier encodage Editorial, Spatial, Kinetic et Motion reçoit la préférenc
 
 ## 7 · Mémoire des calques
 
-Cache LRU limité à 32 Mio de données RGBA par rendu Editorial et Kinetic. L’ancienne limite portait sur 40 ou 48 images. Le budget ne couvre ni les autres objets du processus ni les bibliothèques natives. Lancer `./.venv/Scripts/python.exe -B scripts/engine_memory.py CHEMIN_DU_BANC/render0.mp4` pour le scénario Kinetic de cinq secondes. Le texte du test est une fixture graphique, pas une transcription.
+Le cache d'images des anciens sous-titres Editorial et Kinetic, et sa mesure, ont été retirés au chantier 24.
 
 | Cache Kinetic | Temps en secondes | Pic tracemalloc en Mio |
 |---|---|---|

@@ -8,7 +8,7 @@
 |---|---|
 | Produire des clips | [Runbook](../RUNBOOK.md) |
 | Cadrer autrement, habiller, publier | [Cadrer](CADRER.md) · [Habiller](../.agents/skills/shorty-habillage/SKILL.md) · [Publier](PUBLIER.md) |
-| Changer ce que font les agents | [Curateur](../.claude/agents/shortform-curator.md) · [Monteur](../.claude/agents/shorty-monteur.md) · [Publication](agents/shorty-publisher.md) · [Sous-titres écrits à la main](agents/shorty-editorial-director.md) |
+| Changer ce que font les agents | [Curateur](../.claude/agents/shortform-curator.md) · [Monteur](../.claude/agents/shorty-monteur.md) · [Publication](agents/shorty-publisher.md) |
 | Savoir quoi faire ensuite | [À régler](A_REGLER.md) · [Feuille de route](ROADMAP.md) · [Plus tard](PLUS_TARD.md) |
 | Lire les formats de fichiers | [Architecture](ARCHITECTURE.md) |
 | Installer ou dépanner | [README](../README.md) · [Dépannage](../TROUBLESHOOTING.md) |

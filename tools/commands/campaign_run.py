@@ -15,7 +15,6 @@ from tools.campaign_rules import campaign_rules, write_checklist
 from tools.decide import people
 from tools.ffmpeg import get_video_metadata, run_ffmpeg
 from tools.qa import audit_exports_folder
-from tools.subtitles import missing_font
 
 
 def _save(path, data):
@@ -76,7 +75,16 @@ def _integrity_retries(qa_codes):
             if INTEGRITY_CODES.intersection(codes) and DURATION_CODES.isdisjoint(codes)}
 
 
-def _advance(job, folder, profile, target, persist):
+def _transcription_failures(pack):
+    """Services that should have given the words of this source, and did not."""
+    try:
+        request = json.loads((pack / "request.json").read_text(encoding="utf-8"))
+        return json.loads((pack / request["transcript_path"]).read_text(encoding="utf-8")).get("provider_failures") or []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def _advance(job, folder, profile, target, persist, *, refresh=False):
     from tools.batch import BatchRequest, render_batch, write_batch_publication
     from tools.commands.curate import AnalysisRequest, cmd_analyze
     from tools.curation import autofix_curated_plan, load_curated_plan
@@ -102,6 +110,9 @@ def _advance(job, folder, profile, target, persist):
         "view": str(pack / "curation_view.md"), "request": str(pack / "request.json"),
         "plan": str(plan), "rules": campaign_rules(profile),
     }
+    fallen = _transcription_failures(pack)
+    if fallen:
+        curation_request["transcription"] = f"{', '.join(fallen)} n'a pas répondu. Les mots viennent d'un autre service : vérifier les noms et les temps."
     wanted = profile.get("people_first") or []
     if wanted:  # A step of its own, only for the campaigns that name people.
         _set_stage(job, "people", persist)
@@ -168,7 +179,7 @@ def _advance(job, folder, profile, target, persist):
         if clip_bounds[name] in previous_duration_rejections:
             duration_blocked[i] = previous_duration_rejections[clip_bounds[name]]
     _set_stage(job, "render", persist)
-    request = BatchRequest(video, str(plan), campaign=campaign, out_dir=str(output), prefix=folder.name, workers=1, skip_existing=True,
+    request = BatchRequest(video, str(plan), campaign=campaign, out_dir=str(output), prefix=folder.name, workers=1, skip_existing=not refresh,
                            campaign_run=True, retry_exports=retry_exports, duration_blocked=duration_blocked)
     batch = render_batch(request)
     rendered = {Path(item["file"]).name: item for item in batch["records"]}
@@ -199,9 +210,6 @@ def _advance(job, folder, profile, target, persist):
     checklist = write_checklist(folder / "checklist.md", profile, [
         (f"{folder.name}_{i:03d}.mp4", clip["start"], clip["end"], clip.get("hook_title") or "sans titre") for i, clip in enumerate(clips, 1)])
     doubts = {item["name"]: item["warnings"] for item in report["clips"] if item.get("warnings")}
-    font = missing_font(request.sub_template)
-    if font:
-        doubts["style"] = [f"La police {font} du style {request.sub_template} est absente de ce PC : une autre la remplace. Choisir un autre style, comme duo."]
     return {"qa_errors": qa_errors, "render_errors": render_errors, **({"warnings": doubts} if doubts else {}), "checklist": checklist,
             "duration_rejections": duration_rejections,
             "status": "completed" if ready == expected else "qa_failed",
@@ -296,7 +304,7 @@ def run_campaign(args):
                     try:
                         remaining = max(1, state["target"] - sum(item.get("ready", 0) for item in results))
                         result = _advance(job, folder, profile, ceil(remaining / (len(state["jobs"]) - index + 1)),
-                                          lambda: _save(state_path, state))
+                                          lambda: _save(state_path, state), refresh=getattr(args, "refresh", False))
                     except (Exception, SystemExit) as error:
                         traceback.print_exc()
                         result = _failure(error, job.get("stage"))

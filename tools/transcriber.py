@@ -498,7 +498,11 @@ def process_video_to_transcript(
         except (OSError, ValueError):
             pass
 
+    failures = []
+
     def save(data):
+        if failures:
+            data["provider_failures"] = failures
         data["cache_key"] = cache_key
         data["timebase"] = "source_pts/v1"
         target_json.parent.mkdir(parents=True, exist_ok=True)
@@ -558,7 +562,7 @@ def process_video_to_transcript(
             with wave.open(wav_file, "rb") as wav:
                 duration = wav.getnframes() / wav.getframerate()
             print(f"[Shorty Transcriber] Envoi de {duration / 60:.0f} min de son au service de transcription.", flush=True)
-            data = transcribe_cloud(wav_file, keys, duration, language, initial_prompt)
+            data = transcribe_cloud(wav_file, keys, duration, language, initial_prompt, failures=failures)
             if data is not None:
                 return save_external(data)
         if not local_only and not use_youtube_subs:

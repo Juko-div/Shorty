@@ -16,6 +16,16 @@ def sanitize_filename(name: str) -> str:
     cleaned = re.sub(r"_+", "_", cleaned)
     return cleaned[:90].strip("._ ")
 
+def _refuse_incomplete(video: Path, announced) -> None:
+    """A cut connection can leave a shorter file. It is put aside, so that the next try downloads again."""
+    from tools.ffmpeg import get_video_metadata
+
+    received = get_video_metadata(video)["duration"]
+    if announced and received < announced - max(10, announced * 0.02):
+        video.replace(video.with_name(video.name + ".incomplete"))
+        raise ValueError(f"Téléchargement incomplet : {received / 60:.1f} min reçues sur {announced / 60:.1f}. Relancer la même commande.")
+
+
 def download_youtube_video(url: str, output_dir: str | Path = "input", max_height: int = 1080, *, subtitles: bool = True) -> str:
     """
     Télécharge une vidéo YouTube (ou podcast/interview) en qualité optimale MP4.
@@ -88,6 +98,7 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
         "quiet": False,
         "no_warnings": True,
         "prefer_ffmpeg": True,
+        "skip_unavailable_fragments": False,  # Otherwise yt-dlp skips the missing parts and announces a success.
     }
 
     print(f"[Shorty Downloader] 📥 Téléchargement en cours...")
@@ -98,6 +109,7 @@ def download_youtube_video(url: str, output_dir: str | Path = "input", max_heigh
     for suffix in (".mp4", ".webm", ".mkv", ".mov"):
         candidate = out_dir / f"{safe_title}{suffix}"
         if candidate.is_file() and candidate.stat().st_size > 0:
+            _refuse_incomplete(candidate, duration)
             if subtitles:
                 available = info.get("automatic_captions") or {}
                 original = next((lang for lang in available if lang.endswith("-orig")), None)

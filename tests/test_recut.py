@@ -10,10 +10,9 @@ from unittest.mock import patch
 from scripts import render_commands as commands
 from tools import cutter, mcp_server, render
 from tools.bleeper import BLEEP_SOUND_REGISTRY
-from tools.clip_files import TEMPLATES, prepare
+from tools.clip_files import prepare
 from tools.decide.words import nearest
-from tools.editorial_plan import COMPOSED_CAPTION_STYLES
-from tools.engine import capabilities
+from tools.engine import capabilities, caption_styles
 from tools.engine.capabilities import known, node
 from tools.engine.catalogue import EXAMPLE, catalogue
 from tools.engine.errors import CODES, EngineError
@@ -86,23 +85,18 @@ class Recut(unittest.TestCase):
                                ("overlay.title", dict(file="t.png", end={"word": "w1", "side": "end"})),
                                ("overlay.title", dict(file="t.png", end={"offset": 2})),
                                ("audio.accents", dict(cues=[dict(file="a.wav")])), ("audio.money", dict(times=[])),
-                               ("captions.ass", dict(files=[])), ("overlay.logo", dict(file="l.png", margin_x="0:0[a];movie=x")), ("captions.written", dict(corrected=[1])),
-                               ("captions.drawn", dict(style="kinetic", plan={"foo": 1})),
-                               ("captions.drawn", dict(style="kinetic", plan={"scenes": [dict(start=0)]})),
+                               ("captions.ass", dict(files=[])), ("overlay.logo", dict(file="l.png", margin_x="0:0[a];movie=x")),
                                ("overlay.end_card", dict(file="c.png", start=1, crop=[0.5, 0])),
                                ("frame.shots", dict(shots=[], source_size=(640, 360))), ("frame.crop", dict(width=2.5, height=4, x=0)),
                                ("frame.shots", dict(shots=[dict(start=0, end=1, frame="focus")], source_size=(640, 360)))):
             with self.subTest(name=name, settings=settings):
                 self.refused("invalid_setting", node, name, **settings)
-        file = Path("unused.ass")
-        self.assertIn("simple", self.refused("invalid_setting", prepare, montage(node("captions.written", template="kinetic")),
-                                             file.parent, "x")["allowed"])
+        self.assertIn("duo", self.refused("invalid_setting", node, "captions.animated", style="karaoke")["allowed"])
 
     def test_wrong_montages(self):
         for change in ({"nodes": []}, {"nodes": [{"type": "audio.fades"}]}, {"nodes": "x"}, {"start": None}, {"words": [{"id": "a"}]},
                        {"words": EXAMPLE["words"] * 2},
-                       {"speed": 2}, {"nodes": [{"type": "frame.blur"}, {"type": "captions.drawn", "style": "kinetic"}]},
-                       {"captions": {"type": "captions.written"}}, {"nodes": ["frame.blur"]}):
+                       {"speed": 2}, {"nodes": ["frame.blur"]}):
             with self.subTest(change=change):
                 self.refused("invalid_montage", Montage.from_json, json.dumps({**EXAMPLE, **change}))
         self.refused("invalid_montage", Montage.from_json, "{")
@@ -122,25 +116,18 @@ class Recut(unittest.TestCase):
     def test_captions_are_written_again_from_the_words(self):
         with tempfile.TemporaryDirectory() as folder:
             for start, first in ((1.0, "0:00:00.10"), (0.5, "0:00:00.60")):
-                cut = montage(node("captions.written", template="simple")).recut(start, 5.0).montage
+                cut = montage(node("captions.animated", style="duo")).recut(start, 5.0).montage
                 _, files = prepare(cut, Path(folder), "x")
                 lines = [line for line in files[0].read_text(encoding="utf-8").splitlines() if line.startswith("Dialogue")]
                 self.assertEqual(lines[0].split(",")[1], first)
-                self.assertIn("honestly", lines[0].lower())
+                self.assertIn("honestly", next(line for line in lines if line.split(",")[1] == first and "p1" not in line).lower())
 
-    def test_scenes_written_by_an_author_follow_the_cut(self):
-        def word(text, start, end):
-            return dict(text=text, start=start, end=end)
-
-        plan = {"scenes": [
-            dict(type="kinetic_stack", start=0.0, end=1.0, lines=[dict(words=[word("un", 0.0, 0.5)]), dict(words=[word("deux", 0.5, 1.0)])]),
-            dict(type="zigzag", start=1.0, end=2.0, hero=word("trois", 1.0, 1.5), amorce=[], resolution=dict(words=[word("quatre", 1.5, 2.0)]))]}
-        clip = montage(captions=node("captions.drawn", style="kinetic", plan=plan))
-        first, second = clip.recut(1.5, 5.0).montage.placed().captions.plan["scenes"]
-        self.assertEqual((first["start"], first["end"], len(first["lines"])), (0.0, 0.5, 1))
-        self.assertEqual((second["hero"]["start"], second["resolution"]["words"][0]["end"]), (0.5, 1.5))
-        self.assertEqual(len(clip.recut(2.6, 4.0).montage.placed().captions.plan["scenes"]) if
-                         clip.recut(2.6, 4.0).montage.placed().captions else 0, 0)
+    def test_a_clip_with_captions_that_no_longer_exist_says_to_render_it_again(self):
+        for change in ({"nodes": [*EXAMPLE["nodes"], {"type": "captions.written", "template": "simple"}]},
+                       {"captions": {"type": "captions.drawn", "style": "kinetic"}}):
+            with self.subTest(change=change):
+                self.refused("retired_captions", Montage.from_json, json.dumps({**EXAMPLE, **change}))
+        self.assertEqual(Montage.from_json(json.dumps({**EXAMPLE, "captions": None})), Montage.from_json(json.dumps(EXAMPLE)))
 
     def test_a_sound_is_never_anchored_outside_the_cut(self):
         words = [dict(id="w0", start=1.2), dict(id="w1", start=7.1)]
@@ -170,13 +157,14 @@ class Recut(unittest.TestCase):
     def test_files_never_mix_and_never_stay(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            twice = montage(node("captions.written"), node("captions.written", template="karaoke", corrected=[]))
+            twice = montage(node("captions.animated", style="duo"), node("captions.animated", style="jaune"))
             ready, _ = prepare(twice, folder, "x")
             first, second = (Path(item.files[0]).read_text(encoding="utf-8") for item in ready.nodes[1:])
             self.assertIn("Dialogue", first)
-            self.assertNotIn("Dialogue", second)  # An empty correction means that nothing is written.
+            self.assertIn("Dialogue", second)
+            self.assertNotEqual(first, second)
         with tempfile.TemporaryDirectory() as name:
-            failing = montage(node("captions.written"), node("audio.bleep", words=["w2"]))
+            failing = montage(node("captions.animated", style="duo"), node("audio.bleep", words=["w2"]))
             with patch("tools.clip_files.bleep_files", side_effect=OSError("disk")), self.assertRaises(OSError):
                 prepare(failing, Path(name), "x")
             self.assertEqual(list(Path(name).iterdir()), [])
@@ -243,7 +231,7 @@ class Catalogue(unittest.TestCase):
     def test_lists_shared_with_the_tools_are_the_same(self):
         found = {item["type"]: item["settings"] for item in catalogue()["effects"]}
         self.assertEqual(found["audio.bleep"]["sound"]["choices"], list(BLEEP_SOUND_REGISTRY))
-        self.assertEqual(set(found["captions.drawn"]["style"]["choices"]), COMPOSED_CAPTION_STYLES)
+        self.assertEqual(list(found["captions.animated"]["style"]["choices"]), caption_styles.names())
 
     def test_a_new_file_is_enough_to_be_listed(self):
         known()  # Load the others first: the patch below puts the list back as it was.
@@ -265,8 +253,6 @@ class Catalogue(unittest.TestCase):
             args.func(args)
         listed = json.loads(output.getvalue())
         self.assertEqual(json.loads(mcp_server.call("effects", {})["content"][0]["text"]), listed)
-        written = next(item for item in listed["effects"] if item["type"] == "captions.written")
-        self.assertEqual(written["settings"]["template"]["choices"], TEMPLATES)
         self.assertIn("effects", [tool["name"] for tool in mcp_server.tools_list()])
         refused = mcp_server.call("effects", {"name": "audio.blip"})
         self.assertTrue(refused["isError"])

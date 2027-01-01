@@ -51,7 +51,7 @@ def complete(montage):
         faces = [found[0] for found in people(pictures[:max(1, math.ceil(until / step))], whole=False)]
         changes[id(titles[0])] = replace(titles[0], top=clear_of(faces, title_height(titles[0]), ALONE_TOPS if titles[0].alone else TITLE_TOPS))
     if captions:
-        seen = tuple((round(montage.start + index * step, 3), *found, brightness(picture), edges(picture))
+        seen = tuple((round(montage.source_time(index * step), 3), *found, brightness(picture), edges(picture))
                      for index, (found, picture) in enumerate(zip(people(pictures, whole=any(_whole(item) for item in captions)), pictures)))
         for item in captions:
             changes[id(item)] = replace(item, subject=seen, framed=key)
@@ -97,8 +97,20 @@ def _known(item, montage, key):
     if item.framed != key or not item.subject or _whole(item) and not any(seen[2] for seen in item.subject):
         return False
     times = [seen[0] for seen in item.subject]
+    if montage.pieces:  # Something must have been seen near both ends of each piece.
+        gaps = sorted(after - before for before, after in zip(times, times[1:]) if after > before) or [1 / RATE]
+        near = max(1 / RATE, gaps[len(gaps) // 2]) + 0.1
+        return all(_seen_through(times, *piece, near) for piece in montage.pieces)
     step = max(1 / RATE, (times[-1] - times[0]) / max(1, len(times) - 1)) + 0.1
+    if montage.passage:  # A passage taken out, then put back, leaves a hole.
+        return _seen_through(sorted(times), montage.start, montage.end, 2 * step)
     return times[0] <= montage.start + step and times[-1] >= montage.end - step
+
+
+def _seen_through(times, start, end, near):
+    """Whether something was seen all along a part of the source."""
+    inside = [start, *(time for time in sorted(times) if start < time < end), end]
+    return all(after - before <= 2 * near for before, after in zip(inside, inside[1:]))
 
 
 def _pictures(montage):
@@ -111,13 +123,13 @@ def _pictures(montage):
     width, height = canvas(layout)
     height, rate = round(WIDTH * height / width / 2) * 2, min(RATE, MOST / montage.duration)
     with tempfile.TemporaryDirectory() as folder:
-        ready, _ = prepare(replace(montage, nodes=tuple(kept), captions=None), Path(folder), "look")
+        ready, _ = prepare(replace(montage, nodes=tuple(kept)), Path(folder), "look")
         graph = ready.graph()
         # The first picture of each step, and not the one in the middle.
         text = f"{graph.picture_text};{graph.video}fps={rate:.4f}:round=up,scale={WIDTH}:{height}:flags=area,format=rgb24[look]"
         done = subprocess.run(
-            [get_ffmpeg_exe(), "-v", "error", "-nostdin", "-ss", f"{montage.start:.3f}", "-t", f"{montage.duration:.3f}", *graph.inputs,
-             "-filter_complex_threads", "2", "-filter_complex", text, "-map", "[look]", "-f", "rawvideo", "-"],
+            [get_ffmpeg_exe(), "-v", "error", "-nostdin", *graph.before(montage.start, montage.duration), *graph.inputs,
+             "-filter_complex_threads", "2", "-filter_complex", text, "-map", "[look]", "-t", f"{montage.duration:.3f}", "-f", "rawvideo", "-"],  # The black behind a card never ends.
             capture_output=True, timeout=300)
     if done.returncode:
         raise EngineError("ffmpeg_failed", f"The framed picture cannot be read: {done.stderr.decode(errors='replace')[-400:]}")

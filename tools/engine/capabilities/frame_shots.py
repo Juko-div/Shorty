@@ -5,12 +5,13 @@ from pathlib import Path
 from . import Effect, capability
 from .frame_duo import AREA
 from ..crops import moving, position_at
-from ..settings import Choice, Fields, File, Kind, Number, PassageTime, Several
+from ..settings import Choice, File, Filmed, Kind, Number, PassageTime, Several
 
 STILLS = (".png", ".jpg", ".jpeg", ".webp")
 NEEDS = {"wide": (), "typography": (), "focus": ("x",), "split": ("x", "second_x"), "panels": ("x", "seam"),
          "areas": ("top", "bottom"), "broll": ("media",)}
 SHAPES = {"full": None, "4:5": 5 / 4, "1:1": 1, "4:3": 3 / 4, "16:9": 9 / 16}  # Height of the picture for a width of 1.
+FLASH = 0.05  # Seconds: a shot left shorter by a cut joins the one beside it.
 CLOSEST = 4  # Largest zoom: the picture of a 1080p source is already very soft.
 
 
@@ -28,7 +29,7 @@ class Track(Kind):
         return tuple((clock.slide(time), x) for time, x in value)
 
 
-SHOT = Fields(
+SHOT = Filmed(
     {"start": PassageTime(), "end": PassageTime(), "frame": Choice(*NEEDS)},
     {"x": Number(0, 1, help="Centre of the person, for focus, split and panels."),
      "y": Number(0, 1, help="Centre from top to bottom, for focus. It only matters with a zoom."),
@@ -43,6 +44,19 @@ SHOT = Fields(
      "motion": Choice("none", "pan_left", "pan_right", help="For broll."),
      "picture_start": PassageTime(help="First picture taken. Before it, that picture stands still while the sound goes on."),
      "picture_end": PassageTime(help="Where the pictures taken stop. After it, the last one stands still.")})
+
+
+def _without_flashes(shots, joins):
+    """Give a shot of one picture to its neighbour of the same piece."""
+    kept = []
+    for index, shot in enumerate(shots):
+        if kept and kept[-1]["end"] - kept[-1]["start"] < FLASH and kept[-1]["end"] not in joins:
+            shot = {**shot, "start": kept.pop()["start"]}
+        elif kept and shot["end"] - shot["start"] < FLASH and shot["start"] not in joins and (index + 1 == len(shots) or shot["end"] in joins):
+            kept[-1] = {**kept[-1], "end": shot["end"]}
+            continue
+        kept.append(shot)
+    return kept
 
 
 @capability("frame.shots")
@@ -79,6 +93,8 @@ class Shots:
         shots = [shot for shot in self.shots if shot["start"] < clock.duration and shot["end"] > 0]
         if not self.base:  # The shots are cut from the source, so they stop with the clip.
             shots = [{**shot, "start": max(0.0, shot["start"]), "end": min(clock.duration, shot["end"])} for shot in shots]
+            if clock.parts:
+                shots = _without_flashes(sorted(shots, key=lambda shot: shot["start"]), [part.slide(part.left) for part in clock.parts[1:]])
         return replace(self, shots=tuple(shots)) if shots else self.base
 
     def compile(self, graph):

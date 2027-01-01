@@ -139,7 +139,7 @@ class MediaPipeline(unittest.TestCase):
         output = self.directory / "output" / "montage"
         r = self.run_cli(
             "batch", self.source, "--clips", self.approved, "--clip-index", "1", "--mode", "full",
-            "--encoder", "cpu", "--sub-template", "simple", "--force-subs", "--no-title", "--out-dir", output,
+            "--encoder", "cpu", "--sub-template", "duo", "--force-subs", "--no-title", "--out-dir", output,
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         clip, = output.glob("*.mp4")
@@ -190,17 +190,6 @@ class MediaPipeline(unittest.TestCase):
         result = self.render("--json")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sans trou", result.stdout)
-
-    def test_director_handoff_counts_from_the_start_of_the_clip(self):
-        self.write_plan([{"start": 0, "end": 4, "frame": "auto"}])
-        result = self.run_cli("prepare-captions", self.approved, "--video", self.source, "--style", "motion", "--json")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        report = json.loads(result.stdout)
-        entry, = report["clips"]
-        self.assertEqual(entry["edit_plan_reference"], "editorial/edit_01.json")
-        handoff = json.loads(Path(entry["words_file"]).read_text(encoding="utf-8"))
-        self.assertEqual(handoff["source_start"], 0.5)
-        self.assertAlmostEqual(handoff["words"][0]["start"], 0.3)
 
     def test_compact_shortens_silences(self):
         from tools.ffmpeg import get_video_metadata
@@ -298,7 +287,7 @@ class MediaPipeline(unittest.TestCase):
         self.approved.write_text(json.dumps(data), encoding="utf8")
         dest = self.directory / "output" / "corrected"
         command = ("batch", self.source, "--clips", self.approved, "--mode", "split", "--encoder",
-                   "cpu", "--sub-template", "simple", "--no-title", "--skip-existing", "--out-dir", dest)
+                   "cpu", "--sub-template", "duo", "--no-title", "--skip-existing", "--out-dir", dest)
         first = self.run_cli(*command)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         out, = dest.glob("*.mp4")
@@ -322,18 +311,7 @@ class MediaPipeline(unittest.TestCase):
         self.assertNotEqual(self.run_cli(*command).returncode, 0)
 
     def test_motion_captions_survive_validation_and_render(self):
-        from tools.motion_subtitles import MotionPlanner
-
         self.write_plan([{"start": 0, "end": 4, "frame": "focus", "x": 0.25}])
-        words = [{"word": word, "start": 0.45 + i * 0.3, "end": 0.70 + i * 0.3}
-                 for i, word in enumerate(("Look", "at", "this", "example."))]
-        captions = MotionPlanner().plan_from_words(words)
-        captions.update(style="motion", timebase="clip_relative", source_start=0.5)
-        caption_file = self.directory / "captions.json"
-        caption_file.write_text(json.dumps(captions), encoding="utf-8")
-        plan = json.loads(self.approved.read_text(encoding="utf-8"))
-        plan["clips"][0]["editorial_plan"] = caption_file.name
-        self.approved.write_text(json.dumps(plan), encoding="utf-8")
         destination = self.directory / "output" / "motion"
         result = self.run_cli(
             "batch", self.source, "--clips", self.approved, "--mode", "full",

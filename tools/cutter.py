@@ -13,7 +13,6 @@ from typing import Optional, List
 from tools.boundary import load_all_words, snap_short_boundaries
 from tools.decide import captions, dressing, extras, framing, sound, sound_design
 from tools.decide.words import MARGIN, heard
-from tools.editorial_plan import ANIMATED, COMPOSED_CAPTION_STYLES
 from tools.engine import caption_styles
 from tools.decide.picture import complete
 from tools.engine.capabilities import node
@@ -21,7 +20,7 @@ from tools.engine.montage import Montage
 from tools.ffmpeg import get_video_metadata
 from tools.manifest import file_identity, save_montage
 from tools.render import render
-from config import DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR
+from config import DEFAULT_CAPTIONS, DEFAULT_OUTPUT_DIR, DEFAULT_TEMP_DIR
 
 
 def cut_and_reframe(
@@ -33,7 +32,7 @@ def cut_and_reframe(
     hook_title: Optional[str] = None,
     transcript_path: Optional[str | Path] = None,
     output_path: Optional[str | Path] = None,
-    sub_template: str = "karaoke",
+    sub_template: str = DEFAULT_CAPTIONS,
     encoder: str = "auto",
     snap_boundaries: bool = True,
     keep_intermediates: bool = False,
@@ -54,7 +53,6 @@ def cut_and_reframe(
     sharpen: bool | float = False,
     video_filter: Optional[str] = None,
     square_bg: str = "blur",
-    editorial_plan: Optional[dict] = None,
     title_font: Optional[str | Path] = None,
     end_cta: Optional[str | Path | dict] = None,
     loudnorm: bool = True,
@@ -75,14 +73,9 @@ def cut_and_reframe(
     """
     if podcast_sfx and not is_podcast:
         raise ValueError("Les effets audio podcast nécessitent le mode podcast.")
-    animated = ANIMATED.get(sub_template, sub_template)
-    if caption_choices and animated not in caption_styles.names():
-        raise ValueError(f"« captions » règle les styles animés : {', '.join(caption_styles.names())}. « {sub_template} » n'en est pas un.")
+    if sub_template not in caption_styles.names() and (sub_template != "none" or caption_choices):
+        raise ValueError(f"Aucun style de sous-titres ne s'appelle « {sub_template} ». Styles : {', '.join(caption_styles.names())}.")
     v_path = Path(video_path)
-    if editorial_plan is not None:
-        from tools.editorial_plan import validate_caption_plan
-
-        validate_caption_plan(editorial_plan, sub_template if enable_subtitles else None)
     if not v_path.exists():
         # Tentative dans le dossier input/
         candidate = Path("input") / video_path
@@ -173,21 +166,13 @@ def cut_and_reframe(
                   *dressing.end_card(end_cta, duration)]
 
         # Sous-titres
-        drawn, caption_starts = None, []
-        composed = enable_subtitles and sub_template in COMPOSED_CAPTION_STYLES and not caption_choices
-        if composed and (editorial_plan or not has_words):  # A plan written for the old drawing keeps it.
-            drawn = captions.drawn(has_words, language, template=sub_template, mode=mode, masked=bleep,
-                                   hidden=source_caption_intervals, plan=editorial_plan)
-        elif enable_subtitles and animated in caption_styles.names() and has_words:
-            nodes.append(node("captions.animated", style=animated, layout=mode, masked=bleep, hidden=source_caption_intervals,
+        caption_starts = []
+        if enable_subtitles and sub_template != "none" and has_words:
+            nodes.append(node("captions.animated", style=sub_template, layout=mode, masked=bleep, hidden=source_caption_intervals,
                               **extras.captions(caption_choices, words, start_time, duration)))
-        elif enable_subtitles and sub_template != "none" and has_words:
-            nodes.append(captions.written(
-                words, template=sub_template, mode=mode, masked=bleep, hidden=source_caption_intervals, edit_plan=edit_plan,
-                until={"from": "end", "offset": end_time - start_time - duration} if longer else None))
         if podcast_sfx or text_sfx != "none":
-            written = [item for item in nodes if item.type in ("captions.written", "captions.animated")]
-            caption_starts = captions.starts(replace(clip, nodes=tuple(written), captions=drawn))
+            written = [item for item in nodes if item.type == "captions.animated"]
+            caption_starts = captions.starts(replace(clip, nodes=tuple(written)))
 
         # Son
         nodes += sound.voice(words, language, start_time, end_time, duration, bleep=bleep, bleep_sound=bleep_sound,
@@ -204,10 +189,10 @@ def cut_and_reframe(
             nodes += extras.sfx(sfx, words, start_time, duration)
 
         campaign = edit_plan and edit_plan.get("montage_version")
-        analysed = longer or edit_plan or editorial_plan or scanned or strategy not in framing.FIXED
+        analysed = longer or edit_plan or scanned or strategy not in framing.FIXED
         margin = 0.0 if analysed else MARGIN if listened else float("inf")
         montage = complete(replace(
-            clip, nodes=tuple(nodes), captions=drawn, output_fps=meta.get("fps") if campaign else None,
+            clip, nodes=tuple(nodes), output_fps=meta.get("fps") if campaign else None,
             planned=bool(edit_plan), known=(max(0.0, min(start_time, start_time - margin)),
                                             max(start_time + duration, min(end_time + margin, meta.get("duration") or 0)))))
         render(montage, final_output, DEFAULT_TEMP_DIR, keep_intermediates)
