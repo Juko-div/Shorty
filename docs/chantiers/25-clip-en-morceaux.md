@@ -1,0 +1,72 @@
+# Chantier 25 · Un clip en plusieurs morceaux
+
+Validée par l'utilisateur le : à remplir avant de commencer.
+
+Demandé par l'utilisateur, point 7 de [À régler](../A_REGLER.md).
+
+## But
+
+Aujourd'hui, un clip est un seul bloc de la vidéo source. On doit pouvoir **retirer** un passage mou au milieu, **ajouter** un autre passage de la même vidéo et **déplacer** un passage, par exemple pour ouvrir sur le moment fort.
+
+## Ce qu'on a mesuré
+
+Lecture des mots de 34 clips déjà montés, 850 s en tout, le 1er janvier 2027. Sans regarder les images :
+
+- 25 clips ont au moins un trou de 0,8 s ou plus entre deux mots.
+- En gardant 0,3 s à chaque trou, cela fait environ 100 s, soit 12 % de la durée.
+- Le plus long trou dure 7 s (Caylus, lot 3, clip 5).
+
+Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent l'action. Dans Blind Dating, c'est parfois la réaction qui fait rire.
+
+## Périmètre
+
+**Étape 1 : retirer un passage**
+
+- Une correction de plus dans `clip edit` : retirer de tel mot à tel mot, ou de telle seconde à telle seconde.
+- `clip show` et `clip board` signalent les trous entre les mots. Ils proposent, l'agent ou l'utilisateur décide.
+
+**Étape 2 : ajouter et déplacer**
+
+- Ajouter un passage de la même vidéo source, et changer l'ordre des morceaux.
+- Le curateur peut donner plusieurs morceaux pour un clip dans son plan. `campaign run` les monte directement.
+
+**Pour les deux étapes**
+
+- Les sous-titres, les sons, le titre et les retouches suivent leurs mots. Ce qui disparaît avec un passage retiré est annoncé.
+- Le cadrage des morceaux gardés ne change pas. Un morceau ajouté est cadré comme un clip normal.
+- Aucun sous-titre n'est à cheval sur deux morceaux. Le son est fondu très brièvement à chaque raccord, pour éviter un clic.
+- Le clip d'origine n'est jamais modifié : chaque correction crée une version, comme aujourd'hui.
+- Les consignes du curateur et du monteur, ainsi que le runbook, expliquent quand s'en servir.
+
+## Choix proposés
+
+1. **Rien n'est retiré automatiquement.** Shorty montre les trous, l'agent choisit après avoir vu l'image.
+2. **Raccord net**, sans transition ni zoom ajouté.
+3. **Les durées minimum et maximum** de la campagne se comptent sur le clip final.
+4. **Le sens est protégé.** Un montage ne doit pas faire dire à quelqu'un autre chose que ce qu'il a dit : on ne colle pas une réponse à une autre question.
+
+## On ne touche pas
+
+- Les clips en un seul bloc : même image et même son qu'aujourd'hui.
+- Les 13 styles de sous-titres, les titres et les règles de cadrage.
+- Les morceaux venant d'une autre vidéo, les transitions et la page Montage de l'application.
+
+## Risques
+
+- **Saut d'image** au raccord quand la personne a bougé. À juger à l'œil, c'est courant en clipping.
+- **Point technique à trancher en premier** : coller les morceaux dans une vidéo intermédiaire, comme le fait déjà `tools/silence_cutter.py`, ou les lire directement au rendu. La première voie est plus simple, mais encode l'image deux fois. Un essai sur un clip décidera, avant d'écrire le reste.
+
+## Preuve attendue
+
+- [ ] Étape 1 : sur un clip Blind Dating et un clip de jeu, un passage retiré en une commande. Images et son vérifiés au raccord, mots calés.
+- [ ] L'utilisateur regarde ces deux clips, avant et après, avant l'étape 2.
+- [ ] Étape 2 : un clip qui ouvre sur son moment fort, et un clip fait de deux passages éloignés.
+- [ ] Un clip de plusieurs morceaux sort de `campaign run` à partir d'un plan.
+- [ ] Une retouche de titre et de cadrage marche ensuite sur un clip en morceaux.
+- [ ] Les images de référence ne changent pas.
+- [ ] `scripts/check.py full` réussit, une seule fois à la fin. Il sert aussi à clore le [chantier 24](24-menage-sous-titres.md).
+- [ ] Relecture par un agent sans contexte.
+
+## Résultats
+
+À remplir.

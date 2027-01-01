@@ -13,7 +13,7 @@ Liste demandée par l'utilisateur le 31 décembre 2026, en passant le [chantier 
 
 ## Défauts connus des clips
 
-- [ ] **7. Temps morts** au milieu d'un clip : un clip est un seul bloc continu. Demande de pouvoir retirer, ajouter et déplacer un passage.
+- [ ] **7. Temps morts** au milieu d'un clip : un clip est un seul bloc continu. Demande de pouvoir retirer, ajouter et déplacer un passage. Fiche du [chantier 25](chantiers/25-clip-en-morceaux.md), à valider.
 - [ ] **8. Textes de la source** en haut de l'image, encore coupés par le cadre.
 - [ ] **9. Titre sur le chat d'un live**, quand un titre est demandé.
 - [ ] **10. Personne de profil** pas toujours reconnue. Exemple : Clarus, clip 2 du lot Blind Dating, à 31 s.
