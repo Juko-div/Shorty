@@ -81,7 +81,7 @@ Ouvrir sur un moment choc est un cas particulier. Fais-le seulement si une phras
 - choisis un moment qui pose la question, pas celui qui donne la réponse ;
 - n'en fais rien si le clip s'ouvre déjà fort, ou si le moment arrive dans les premières secondes.
 
-Le sens reste celui de la vidéo : une réponse reste avec sa question. Regarde la durée finale, le brief a souvent un maximum. `--drop`, `--copy` et `--move` d'une même commande se comptent tous sur le clip donné. La seconde fois d'un mot s'appelle `w12~2`.
+Le sens reste celui de la vidéo : une réponse reste avec sa question. Regarde la durée finale, le brief a souvent un maximum. `--drop`, `--copy` et `--move` d'une même commande se comptent tous sur le clip donné. Un mot copié s'appelle `w12~2` dans la copie, et garde `w12` à sa place d'origine. Un recadrage vaut aux deux endroits. Sur un clip en morceaux, `--start` change le début du premier morceau et `--end` la fin du dernier.
 
 ## Rendre compte
 

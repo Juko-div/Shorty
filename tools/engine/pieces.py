@@ -139,7 +139,7 @@ def _first(montage, words, value):
     if not isinstance(value, dict) or "offset" in value:
         return time
     before = max((word["end"] for word in words if word["end"] <= time + 0.02), default=0.0)
-    return min(time, before + TAIL) if before else 0.0
+    return max([min(time, before + TAIL) if before else 0.0, *(join for join in montage.joins if join <= time)])
 
 
 def _last(montage, words, value, length):
@@ -148,7 +148,7 @@ def _last(montage, words, value, length):
     if not isinstance(value, dict) or "offset" in value:
         return time
     after = min((word["start"] for word in words if word["start"] >= time - 0.02), default=None)
-    return length if after is None else max(time, after - LEAD)
+    return min([length if after is None else max(time, after - LEAD), *(join for join in montage.joins if join >= time)])
 
 
 def _on_the_shots(montage, words, first, last):

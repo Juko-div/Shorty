@@ -93,11 +93,10 @@ def complete(montage):
 
 
 def _in_source(montage, start, end):
-    """First and last seconds of the source seen during a moment of the clip."""
+    """First and last seconds of the source seen during a moment of the clip. Over a join, the longest part decides."""
     if not montage.pieces:
         return montage.start + start, montage.start + end
-    seen = [(left, right) for _, left, right in montage.parts_of(start, end)]
-    return min(left for left, _ in seen), max(right for _, right in seen)
+    return max(((left, right) for _, left, right in montage.parts_of(start, end)), key=lambda part: part[1] - part[0])
 
 
 def _frozen(shape, *where):

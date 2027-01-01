@@ -10,7 +10,7 @@ from tools.engine.capabilities import node
 from tools.engine.montage import Montage
 from tools.engine.render_plan import DuoRevision
 from tools.ffmpeg import get_video_metadata
-from tools.manifest import (
+from tools.manifest import (get_montage_path,
     compute_file_digest, get_cached_file_digest, get_manifest_path, save_montage, verify_export_manifest)
 
 
@@ -64,6 +64,9 @@ def _resolve(spec, base, plan, destination):
         raise ValueError("Parent source mismatch")
     if opts["loudnorm"] != saved["render_params"].get("loudnorm", True):
         raise ValueError("Parent mix loudness policy mismatch")
+    made = get_montage_path(parent)
+    if made.is_file() and json.loads(made.read_text(encoding="utf8"))["montage"].get("pieces"):
+        raise ValueError("The parent is made of several pieces: its sound does not follow the source")
     origin = saved["clip"]
     offset = round(plan.start - origin["start"], 3)
     if offset < 0 or plan.end > origin["end"] + .0005:

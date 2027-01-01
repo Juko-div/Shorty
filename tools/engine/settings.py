@@ -47,6 +47,10 @@ class Kind:
         placed = self.place(value, clock)
         return () if placed is GONE else (placed,)
 
+    def anchor(self, value, hold):
+        """The value, where `hold` ties each moment given in seconds to the word beside it."""
+        return value
+
     def words(self, value):
         """Identifiers of the words that the value follows."""
         return ()
@@ -168,6 +172,9 @@ class Several(Kind):
             kept = tuple(item for item in (self.kind.place(item, clock) for item in value) if item is not GONE)
         return GONE if value and not kept else kept
 
+    def anchor(self, value, hold):
+        return tuple(self.kind.anchor(item, hold) for item in value)
+
     def words(self, value):
         return [word for item in value for word in self.kind.words(item)]
 
@@ -211,6 +218,9 @@ class Fields(Kind):
     def place(self, value, clock):
         placed = {key: self.kinds[key].place(item, clock) for key, item in value.items()}
         return GONE if any(item is GONE for item in placed.values()) else placed
+
+    def anchor(self, value, hold):
+        return {key: self.kinds[key].anchor(item, hold) for key, item in value.items()}
 
     def words(self, value):
         return [word for key, item in value.items() for word in self.kinds[key].words(item)]
@@ -265,6 +275,9 @@ class Instant(Kind):
             return super().copies(value, clock)
         return tuple(clock.instant({**value, "word": name}) for name in clock.heard(value["word"]))
 
+    def anchor(self, value, hold):
+        return hold(value) if isinstance(value, Real) and value > 0.05 else value  # What opens the clip still opens it.
+
     def moments(self, value):
         return (value,)
 
@@ -290,9 +303,19 @@ class Span(Kind):
         return (start, end) if start < end else GONE
 
     def copies(self, value, clock):
+        edges = [clock.filmed(item) for item in value]
+        if None not in edges:  # Between two words of the source: what each piece takes of it.
+            found = []
+            for left, right in ((part.slide(left), part.slide(right)) for part, left, right in clock.within(*edges)):
+                start = found.pop()[0] if found and abs(found[-1][1] - left) < 1e-3 else left
+                found.append((start, right))
+            return tuple(found)
         starts, ends = (Instant().copies(item, clock) for item in value)
         found = ((start, min((end for end in ends if end > start), default=start)) for start in starts)
         return tuple((start, min(end, clock.duration)) for start, end in found if start < min(end, clock.duration))
+
+    def anchor(self, value, hold):
+        return tuple(hold(item) if isinstance(item, Real) else item for item in value)
 
     def moments(self, value):
         return ((value[0] + value[1]) / 2,)
@@ -421,6 +444,9 @@ class Clock:
         return max(0.0, round(word[value.get("edge", "start")] - self.start + offset, 6)) if word else GONE
 
 
+HEARD = 0.04  # Seconds: less of a word is not heard.
+
+
 class Part(NamedTuple):
     """One piece of a clip: what it takes, in seconds from the start of the passage, and how far it moves."""
     left: float
@@ -438,22 +464,34 @@ class PiecesClock(Clock):
     def __init__(self, pieces, words, origin):
         super().__init__(0.0, round(sum(end - start for start, end in pieces), 6))
         self.origin = origin
-        self.moved, self.parts, self.words, self._all = True, [], [], {word["id"] for word in words}
+        self.moved, self.parts, self.words, self._all = True, [], [], {word["id"]: word for word in words}
         self._names, length = {}, 0.0
         for rank, (start, end) in enumerate(pieces):
             self.parts.append(Part(start - origin, end - origin, round(length - start + origin, 9)))
             for word in words:
-                if start <= (word["start"] + word["end"]) / 2 < end:
-                    self._hear(word, rank, max(start, word["start"]) - start + length, min(end, word["end"]) - start + length)
+                first, last = max(start, word["start"]), min(end, word["end"])
+                if last - first > HEARD or start <= (word["start"] + word["end"]) / 2 < end:
+                    self._names.setdefault(word["id"], []).append(len(self.words))
+                    # Two pieces are two sentences: a caption never joins them.
+                    self.words.append({**word, "start": round(first - start + length, 6), "end": round(last - start + length, 6),
+                                       "segment": rank * 1_000_000 + word.get("segment", 0), "piece": rank})
             length += end - start
+        lengths = [round(end - start, 3) for start, end in pieces]
+        for name, places in self._names.items():
+            # A word keeps its name in the longest piece, where the story is told. The others are its copies.
+            main = max(places, key=lambda place: lengths[self.words[place]["piece"]])
+            copies = iter(range(2, len(places) + 1))
+            self._names[name] = [name if place == main else f"{name}~{next(copies)}" for place in places]
+            for place, given in zip(places, self._names[name]):
+                self.words[place]["id"] = given
+        for word in self.words:
+            del word["piece"]
         self.known = {word["id"]: word for word in self.words}
 
-    def _hear(self, word, rank, start, end):
-        names = self._names.setdefault(word["id"], [])
-        names.append(word["id"] if not names else f"{word['id']}~{len(names) + 1}")
-        # Two pieces are two sentences: a caption never joins them.
-        self.words.append({**word, "id": names[-1], "start": round(start, 6), "end": round(end, 6),
-                           "segment": rank * 1_000_000 + word.get("segment", 0)})
+    def filmed(self, value):
+        """An instant that follows a word, in seconds of the passage. None when it follows something else, or one copy of a word."""
+        word = self._all.get(value.get("word")) if isinstance(value, Mapping) else None
+        return word and word[value.get("edge", "start")] + value.get("offset", 0.0) - self.origin
 
     def passage(self, source):
         """Seconds of the source, counted from the start of the passage."""
@@ -466,8 +504,8 @@ class PiecesClock(Clock):
         return tuple(self._names.get(name, (name,) if name in self.known else ()))
 
     def word(self, name):
-        names = self.heard(name)
-        return self.known[names[0]] if names else None
+        self.heard(name)
+        return self.known.get(name)
 
     def within(self, start, end):
         """What each piece takes of a moment of the passage."""

@@ -77,20 +77,46 @@ def reframe_pieces(montage, edit, camera):
     if not -1e-6 <= start < end <= montage.duration + 0.01:
         raise EngineError("invalid_cut", f"reframe: the passage goes from {start:.2f} to {end:.2f} s, the clip lasts {montage.duration:.2f} s",
                           allowed=[0, montage.duration])
-    seen, length = [], 0.0
+    seen, done, length = [], [], 0.0
     for left, right in montage.pieces:
         first, last = max(0.0, start - length), min(right - left, end - length)
-        if last - first >= SHORTEST:
+        for begin, finish in _without(done, left + first, left + last):  # A passage heard twice is framed once.
+            if finish - begin < SHORTEST:
+                continue
             alone = replace(montage, start=left, duration=round(right - left, 6), pieces=None)
-            frame, passage, _ = reframe(alone, {**edit, "start": first, "end": last}, camera)
+            frame, passage, _ = reframe(alone, {**edit, "start": begin - left, "end": finish - left}, camera)
             montage = replace(montage, nodes=(frame, *montage.nodes[1:]))
             seen.append((length + passage[0], length + passage[1]))
+            done.append((left + passage[0], left + passage[1]))
         length += right - left
     if not seen:
         raise _wrong(f"a passage lasts at least {SHORTEST} s")
     found = round(seen[0][0], 3), round(seen[-1][1], 3)
     moved = abs(found[0] - start) > 0.02 or abs(found[1] - min(end, montage.duration)) > 0.02
-    return montage.nodes[0], found, [f"reframe: the passage goes from {found[0]:.2f} to {found[1]:.2f} s, on the changes of shot"] if moved else []
+    return montage.nodes[0], found, ([f"reframe: the passage goes from {found[0]:.2f} to {found[1]:.2f} s, on the changes of shot"] if moved else []) + _elsewhere(montage, done, start, end)
+
+
+def _without(done, start, end):
+    """Parts of [start, end] that are not in `done`."""
+    for left, right in sorted(done):
+        if left < end and right > start:
+            if start < left:
+                yield start, left
+            start = max(start, right)
+    if start < end:
+        yield start, end
+
+
+def _elsewhere(montage, done, start, end):
+    """The framing belongs to the source: say where else the same passage plays."""
+    length, found = 0.0, []
+    for left, right in montage.pieces:
+        for first, last in done:
+            begin, finish = length + max(left, first) - left, length + min(right, last) - left
+            if finish - begin > SHORTEST and (finish < start + SHORTEST or begin > end - SHORTEST):
+                found.append(f"reframe: the same passage also plays at {begin:.1f} s, its framing changed there too")
+        length += right - left
+    return found
 
 
 def _wrong(text):
@@ -103,7 +129,7 @@ def seconds_of(montage, value, edge):
         return edge
     if isinstance(value, dict) and "word" in value and "edge" not in value:
         value = {**value, "edge": "end" if edge else "start"}
-    if isinstance(value, dict) and value.get("word") not in {word["id"] for word in montage.words}:
+    if isinstance(value, dict) and str(value.get("word")).partition("~")[0] not in {word["id"] for word in montage.words}:
         raise EngineError("unknown_word", "No word has this id. « show » lists them", word=value.get("word"))
     try:
         found = montage.clock.instant(Instant().read(value))

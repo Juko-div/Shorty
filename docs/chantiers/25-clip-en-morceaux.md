@@ -30,7 +30,7 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 - Ajouter un passage de la même vidéo source, et changer l'ordre des morceaux.
 - Un même passage peut passer deux fois : ouvrir sur un moment clé, revenir au début normal, puis retrouver ce moment.
 - Précisé par l'utilisateur le 1er janvier 2027 : Shorty donne la **capacité** de couper un passage, de le copier et de le placer ailleurs. L'agent monteur décide, vidéo par vidéo. Ouvrir sur un moment choc n'est pas une règle, et ce moment revient ensuite à sa place.
-- Le curateur peut donner plusieurs morceaux pour un clip dans son plan. `campaign run` les monte directement.
+- Retiré le 1er janvier 2027, avec l'accord de l'utilisateur : des morceaux écrits dans le plan du curateur. Le monteur s'en occupe après le premier rendu.
 
 **Pour les deux étapes**
 
@@ -38,7 +38,7 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 - Le cadrage des morceaux gardés ne change pas. Un morceau ajouté est cadré comme un clip normal.
 - Aucun sous-titre n'est à cheval sur deux morceaux. Le son est fondu très brièvement à chaque raccord, pour éviter un clic.
 - Le clip d'origine n'est jamais modifié : chaque correction crée une version, comme aujourd'hui.
-- Les consignes du curateur et du monteur, ainsi que le runbook, expliquent quand s'en servir.
+- Les consignes du monteur et le runbook expliquent quand s'en servir.
 
 ## Choix proposés
 
@@ -60,23 +60,24 @@ Un trou sans parole n'est pas toujours un temps mort. Dans un jeu, c'est souvent
 
 ## Preuve attendue
 
-- [ ] Étape 1 : sur un clip Blind Dating et un clip de jeu, un passage retiré en une commande. Images et son vérifiés au raccord, mots calés.
-- [ ] L'utilisateur regarde ces deux clips, avant et après, avant l'étape 2.
-- [ ] Étape 2 : un clip qui ouvre sur son moment fort, et un clip fait de deux passages éloignés.
-- [ ] Un clip de plusieurs morceaux sort de `campaign run` à partir d'un plan.
-- [ ] Une retouche de titre et de cadrage marche ensuite sur un clip en morceaux.
+- [x] Étape 1 : sur un clip Blind Dating et un clip de jeu, un passage retiré en une commande. Images et son vérifiés au raccord, mots calés.
+- [x] L'utilisateur regarde ces deux clips, avant et après, avant l'étape 2.
+- [x] Étape 2 : un clip qui ouvre sur son moment fort, et un clip fait de deux passages éloignés.
+- [x] Une retouche de titre et de cadrage marche ensuite sur un clip en morceaux.
 - [ ] Les images de référence ne changent pas.
 - [ ] `scripts/check.py full` réussit, une seule fois à la fin. Il sert aussi à clore le [chantier 24](24-menage-sous-titres.md).
-- [ ] Relecture par un agent sans contexte.
+- [x] Relecture par un agent sans contexte.
 
 ## Résultats
 
-Étape 1, le 1er janvier 2027, en attente de l'avis de l'utilisateur :
+Étape 1, le 1er janvier 2027. L'utilisateur a reçu les clips avant et après, puis a demandé l'étape 2 :
 
 - Blind Dating (`source_01_001`) : 1,5 s retirée avec `--drop '#5-#6'`, de 45,4 à 43,9 s.
 - GTA (lot Caylus 3, clip 5, rendu à nouveau avec le style `duo`) : 5,5 s retirées avec `--drop 26.1-31.6`, de 42,3 à 36,8 s.
 - `tests/test_pieces.py` vérifie les mots, les effets, les cadres et les refus. `tests/test_recut_render.py` mesure sur de vraies vidéos un passage retiré et un passage entendu deux fois.
 - Au raccord, mesuré sur ces deux clips : pas de clic, aucun sous-titre à cheval, son et image calés à moins d'une image.
 - Étape 2, le même jour : `--copy` et `--move`. Blind Dating (`source_01_001_v4`) ouvre sur « I am very fertile. I'm ready to breed. », reprend au début, et la phrase revient à 24 s. Un passage pris 140 s plus loin dans la source a été vérifié en aperçu : seules ses 2,5 s ont été analysées.
-- Reste à décider avec l'utilisateur : des morceaux écrits dans le plan du curateur, pour `campaign run`.
+- Deux passages éloignés (`source_01_001_v6`) : la fin vient de 30 s plus loin dans la source. Titre et cadrage changés ensuite sur un clip en morceaux (`source_01_001_v5`).
+- Relecture par un agent sans contexte : huit défauts trouvés, tous corrigés avec un test. Le plus grave faisait disparaître des sous-titres quand le dernier morceau venait du début de la source.
+- Limite : un recadrage vaut pour toutes les fois où un passage est joué. Shorty le signale.
 - Refusé sur un clip en morceaux : un son remplacé et des sous-titres faits pour le clip entier.

@@ -75,10 +75,10 @@ class Pieces(unittest.TestCase):
     def test_a_passage_heard_twice_has_its_effects_twice(self):
         clip = montage(node("audio.bleep", words=["w2"]), node("captions.animated", style="duo", strong=["w2"], hidden=[[3.8, 4.2]]))
         twice = clip.in_pieces([(13.9, 15.1), (10.0, 20.0)]).montage
-        self.assertEqual([word["id"] for word in twice.placed().words][:4], ["w2", "w3", "w0", "w1"])
+        self.assertEqual([word["id"] for word in twice.placed().words][:4], ["w2~2", "w3~2", "w0", "w1"])
         effects = placed(twice)
         self.assertEqual(len(effects["audio.bleep"].intervals), 2)
-        self.assertEqual(effects["captions.animated"].strong, ("w2", "w2~2"))
+        self.assertEqual(effects["captions.animated"].strong, ("w2~2", "w2"))
         self.assertEqual(effects["captions.animated"].hidden, ((0.0, 0.3), (5.0, 5.4)))
         self.assertEqual([shot["x"] for shot in effects["frame.shots"].shots], [0.8, 0.2, 0.8, 0.4])
 
@@ -199,6 +199,49 @@ class Pieces(unittest.TestCase):
         with self.assertRaises(EngineError) as caught:
             self.place(montage(), source=[300, 302], at=0)
         self.assertEqual(caught.exception.code, "not_analysed")
+
+    def test_the_end_of_the_last_piece_hides_no_word(self):
+        found = self.place(montage(node("captions.animated", style="duo")), start=0, end=2, at="end", move=True).montage
+        with tempfile.TemporaryDirectory() as folder:
+            prepare(found, Path(folder), "x")
+            text = "".join(path.read_text("utf-8") for path in Path(folder).glob("*.ass"))
+        self.assertTrue(all(word in text for word in ("five", "six", "One", "two")))
+
+    def test_half_a_swear_word_is_still_muted(self):
+        for start, end in ((4.18, 6), (3.5, 4.22)):
+            with self.subTest(start=start):
+                cut = self.drop(montage(node("audio.bleep", words=["w2"])), start=start, end=end).montage
+                self.assertEqual(len(placed(cut)["audio.bleep"].intervals), 1)
+
+    def test_moments_given_in_seconds_stay_on_what_they_cover(self):
+        clip = montage(node("audio.bleep", intervals=[[4.0, 4.4]]), node("audio.sfx", sound="cha_ching", times=[0, 8.0]))
+        effects = placed(self.drop(clip, start=1.5, end=3.5).montage)
+        self.assertEqual((effects["audio.bleep"].intervals, effects["audio.sfx"].times), (((2.0, 2.4),), (0, 6.0)))
+
+    def test_a_span_between_two_words_follows_each_piece(self):
+        clip = montage(node("frame.window", shape=sorted(WINDOWS)[0], during=[[{"word": "w1"}, {"word": "w3"}]]))
+        during = placed(self.place(clip, start=4.5, end=5.5, at=0).montage)["frame.window"].during
+        self.assertEqual(during, ((0.0, 0.1), (1.8, 5.6)))
+        during = placed(self.place(clip, start=4.5, end=5.5, at=0, move=True).montage)["frame.window"].during
+        self.assertEqual(during, ((0.0, 0.1), (1.8, 5.5)))
+
+    def test_what_follows_one_word_stays_at_its_usual_place(self):
+        clip = montage(node("overlay.title", text="T", end={"word": "w2"}))
+        self.assertEqual(placed(self.place(clip, start=3.9, end=5.2, at=0).montage)["overlay.title"].end, 5.3)
+
+    def test_a_copy_can_be_removed_or_framed_by_its_words(self):
+        twice = self.place(montage(), start=3, end=7, at=0).montage
+        self.assertEqual(self.drop(twice, start={"word": "w2~2"}, end={"word": "w3~2"}).montage.duration, 10.0)
+        camera = Namespace(size=(1920, 1080))
+        found = correct(twice, [{"action": "reframe", "move": 0.01}], camera=camera).montage
+        self.assertEqual([round(shot["x"], 3) for shot in placed(found)["frame.shots"].shots], [0.81, 0.21, 0.81, 0.41])
+        self.assertIn("also plays at 7.0 s", correct(twice, [{"action": "reframe", "start": 0, "end": 4, "x": 0.5}], camera=camera).warnings[0])
+
+    def test_a_shot_number_is_that_of_the_clip_given(self):
+        edits = _numbered(montage(), [{"action": "remove-passage", "shot": 1}, {"action": "reframe", "shot": 2, "x": 0.5}])
+        self.assertEqual([(edit["action"], edit["start"]) for edit in edits], [("reframe", 3.0), ("remove-passage", 0.0)])
+        with self.assertRaises(EngineError):
+            _numbered(montage(), [{"action": "move-cut", "start": 11}, {"action": "remove-passage", "shot": 2}])
 
     def test_refused_places(self):
         for edit in ({"start": 1, "end": 2, "at": 11}, {"at": 0}, {"start": 1, "end": 1.02, "at": 0}, {"source": [5, 4], "at": 0},

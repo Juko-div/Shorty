@@ -26,6 +26,7 @@ from tools.manifest import get_cached_file_digest, get_manifest_path, get_montag
 
 FOLDER = "corrections"  # À côté du clip : la campagne et son contrôle ne lisent que le dossier des clips.
 MOST_PICTURES = 8
+CUTS = (*PASSAGES, "move-cut")
 
 
 def show(clip):
@@ -160,8 +161,25 @@ def _numbered(montage, edits):
 
     if not isinstance(edits, list) or not any(isinstance(item, dict) and ("shot" in item or _at_a_shot(item)) for item in edits):
         return edits
-    limits = spans(montage)
+    limits, edits = spans(montage), _shots_first(edits)
     return [_timed(item, limits) if isinstance(item, dict) else item for item in edits]
+
+
+def _shots_first(edits):
+    """Un plan se recadre avant toute coupe, et se retire avec les autres passages : son numéro désigne toujours le bon plan."""
+    def action(item):
+        return item.get("action") if isinstance(item, dict) else None
+
+    first = next((index for index, item in enumerate(edits) if action(item) in CUTS), len(edits))
+    early = [item for item in edits[first:] if action(item) == "reframe" and "shot" in item]
+    found = [*edits[:first], *early, *(item for item in edits[first:] if item not in early)]
+    cut = broken = False
+    for item in found:
+        broken |= cut and action(item) not in PASSAGES or action(item) == "move-cut"
+        cut |= action(item) in CUTS
+        if broken and action(item) in PASSAGES and ("shot" in item or _at_a_shot(item)):
+            raise EngineError("invalid_edit", "Un numéro de plan se compte sur le clip donné : mettre ces passages à la suite, avant les autres corrections")
+    return found
 
 
 def _at_a_shot(item):

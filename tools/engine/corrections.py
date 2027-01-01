@@ -47,7 +47,7 @@ ACTIONS = {
                       "Copy or move a passage of the same video to another moment of the clip. In a row with remove-passage, all count from "
                       "the clip before them. What people say must keep its meaning."),
     "move-cut": ({"start*": "Seconds in the source.", "end*": "Seconds in the source."},
-                 "Move the start, the end or both. Captions, sounds and framing follow."),
+                 "Move the start, the end or both. In a clip made of pieces: the start of the first one and the end of the last one. Captions, sounds and framing follow."),
 }
 PASSAGES = ("remove-passage", "place-passage")
 ORDER = ("frame.", "image.", "intro.", "overlay.", "captions.", "audio.replace", "audio.bleep", "audio.money", "audio.loudness",

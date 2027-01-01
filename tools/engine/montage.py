@@ -11,10 +11,13 @@ from typing import NamedTuple, Optional
 from .capabilities import freeze, place, read, thaw, words_of
 from .errors import EngineError
 from .graph import SOURCE_AUDIO_FILTER, Graph
-from .settings import WORD, Clock, Flag, Kind, Number, PiecesClock, Text, finite
+from .settings import WORD, Clock, Flag, Kind, Number, PiecesClock, Several, Text, finite
 
 _TOLERANCE = 1e-6
 RETIRED = ("captions.written", "captions.drawn")  # Effects of older clips.
+
+
+NEAR = 5.0  # Seconds: a moment further than this from any word does not follow one.
 
 
 def _rate(fps):
@@ -63,8 +66,8 @@ class Montage:
 
     @property
     def end(self):
-        """Where the clip stops in the source."""
-        return self.pieces[-1][1] if self.pieces else round(self.start + self.duration, 6)
+        """Where the clip stops, on the same clock as `start`: in the source, or in the clip once it is placed."""
+        return self.pieces[-1][1] if self.pieces and self.passage else round(self.start + self.duration, 6)
 
     def _check_pieces(self):
         pieces = self.pieces
@@ -137,13 +140,29 @@ class Montage:
         if not all(self.covers(*piece, margin=0.05) for piece in pieces):
             raise EngineError("not_analysed", "The source was analysed " + ", ".join(f"from {start:.3f} to {end:.3f} s" for start, end in self.seen),
                               allowed=list(self.known))
+        before, self = self, replace(self, nodes=self._anchored())
         passage = self.passage or (self.start, self.duration)
         if len(pieces) == 1:
             start, duration = pieces[0][0], round(pieces[0][1] - pieces[0][0], 6)
             cut = replace(self, start=start, duration=duration, pieces=None, passage=None if passage == (start, duration) else passage)
         else:
             cut = replace(self, start=pieces[0][0], duration=round(sum(end - start for start, end in pieces), 6), pieces=pieces, passage=passage)
-        return Recut(cut, self._lost(cut))
+        return Recut(cut, before._lost(cut))
+
+    def _anchored(self):
+        """Effects whose lists of moments follow the words, so that they stay on what they were put on."""
+        placed = self.placed()
+        words = [(word["start"] - placed.start, word["id"].partition("~")[0]) for word in placed.words
+                 if word["end"] > placed.start and word["start"] < placed.start + placed.duration]
+
+        def hold(seconds):
+            start, name = min(words, key=lambda word: abs(word[0] - seconds), default=(None, None))
+            if name is None or abs(start - seconds) > NEAR:
+                return seconds
+            return {"word": name, "offset": round(seconds - start, 6)}
+
+        return tuple(replace(item, **{name: kind.anchor(getattr(item, name), hold) for name, kind in item.kinds.items()
+                                      if isinstance(kind, Several) and getattr(item, name)}) for item in self.nodes)
 
     def _lost(self, cut):
         """What followed a word that the other cut leaves out."""

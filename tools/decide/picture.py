@@ -100,9 +100,17 @@ def _known(item, montage, key):
     if montage.pieces:  # Something must have been seen near both ends of each piece.
         gaps = sorted(after - before for before, after in zip(times, times[1:]) if after > before) or [1 / RATE]
         near = max(1 / RATE, gaps[len(gaps) // 2]) + 0.1
-        return all(any(abs(time - edge) <= near for time in times) for piece in montage.pieces for edge in piece)
+        return all(_seen_through(times, *piece, near) for piece in montage.pieces)
     step = max(1 / RATE, (times[-1] - times[0]) / max(1, len(times) - 1)) + 0.1
+    if montage.passage:  # A passage taken out, then put back, leaves a hole.
+        return _seen_through(sorted(times), montage.start, montage.end, 2 * step)
     return times[0] <= montage.start + step and times[-1] >= montage.end - step
+
+
+def _seen_through(times, start, end, near):
+    """Whether something was seen all along a part of the source."""
+    inside = [start, *(time for time in sorted(times) if start < time < end), end]
+    return all(after - before <= 2 * near for before, after in zip(inside, inside[1:]))
 
 
 def _pictures(montage):
